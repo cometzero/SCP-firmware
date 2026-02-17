@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2024-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -59,7 +59,7 @@ struct isr_callback {
     bool use_param;
 };
 
-static unsigned int current_iar = INTERRUPT_ID_INVALID;
+static unsigned int current_irq = INTERRUPT_ID_INVALID;
 static struct isr_callback callback[INTERRUPT_ID_ISR_LIMIT] = { 0 };
 
 #ifndef GIC_V2
@@ -77,23 +77,25 @@ static void write_icc_eoir0_el1(uint64_t value)
 void irq_global(void)
 {
     struct isr_callback *entry;
-    uint32_t iar;
+    uint32_t iar, irq;
 
 #ifdef GIC_V2
     iar = fwk_mmio_read_32(FMW_GICD_BASE + GICC_BASE + GICC_IAR);
-    fwk_mmio_write_32(FMW_GICD_BASE + GICC_BASE + GICC_EOIR, iar);
-    iar = iar & 0x00000FFFUL;
+    irq = iar & 0x000003FFUL;
+
 #else
     iar = read_icc_iar0_el1();
+    irq = iar & 0x00FFFFFFu;
 #endif
 
-    current_iar = iar;
+    current_irq = irq;
 
-    if (iar >= INTERRUPT_ID_ISR_LIMIT) {
+    if (irq >= INTERRUPT_ID_ISR_LIMIT) {
+        current_irq = INTERRUPT_ID_INVALID;
         return;
     }
 
-    entry = &callback[iar];
+    entry = &callback[irq];
 
     if (entry->use_param == false) {
         if (entry->func != NULL) {
@@ -105,10 +107,12 @@ void irq_global(void)
         }
     }
 
-#ifndef GIC_V2
+#ifdef GIC_V2
+    fwk_mmio_write_32(FMW_GICD_BASE + GICC_BASE + GICC_EOIR, iar);
+#else
     write_icc_eoir0_el1(iar);
 #endif
-    current_iar = INTERRUPT_ID_INVALID;
+    current_irq = INTERRUPT_ID_INVALID;
 }
 
 int arch_interrupt_is_enabled(unsigned int interrupt, bool *enabled)
@@ -176,17 +180,21 @@ int arch_interrupt_disable(unsigned int interrupt)
 
 int arch_interrupt_is_pending(unsigned int interrupt, bool *pending)
 {
+    if (pending == NULL) {
+        return FWK_E_PARAM;
+    }
+
     switch (interrupt_type_from_id(interrupt)) {
     case INTERRUPT_TYPE_SGI:
     case INTERRUPT_TYPE_PPI:
-        fwk_mmio_write_32(
-            FMW_GICR_BASE + GICR_SGI_BASE + GICR_ICENABLER0,
-            FWK_BIT(interrupt));
+        *pending =
+            (fwk_mmio_read_32(FMW_GICR_BASE + GICR_SGI_BASE + GICR_ISPENDR0) &
+             FWK_BIT(interrupt)) != 0;
         break;
     case INTERRUPT_TYPE_SPI:
-        fwk_mmio_write_32(
-            FMW_GICD_BASE + GICD_ICENABLER(interrupt / 32),
-            FWK_BIT(interrupt % 32));
+        *pending =
+            (fwk_mmio_read_32(FMW_GICD_BASE + GICD_ISPENDR(interrupt / 32)) &
+             FWK_BIT(interrupt % 32)) != 0;
         break;
     case INTERRUPT_TYPE_OTHER:
         return FWK_E_SUPPORT;
@@ -255,15 +263,8 @@ int arch_interrupt_set_priority(unsigned int interrupt, unsigned int priority)
 {
     switch (interrupt_type_from_id(interrupt)) {
     case INTERRUPT_TYPE_SPI:
-        unsigned int reg = interrupt >> 2;
-        unsigned offset = interrupt % 4;
-        uint32_t shift = offset * 8;
-        uint32_t mask = 0xFFu << shift;
-        uintptr_t reg_addr = FMW_GICD_BASE + GICD_IPRIORITY + (reg << 2);
-
-        uint32_t reg_val = fwk_mmio_read_32(reg_addr);
-        reg_val = (reg_val & ~mask) | ((uint32_t)priority << shift);
-        fwk_mmio_write_32(reg_addr, reg_val);
+        fwk_mmio_write_8(
+            FMW_GICD_BASE + GICD_IPRIORITY + interrupt, (uint8_t)priority);
         break;
     default:
         return FWK_E_SUPPORT;
@@ -357,11 +358,11 @@ int arch_interrupt_get_current(unsigned int *interrupt)
         return FWK_E_PARAM;
     }
 
-    if (current_iar >= INTERRUPT_ID_ISR_LIMIT) {
+    if (current_irq >= INTERRUPT_ID_ISR_LIMIT) {
         return FWK_E_STATE;
     }
 
-    *interrupt = current_iar;
+    *interrupt = current_irq;
 
     /* Not an interrupt */
     if (*interrupt == INTERRUPT_ID_INVALID) {
@@ -373,7 +374,7 @@ int arch_interrupt_get_current(unsigned int *interrupt)
 
 bool arch_interrupt_is_interrupt_context(void)
 {
-    return current_iar != INTERRUPT_ID_INVALID;
+    return current_irq != INTERRUPT_ID_INVALID;
 }
 
 int arch_interrupt_init(void)
