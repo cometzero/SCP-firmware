@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2024-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -39,12 +39,14 @@
 
 #define GICR_IGROUPR0      0x0080u
 #define GICR_ISENABLER0    0x0100u
+#define GICR_ICENABLER0    0x0180u
 #define GICR_IPRIORITYR(N) (0x0400u + (4 * (N)))
 #define GICR_ICFGR1        0x0C04u
 #define GICR_IGRPMODR0     0x0D00u
 
 #define GICD_IGROUPR(N)    (0x0080u + (4 * (N)))
 #define GICD_ISENABLER(N)  (0x0100u + (4 * (N)))
+#define GICD_ICENABLER(N)  (0x0180u + (4 * (N)))
 #define GICD_IPRIORITYR(N) (0x0400u + (4 * (N)))
 #define GICD_ICFGR(N)      (0x0C00u + (4 * (N)))
 #define GICD_IGRPMODR(N)   (0x0D00u + (4 * (N)))

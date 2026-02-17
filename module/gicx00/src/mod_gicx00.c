@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2024-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -49,7 +49,7 @@ static void initialize_interrupts(const struct mod_gicx00_config *config)
 
     /* Initialize SGI/PPI registers */
     fwk_mmio_write_32(config->gicr_base + GICR_SGI_BASE + GICR_IGROUPR0, 0);
-    fwk_mmio_write_32(config->gicr_base + GICR_SGI_BASE + GICR_ISENABLER0, 0);
+    fwk_mmio_write_32(config->gicr_base + GICR_SGI_BASE + GICR_ICENABLER0, ~0u);
     fwk_mmio_write_32(config->gicr_base + GICR_SGI_BASE + GICR_ICFGR1, 0);
     fwk_mmio_write_32(config->gicr_base + GICR_SGI_BASE + GICR_IGRPMODR0, 0);
     for (index = 0u; index < INTERRUPT_ID_PPI_LIMIT / 4; index++) {
@@ -60,7 +60,7 @@ static void initialize_interrupts(const struct mod_gicx00_config *config)
     /* Initialize SPI registers */
     for (index = INTERRUPT_ID_PPI_LIMIT / 32; index < num_irqs / 32; index++) {
         fwk_mmio_write_32(config->gicd_base + GICD_IGROUPR(index), 0);
-        fwk_mmio_write_32(config->gicd_base + GICD_ISENABLER(index), 0);
+        fwk_mmio_write_32(config->gicd_base + GICD_ICENABLER(index), ~0u);
         fwk_mmio_write_32(config->gicd_base + GICD_IGRPMODR(index), 0);
     }
     for (index = INTERRUPT_ID_PPI_LIMIT / 16; index < num_irqs / 16; index++) {
