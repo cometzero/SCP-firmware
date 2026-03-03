@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2023-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2023-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -300,6 +300,24 @@ static int program_syscache_sub_regions(void)
     return FWK_SUCCESS;
 }
 
+static void configure_hns_mpam(void)
+{
+    unsigned int hns_idx;
+    struct cmn_cyprus_hns_reg *hns;
+
+    /* Iterate through each HN-S node and configure the HN-F SAM */
+    for (hns_idx = 0; hns_idx < shared_ctx->hns_count; hns_idx++) {
+        hns = shared_ctx->hns_info_table[hns_idx].hns;
+
+        if (is_hns_node_isolated(hns)) {
+            continue;
+        }
+
+        /* Enable CCAP and CPOR fields for MPAM */
+        hns_set_mpam_ccap_and_cpor(hns);
+    }
+}
+
 static void configure_hns_pwpr(void)
 {
     unsigned int hns_idx;
@@ -389,6 +407,11 @@ int cmn_cyprus_setup_hnf_sam(struct cmn_cyprus_ctx *ctx)
     status = program_syscache_sub_regions();
     if (status != FWK_SUCCESS) {
         return status;
+    }
+
+    /* Configure the MPAM CCAP and CPOR when requested by the product */
+    if (shared_ctx->config->enable_hns_mpam_partitioning) {
+        configure_hns_mpam();
     }
 
     /* Configure the power policy registers */

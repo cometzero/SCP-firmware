@@ -439,6 +439,18 @@ struct mod_cmn_cyprus_config {
      */
     bool hns_cal_mode;
 
+    /*!
+     * \brief Enable HN-S MPAM cache partitioning.
+     *
+     * \details When set to true, enables MPAM cache capacity partitioning
+     *      and cache portion partitioning for the HN-S SLC by programming the
+     *      corresponding bits in the HN-S configuration control register.
+     *
+     * \note This is a product policy option and must be enabled only on
+     *      platforms that require MPAM cache partitioning by default.
+     */
+    bool enable_hns_mpam_partitioning;
+
     /*! Table of isolated HN-S nodes */
     struct isolated_hns_node_info *isolated_hns_table;
 

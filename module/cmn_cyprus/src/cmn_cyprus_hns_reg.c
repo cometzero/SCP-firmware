@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2023-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2023-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -39,6 +39,10 @@
 #define HNS_SAM_MEMREGION_BASE_POS         20
 #define HNS_SAM_MEMREGION_VALID            UINT64_C(0x8000000000000000)
 #define HNS_SAM_MEMREGION_SN_NODE_ID_MASK  (0x7FF)
+
+/* CCAP and CPOR fields for configuring MPAM, used by HN-S CFG_CTL register */
+#define HNS_CFG_SLC_MPAM_CPOR_EN_BIT 17
+#define HNS_CFG_SLC_MPAM_CCAP_EN_BIT 18
 
 /* HN-S Power Policy */
 #define HNS_PWPR_DYN_EN_POS  8
@@ -328,6 +332,15 @@ void hns_set_non_hashed_region_valid(
         hns->SAM_NONHASH_CFG1_MEMREGION[non_hashed_region_idx] |=
             HNS_SAM_MEMREGION_VALID;
     }
+}
+
+void hns_set_mpam_ccap_and_cpor(struct cmn_cyprus_hns_reg *hns)
+{
+    /* Enable CPOR for MPAM */
+    hns->CFG_CTL |= (0x1UL << HNS_CFG_SLC_MPAM_CPOR_EN_BIT);
+
+    /* Enable CCAP for MPAM */
+    hns->CFG_CTL |= (0x1UL << HNS_CFG_SLC_MPAM_CCAP_EN_BIT);
 }
 
 void hns_set_pwpr_dynamic_enable(struct cmn_cyprus_hns_reg *hns)

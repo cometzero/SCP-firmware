@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2023-2024, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2023-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -228,6 +228,16 @@ void hns_configure_non_hashed_region_sn_node_id(
 void hns_set_non_hashed_region_valid(
     struct cmn_cyprus_hns_reg *hns,
     unsigned int non_hashed_region_idx);
+
+/*
+ * Enable CCAP and CPOR for MPAM
+ *
+ * \param hns Pointer to the HN-S node.
+ *      \pre The HN-S node pointer must be valid.
+ *
+ * \return None.
+ */
+void hns_set_mpam_ccap_and_cpor(struct cmn_cyprus_hns_reg *hns);
 
 /*
  * Enable HN-S node dynamic transition mode.

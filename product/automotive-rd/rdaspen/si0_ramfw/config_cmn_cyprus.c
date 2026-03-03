@@ -129,6 +129,7 @@ static struct mod_cmn_cyprus_config cmn_config_table[1] = {
             .scg_hashing_mode = MOD_CMN_CYPRUS_RNSAM_SCG_POWER_OF_TWO_HASHING,
             .hash_addr_mask = 0x7,
         },
+        .enable_hns_mpam_partitioning = true,
     },
 };
 
