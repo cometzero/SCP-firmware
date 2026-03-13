@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2024-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -12,6 +12,12 @@
 
 #include <arch_reg.h>
 
+/*
+ * This variable is used to ensure nested calls do not spuriously enable
+ * interrupts.
+ */
+extern unsigned int critical_section_nest_level;
+
 /*!
  * \brief Enables global CPU interrupts.
  *
@@ -20,7 +26,16 @@
  */
 static inline void arch_interrupt_global_enable(unsigned int not_used)
 {
-    __asm__ volatile("msr DAIFClr, %0" ::"i"(DAIF_FIQ) : "memory");
+    /*
+     * Decrement the nesting counter only when in a critical section.
+     */
+    if (critical_section_nest_level > 0) {
+        critical_section_nest_level--;
+    }
+
+    if (critical_section_nest_level == 0) {
+        __asm__ volatile("msr DAIFClr, %0" ::"i"(DAIF_FIQ) : "memory");
+    }
 }
 
 /*!
@@ -32,6 +47,7 @@ static inline void arch_interrupt_global_enable(unsigned int not_used)
 static inline unsigned int arch_interrupt_global_disable()
 {
     __asm__ volatile("msr DAIFSet, %0" ::"i"(DAIF_FIQ) : "memory");
+    critical_section_nest_level++;
 
     return 0;
 }
