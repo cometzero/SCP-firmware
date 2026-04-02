@@ -5,20 +5,93 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
+#include "internal/gict_ras_defines.h"
 #include "internal/ras_defines.h"
 
+#ifdef BUILD_HAS_NOTIFICATION
+#    include <mod_fmu.h>
+#endif
 #include <mod_ras_handlers.h>
 
 #include <fwk_arch.h>
 #include <fwk_id.h>
 #include <fwk_log.h>
+#include <fwk_math.h>
 #include <fwk_mm.h>
 #include <fwk_mmio.h>
 #include <fwk_module.h>
 #include <fwk_module_idx.h>
+#include <fwk_notification.h>
 #include <fwk_status.h>
 
 static struct ras_context ras_ctx;
+
+#define LSB_GET(value) ((value) & -(value))
+
+#ifdef BUILD_HAS_NOTIFICATION
+enum ras_fmu_fault_type {
+    RAS_FMU_FAULT_UNKNOWN = 0,
+    RAS_FMU_FAULT_GICT,
+};
+
+static bool is_gict_fmu_fault(
+    const struct mod_fmu_fault_notification_params *params)
+{
+    const struct mod_ras_config *config = ras_ctx.ras_config;
+
+    if ((config == NULL) || (params == NULL) || (config->gict.base == 0U)) {
+        return false;
+    }
+
+    if (params->fault.device_idx != config->gict.fmu_device_idx) {
+        return false;
+    }
+
+    return (params->fault.node_idx == config->gict.fault_node_idx) ||
+        (params->fault.node_idx == config->gict.err_node_idx);
+}
+
+static enum ras_fmu_fault_type get_fmu_fault_type(
+    const struct mod_fmu_fault_notification_params *params)
+{
+    if (is_gict_fmu_fault(params)) {
+        return RAS_FMU_FAULT_GICT;
+    }
+
+    return RAS_FMU_FAULT_UNKNOWN;
+}
+
+static unsigned int clear_active_gict_records(void)
+{
+    const struct mod_ras_config *config = ras_ctx.ras_config;
+    unsigned int cleared = 0;
+    uint64_t pending;
+
+    if ((config == NULL) || (config->gict.base == 0U)) {
+        return 0U;
+    }
+
+    pending = fwk_mmio_read_64(config->gict.base + GICT_ERRGSR_OFFSET);
+    while (pending != 0U) {
+        uint64_t status;
+        unsigned int record_id;
+
+        record_id = fwk_math_log2(LSB_GET(pending));
+        status = fwk_mmio_read_64(
+            config->gict.base + GICT_ERR_STATUS_OFFSET(record_id));
+        if ((status & ERX_STATUS_V) != 0U) {
+            fwk_mmio_write_64(
+                config->gict.base + GICT_ERR_STATUS_OFFSET(record_id),
+                GICT_ERR_STATUS_CLEAR_ALL);
+            ++cleared;
+        }
+
+        pending &= pending - 1U;
+    }
+
+    return cleared;
+}
+#endif
 
 /* Flop parity Error strings */
 static const char *tfp_error_strings[TFP_ERROR_SOURCES_COUNT] = {
@@ -215,21 +288,37 @@ static int mod_ras_handler_init(
 
 static int mod_ras_handler_start(fwk_id_t id)
 {
-    int status = FWK_SUCCESS;
+    int status;
     const struct mod_ras_isr_desc *desc;
     unsigned idx = 0;
 
     /* Invalid Handler */
-    if (ras_ctx.descriptors == NULL)
+    if (ras_ctx.descriptors == NULL) {
         return FWK_E_HANDLER;
+    }
 
     /* Iterate all IP interrupt descriptions and set Intr Configuration */
     for (; idx < ras_ctx.desc_count; idx++) {
         desc = &ras_ctx.descriptors[idx];
         status = ras_set_interrupt_configuration(desc);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
     }
 
-    return status;
+#ifdef BUILD_HAS_NOTIFICATION
+    if (fwk_id_is_type(id, FWK_ID_TYPE_MODULE)) {
+        status = fwk_notification_subscribe(
+            mod_fmu_notification_id_fault,
+            FWK_ID_MODULE(FWK_MODULE_IDX_FMU),
+            id);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+    }
+#endif
+
+    return FWK_SUCCESS;
 }
 
 static int mod_ras_handler_elements_init(
@@ -251,6 +340,48 @@ static int mod_ras_handler_elements_init(
 
     return FWK_SUCCESS;
 }
+
+#ifdef BUILD_HAS_NOTIFICATION
+static int ras_handler_process_notification(
+    const struct fwk_event *event,
+    struct fwk_event *resp_event)
+{
+    const struct mod_fmu_fault_notification_params *params;
+    unsigned int cleared;
+
+    (void)resp_event;
+
+    if (!fwk_id_is_equal(event->id, mod_fmu_notification_id_fault)) {
+        return FWK_SUCCESS;
+    }
+
+    params = (const struct mod_fmu_fault_notification_params *)event->params;
+    switch (get_fmu_fault_type(params)) {
+    case RAS_FMU_FAULT_GICT:
+        break;
+
+    case RAS_FMU_FAULT_UNKNOWN:
+    default:
+        return FWK_SUCCESS;
+    }
+
+    cleared = clear_active_gict_records();
+    if (cleared == 0U) {
+        FWK_LOG_WARN(
+            MOD_NAME
+            "FMU reported GIC RAS fault but no active GICT record was found");
+        return FWK_SUCCESS;
+    }
+
+    FWK_LOG_INFO(
+        MOD_NAME "Cleared %u GICT record(s) for FMU device 0x%x node 0x%x",
+        cleared,
+        params->fault.device_idx,
+        params->fault.node_idx);
+
+    return FWK_SUCCESS;
+}
+#endif
 
 static int ras_handler_bind(fwk_id_t id, unsigned int round)
 {
@@ -285,4 +416,7 @@ const struct fwk_module module_ras_handlers = {
     .start = mod_ras_handler_start,
     .element_init = mod_ras_handler_elements_init,
     .bind = ras_handler_bind,
+#ifdef BUILD_HAS_NOTIFICATION
+    .process_notification = ras_handler_process_notification,
+#endif
 };

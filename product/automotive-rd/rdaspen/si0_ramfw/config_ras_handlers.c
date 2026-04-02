@@ -32,6 +32,11 @@
      ((core_idx)*SI0_CORE_REG_UTILITY_SIZE) + \
      SI0_CLUSTER_UTILITY_CORE0_RAS_REG_OFFSET)
 
+#define SI0_GICT_BASE               (SI0_GICD_BASE + 0x20000UL)
+#define SI0_FMU4_DEVICE_IDX         4U
+#define SI0_FMU4_GIC_FAULT_NODE_IDX 201U
+#define SI0_FMU4_GIC_ERROR_NODE_IDX 202U
+
 /*
  * RAS Components
  */
@@ -46,6 +51,12 @@ enum ras_ip_idx {
 static const struct mod_ras_config ras_config_data = {
     .ssu_sys_elem_id =
         FWK_ID_ELEMENT(FWK_MODULE_IDX_SSU, CONFIG_SSU_ELEMENT_IDX),
+    .gict = {
+        .base = SI0_GICT_BASE,
+        .fmu_device_idx = SI0_FMU4_DEVICE_IDX,
+        .fault_node_idx = SI0_FMU4_GIC_FAULT_NODE_IDX,
+        .err_node_idx = SI0_FMU4_GIC_ERROR_NODE_IDX,
+    },
 };
 
 // Make this a formal struct with core number and the respective Err Record

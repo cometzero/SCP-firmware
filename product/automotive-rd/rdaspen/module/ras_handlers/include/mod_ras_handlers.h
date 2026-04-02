@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -66,6 +66,20 @@ struct mod_ras_isr_desc {
 struct mod_ras_config {
     /*! SSU system API ID to be used */
     fwk_id_t ssu_sys_elem_id;
+
+    struct {
+        /*! GICT register base. Set to 0 when GIC RAS handling is unused. */
+        uintptr_t base;
+
+        /*! FMU device index that surfaces aggregate GIC RAS notifications. */
+        uint8_t fmu_device_idx;
+
+        /*! FMU node index connected to the GIC fault interrupt. */
+        uint16_t fault_node_idx;
+
+        /*! FMU node index connected to the GIC error interrupt. */
+        uint16_t err_node_idx;
+    } gict;
 };
 
 /*!
