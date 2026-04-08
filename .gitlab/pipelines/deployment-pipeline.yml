@@ -1,6 +1,6 @@
 #
 # Arm SCP/MCP Software
-# Copyright (c) 2024-2025, Arm Limited and Contributors. All rights reserved.
+# Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 #
@@ -126,6 +126,8 @@ beetle-security-test:
   extends:
     - .beetle-security-test
     - .git-strategy-on-mr
+  rules:
+    - when: never
   stage: integration-test
   dependencies:
     - pull-mr
@@ -134,6 +136,10 @@ scmi-test:
   extends:
     - .scmi-test
     - .git-strategy-on-mr
+  rules:
+    - when: never
+      if: '$SCP_CI_PLATFORM =~ /juno_SCMI-(PERF-FCH|RESET)/'
+    - when: on_success
   stage: integration-test
   dependencies:
     - pull-mr

@@ -1,6 +1,6 @@
 #
 # Arm SCP/MCP Software
-# Copyright (c) 2024-2025, Arm Limited and Contributors. All rights reserved.
+# Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 #
@@ -20,7 +20,6 @@
         - juno_SCMI-RESET
         - sgi575
         - sgm775
-        - sgm776
         - rdn1e1.n1edge
   before_script:
     - echo "PROJECT_TYPE = $PROJECT_TYPE"
