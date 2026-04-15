@@ -1,30 +1,60 @@
 #
 # Arm SCP/MCP Software
-# Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+# Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 #
-set(TEST_SRC mod_ras_handlers)
-set(TEST_FILE mod_ras_handlers)
-
-set(UNIT_TEST_TARGET mod_ras_handlers_unit_test)
-
 set(MODULE_SRC ${PRODUCT_ROOT}/${TEST_MODULE}/src)
 set(MODULE_INC ${PRODUCT_ROOT}/${TEST_MODULE}/include)
 
-list(APPEND OTHER_MODULE_INC
-        ${PRODUCT_ROOT}/automotive-rd/module/ssu/include)
-
-list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/transport/include)
-list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/timer/include)
-
 set(MODULE_UT_SRC ${CMAKE_CURRENT_LIST_DIR})
 set(MODULE_UT_INC ${CMAKE_CURRENT_LIST_DIR})
+
+list(APPEND OTHER_MODULE_INC
+        ${PRODUCT_ROOT}/automotive-rd/module/ssu/include)
+list(APPEND OTHER_MODULE_INC
+        ${PRODUCT_ROOT}/automotive-rd/module/fmu/include)
+list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/transport/include)
+list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/timer/include)
+list(APPEND OTHER_MODULE_INC ${MODULE_INC}/cper)
+
+# Target 1: mod_ras_handlers unit test
+set(TEST_SRC mod_ras_handlers)
+set(TEST_FILE mod_ras_handlers)
+set(UNIT_TEST_TARGET mod_ras_handlers)
+
+list(APPEND MOCK_REPLACEMENTS fwk_id)
+list(APPEND MOCK_REPLACEMENTS fwk_module)
+list(APPEND MOCK_REPLACEMENTS fwk_core)
+list(APPEND MOCK_REPLACEMENTS fwk_interrupt)
+list(APPEND MOCK_REPLACEMENTS fwk_notification)
+
+include(${SCP_ROOT}/unit_test/module_common.cmake)
+
+target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC
+                           "BUILD_HAS_MOD_TRANSPORT"
+                           "BUILD_HAS_NOTIFICATION"
+                           "FWK_MODULE_IDX_FMU=1")
+
+target_sources(${UNIT_TEST_TARGET}
+               PRIVATE "${MODULE_SRC}/ap_ras_handler.c"
+                       "${MODULE_SRC}/gic_ras_handler.c"
+                       "${MODULE_SRC}/sram_handler.c"
+                       "${MODULE_SRC}/cper/cper.c"
+                       "${MODULE_SRC}/cper/cper_arm_processor.c"
+                       "${MODULE_SRC}/cper/cper_arm_ras_node.c")
+
+
+# Target 2: cper unit test
+set(TEST_SRC cper/cper)
+set(TEST_FILE cper)
+set(UNIT_TEST_TARGET cper_unit_test)
 
 list(APPEND MOCK_REPLACEMENTS fwk_id)
 list(APPEND MOCK_REPLACEMENTS fwk_module)
 
 include(${SCP_ROOT}/unit_test/module_common.cmake)
 
-target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC
-                           "BUILD_HAS_MOD_TRANSPORT")
+target_sources(${UNIT_TEST_TARGET}
+               PRIVATE "${MODULE_SRC}/cper/cper_arm_processor.c"
+                       "${MODULE_SRC}/cper/cper_arm_ras_node.c")

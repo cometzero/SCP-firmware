@@ -7,11 +7,14 @@
 add_library(${SCP_MODULE_TARGET} SCP_MODULE)
 
 target_include_directories(${SCP_MODULE_TARGET}
-                           PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+                           PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
+                                  "${PRODUCT_ROOT}/automotive-rd/rdaspen/si0_ramfw/include")
 
+file(GLOB_RECURSE SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c")
 
 target_sources(${SCP_MODULE_TARGET}
-               PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/mod_ras_handlers.c")
+               PRIVATE
+                        ${SRC_FILES})
 
 target_link_libraries(${SCP_MODULE_TARGET}
                 PRIVATE module-fmu

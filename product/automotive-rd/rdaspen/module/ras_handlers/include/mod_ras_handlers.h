@@ -58,6 +58,10 @@ struct mod_ras_isr_desc {
     const uintptr_t *err_records_base;
     /*! Number of Error Records */
     unsigned int err_record_count;
+    /* ! PPU base address */
+    const uintptr_t *ppu_base;
+    /*! Number of PPU */
+    unsigned int ppu_count;
 };
 
 /*!

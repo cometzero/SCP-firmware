@@ -32,6 +32,12 @@
      ((core_idx)*SI0_CORE_REG_UTILITY_SIZE) + \
      SI0_CLUSTER_UTILITY_CORE0_RAS_REG_OFFSET)
 
+#define CPU_PPU_REG_ADDR(cluster_idx, core_idx) \
+    (SI0_ATW1_CLUSTER_UTILITY_BASE + \
+     (cluster_idx * SI0_CLUSTER_UTILITY_SIZE) + \
+     SI0_CLUSTER_UTILITY_CORE_PPU0_OFFSET + \
+     (core_idx * SI0_CLUSTER_UTILITY_CORE_PPU_OFFSET))
+
 #define SI0_GICT_BASE               (SI0_GICD_BASE + 0x20000UL)
 #define SI0_FMU4_DEVICE_IDX         4U
 #define SI0_FMU4_GIC_FAULT_NODE_IDX 201U
@@ -94,6 +100,34 @@ static const uintptr_t error_records_cl3[] = {
     CPU_RAS_ERR_RECORD_REG_ADDR(3, 3),
 };
 
+static const uintptr_t ppu_cl0[] = {
+    CPU_PPU_REG_ADDR(0, 0),
+    CPU_PPU_REG_ADDR(0, 1),
+    CPU_PPU_REG_ADDR(0, 2),
+    CPU_PPU_REG_ADDR(0, 3),
+};
+
+static const uintptr_t ppu_cl1[] = {
+    CPU_PPU_REG_ADDR(1, 0),
+    CPU_PPU_REG_ADDR(1, 1),
+    CPU_PPU_REG_ADDR(1, 2),
+    CPU_PPU_REG_ADDR(1, 3),
+};
+
+static const uintptr_t ppu_cl2[] = {
+    CPU_PPU_REG_ADDR(2, 0),
+    CPU_PPU_REG_ADDR(2, 1),
+    CPU_PPU_REG_ADDR(2, 2),
+    CPU_PPU_REG_ADDR(2, 3),
+};
+
+static const uintptr_t ppu_cl3[] = {
+    CPU_PPU_REG_ADDR(3, 0),
+    CPU_PPU_REG_ADDR(3, 1),
+    CPU_PPU_REG_ADDR(3, 2),
+    CPU_PPU_REG_ADDR(3, 3),
+};
+
 static const struct fwk_element ras_config_table[] = {
     [CPU_CL0] = {
         .name = "Cluster0 Fault IRQ",
@@ -106,6 +140,8 @@ static const struct fwk_element ras_config_table[] = {
             .pe_count = FWK_ARRAY_SIZE(cpu_cl3_pe_ids),
             .err_records_base = error_records_cl0,
             .err_record_count = FWK_ARRAY_SIZE(error_records_cl0),
+            .ppu_base = ppu_cl0,
+            .ppu_count = FWK_ARRAY_SIZE(ppu_cl0),
         }),
     },
     [CPU_CL1] = {
@@ -119,6 +155,8 @@ static const struct fwk_element ras_config_table[] = {
             .pe_count = FWK_ARRAY_SIZE(cpu_cl3_pe_ids),
             .err_records_base = error_records_cl1,
             .err_record_count = FWK_ARRAY_SIZE(error_records_cl1),
+            .ppu_base = ppu_cl1,
+            .ppu_count = FWK_ARRAY_SIZE(ppu_cl1),
         }),
     },
     [CPU_CL2] = {
@@ -132,6 +170,8 @@ static const struct fwk_element ras_config_table[] = {
             .pe_count = FWK_ARRAY_SIZE(cpu_cl3_pe_ids),
             .err_records_base = error_records_cl2,
             .err_record_count = FWK_ARRAY_SIZE(error_records_cl2),
+            .ppu_base = ppu_cl2,
+            .ppu_count = FWK_ARRAY_SIZE(ppu_cl2),
         }),
     },
     [CPU_CL3] = {
@@ -145,6 +185,8 @@ static const struct fwk_element ras_config_table[] = {
             .pe_count = FWK_ARRAY_SIZE(cpu_cl3_pe_ids),
             .err_records_base = error_records_cl3,
             .err_record_count = FWK_ARRAY_SIZE(error_records_cl3),
+            .ppu_base = ppu_cl3,
+            .ppu_count = FWK_ARRAY_SIZE(ppu_cl3),
         }),
     },
     [COMPONENT_END]={0},
