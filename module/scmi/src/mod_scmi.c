@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2015-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2015-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -200,31 +200,28 @@ int send_to_message_handler(
     const struct fwk_event *event)
 {
     int status;
+    int (*handler)(fwk_id_t, fwk_id_t, const uint32_t *, size_t, unsigned int);
 
 #ifdef BUILD_HAS_SCMI_NOTIFICATIONS
     if (ctx->scmi_message_type == MOD_SCMI_MESSAGE_TYPE_NOTIFICATION) {
-        status = protocol->notification_handler(
-            protocol->id,
-            event->target_id,
-            payload,
-            payload_size,
-            ctx->scmi_message_id);
+        handler = protocol->notification_handler;
     } else {
-        status = protocol->message_handler(
-            protocol->id,
-            event->target_id,
-            payload,
-            payload_size,
-            ctx->scmi_message_id);
+        handler = protocol->message_handler;
     }
 #else
-    status = protocol->message_handler(
+    handler = protocol->message_handler;
+#endif
+
+    if (handler == NULL) {
+        return FWK_E_HANDLER;
+    }
+
+    status = handler(
         protocol->id,
         event->target_id,
         payload,
         payload_size,
         ctx->scmi_message_id);
-#endif
 
     return status;
 }
@@ -1261,6 +1258,28 @@ static int scmi_process_event(const struct fwk_event *event,
     } else {
         return FWK_E_INIT;
     }
+
+#ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    if ((ctx->scmi_message_type == MOD_SCMI_MESSAGE_TYPE_NOTIFICATION) &&
+        (protocol->notification_handler == NULL) &&
+        (ctx->config->scmi_entity_role == MOD_SCMI_ROLE_PLATFORM)) {
+#    if FWK_LOG_LEVEL <= FWK_LOG_LEVEL_ERROR
+        FWK_LOG_ERR(
+            "[SCMI] %s: %s [%" PRIu16 " (0x%x:0x%x)] Unexpected notification",
+            service_name,
+            message_type_name,
+            ctx->scmi_token,
+            ctx->scmi_protocol_id,
+            ctx->scmi_message_id);
+#    endif
+        status = ctx->respond(
+            transport_id, &(int32_t){ SCMI_PROTOCOL_ERROR }, sizeof(int32_t));
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_DEBUG("[SCMI] %s @%d", __func__, __LINE__);
+        }
+        return FWK_SUCCESS;
+    }
+#endif
 
     status =
         send_to_message_handler(ctx, protocol, payload, payload_size, event);
