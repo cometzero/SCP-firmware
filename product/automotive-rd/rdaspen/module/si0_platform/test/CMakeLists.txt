@@ -1,6 +1,6 @@
 #
 # Arm SCP/MCP Software
-# Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+# Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 #
@@ -32,7 +32,8 @@ list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/transport/include)
 include(${SCP_ROOT}/unit_test/module_common.cmake)
 
 target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC
-                           "BUILD_HAS_NOTIFICATION")
+                           "BUILD_HAS_NOTIFICATION"
+                           "PC_CONFIGURED_CORES_COUNT=4")
 
 target_sources(${UNIT_TEST_TARGET}
     PRIVATE

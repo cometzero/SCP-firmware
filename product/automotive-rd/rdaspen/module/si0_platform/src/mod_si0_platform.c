@@ -299,7 +299,7 @@ static void power_off_all_cores(void)
     struct mod_pd_restricted_api *mod_pd_restricted_api =
         si0_platform_ctx.mod_pd_restricted_api;
 
-    core_count = platform_get_core_count();
+    core_count = platform_get_configured_core_count();
 
     for (pd_idx = 0; pd_idx < core_count; pd_idx++) {
         FWK_LOG_INFO(
@@ -331,7 +331,7 @@ static int check_power_off_all_cores(void)
     struct mod_pd_restricted_api *mod_pd_restricted_api =
         si0_platform_ctx.mod_pd_restricted_api;
 
-    core_count = platform_get_core_count();
+    core_count = platform_get_configured_core_count();
 
     /* Check if all the CPU power domain are powered down */
     for (pd_idx = 0; pd_idx < core_count; pd_idx++) {

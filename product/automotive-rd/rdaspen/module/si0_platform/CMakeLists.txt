@@ -9,6 +9,11 @@ add_library(${SCP_MODULE_TARGET} SCP_MODULE)
 target_include_directories(${SCP_MODULE_TARGET}
                            PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
+target_compile_definitions(
+    ${SCP_MODULE_TARGET}
+    PRIVATE
+        -DPC_CONFIGURED_CORES_COUNT=${SCP_PC_CONFIGURED_CORES_COUNT})
+
 target_sources(
     ${SCP_MODULE_TARGET}
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/mod_si0_platform.c"

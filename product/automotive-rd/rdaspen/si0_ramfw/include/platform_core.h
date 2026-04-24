@@ -16,6 +16,10 @@
 #define CORES_PER_CLUSTER  4
 #define NUMBER_OF_CLUSTERS 4
 
+#ifndef PC_CONFIGURED_CORES_COUNT
+#    error "PC_CONFIGURED_CORES_COUNT must be defined"
+#endif
+
 /* Safety Island Cluster1 info */
 
 #define SI_CL1_ID          0U
@@ -41,6 +45,11 @@ static inline unsigned int platform_get_core_count(void)
 {
     return platform_get_core_per_cluster_count(0) *
         platform_get_cluster_count();
+}
+
+static inline unsigned int platform_get_configured_core_count(void)
+{
+    return PC_CONFIGURED_CORES_COUNT;
 }
 
 #endif /* PLATFORM_CORE_H */

@@ -43,4 +43,9 @@ static inline unsigned int platform_get_core_count(void)
         platform_get_cluster_count();
 }
 
+static inline unsigned int platform_get_configured_core_count(void)
+{
+    return PC_CONFIGURED_CORES_COUNT;
+}
+
 #endif /* PLATFORM_CORE_H */

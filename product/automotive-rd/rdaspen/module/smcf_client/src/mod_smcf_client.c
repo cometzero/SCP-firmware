@@ -5,7 +5,6 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
-#include "platform_core.h"
 #include "si0_smcf.h"
 
 #include <si0_cfgd_power_domain.h>
