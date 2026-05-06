@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
+#include <fmu_platform_parameters.h>
 #include <unity.h>
 
 #include <mod_fmu.h>
@@ -45,22 +46,6 @@ static fwk_id_t cl3_ni710ae_fmu = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, 19);
 static fwk_id_t sys_ctl_ni710ae_fmu =
     FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, 20);
 static fwk_id_t smb_ni710ae_fmu = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, 21);
-
-#define GIC_FMU_BLOCK_TYPE_WAKE 1
-#define MHU_FMU_BLOCK_TYPE_FMU  2
-#define NI710AE_CLUSTER_NODE_IDX      0xb
-#define NI710AE_SYS_CTL_NODE_IDX      0x14
-#define NI710AE_SMB_NODE_IDX          0x17
-#define NI710AE_NON_CRITICAL_CR_SMID  14
-#define NI710AE_NON_CRITICAL_UCR_SMID 13
-#define NI710AE_CRITICAL_SMID         2
-
-#define NI710AE_CL0_CR_INT     3
-#define NI710AE_CL1_CR_INT     18
-#define NI710AE_CL2_CR_INT     33
-#define NI710AE_CL3_CR_INT     48
-#define NI710AE_SYS_CTL_CR_INT 68
-#define NI710AE_SMB_CR_INT     167
 
 enum test_inject_state {
     STEP_START,

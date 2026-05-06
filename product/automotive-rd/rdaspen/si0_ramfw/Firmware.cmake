@@ -132,6 +132,9 @@ list(APPEND SCP_MODULES
 )
 endif()
 
+# Required by the `test-fmu` module
+set(PLATFORM_FMU_PARAMETERS_INCLUDE_DIR "${CMAKE_CURRENT_LIST_DIR}/include" CACHE PATH "Include path of platform-specific header file with FMU test parameters")
+
 if(SCP_ENABLE_DEBUGGER)
     list(APPEND SCP_MODULES "debugger-cli"
         "integration-test"
