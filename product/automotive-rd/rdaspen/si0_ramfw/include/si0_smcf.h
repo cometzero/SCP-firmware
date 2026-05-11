@@ -59,11 +59,11 @@ enum si0_smcf_mli_idx {
 /*!
  * \brief Number of counter values per AMU
  */
-#define NUM_OF_AMU_COUNTERS UINT8_C(12U)
+#define NUM_OF_AMU_COUNTERS 12U
 
 /*!
  * \brief Number of data values per sensor
  */
-#define NUM_OF_SENSOR_VALUES UINT8_C(12U)
+#define NUM_OF_SENSOR_VALUES 12U
 
 #endif /* SI0_SMCF_H */

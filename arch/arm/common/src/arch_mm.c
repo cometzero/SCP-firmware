@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2015-2024, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2015-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -56,7 +56,9 @@ int posix_memalign(void **memptr, size_t alignment, size_t size)
     if (size == 0) {
         *memptr = NULL;
     } else {
-        *memptr = _memalign_r(_REENT, alignment, size);
+        /* Use the public Newlib allocation API instead of Newlib internal
+         * re-entrant allocation helpers */
+        *memptr = memalign(alignment, size);
 
         if (*memptr == NULL) {
             return ENOMEM;

@@ -117,10 +117,18 @@ SECTIONS {
         KEEP(*(.fini))
     } > x
 
+    /*
+    * Fix linker-script compatibility with ATfE/llvmlibc startup.
+    * SCP-firmware constructors are already in .init_array, but llvmlibc
+    * looks for __bothinit_array_start/end to run them before modules start.
+    */
+
     .init_array : {
+        __bothinit_array_start = .;
         __init_array_start = .;
         KEEP(*(.init_array*))
         __init_array_end = .;
+        __bothinit_array_end = .;
     } > r
 
     .fini_array : {
@@ -183,4 +191,12 @@ SECTIONS {
     __bss_end__ = __stackheap_start__;
 
     __stack = __stackheap_end__;
+
+    /* ATfE picolibc/llvmlibc sbrk helpers expect heap boundary symbols with below names. */
+    __heap_start = __stackheap_start__;
+    __heap_end = __stackheap_end__;
+
+    /* ATfE llvmlibc freelist heap expects these symbols. */
+    PROVIDE(_end = __heap_start);
+    PROVIDE(__llvm_libc_heap_limit = __heap_end);
 }

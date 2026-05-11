@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2015-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2015-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -118,16 +118,21 @@ static void fwk_module_init_element_ctxs(
     size_t notification_count)
 {
     ctx->element_count = fwk_module_count_elements(elements);
+    /*
+     * Avoid zero-sized allocation because C libraries may return NULL for it.
+     * A module with no elements has no element context table to initialize.
+     */
+    if (ctx->element_count > 0) {
+        ctx->element_ctx_table = fwk_mm_calloc(
+            ctx->element_count, sizeof(ctx->element_ctx_table[0]));
+        if (ctx->element_ctx_table == NULL) {
+            fwk_trap();
+        }
 
-    ctx->element_ctx_table =
-        fwk_mm_calloc(ctx->element_count, sizeof(ctx->element_ctx_table[0]));
-    if (ctx->element_ctx_table == NULL) {
-        fwk_trap();
-    }
-
-    for (size_t i = 0; i < ctx->element_count; i++) {
-        fwk_module_init_element_ctx(
-            &ctx->element_ctx_table[i], &elements[i], notification_count);
+        for (size_t i = 0; i < ctx->element_count; i++) {
+            fwk_module_init_element_ctx(
+                &ctx->element_ctx_table[i], &elements[i], notification_count);
+        }
     }
 }
 
