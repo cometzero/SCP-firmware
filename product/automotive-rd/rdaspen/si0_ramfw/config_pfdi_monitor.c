@@ -112,11 +112,10 @@ static const struct fwk_element *get_pfdi_monitor_element_table(fwk_id_t unused)
      * - AP core elements [0..platform_get_core_count()-1]
      * - AP cluster elements
      * [platform_get_core_count()..+platform_get_cluster_count()-1]
+     * - SI CL1 elements (when present) appended after the AP elements
      * - Static elements (SYSTOP) appended last
-     * - SI CL1 elements (when present) appended after that
      */
-    si_pd_base_idx = platform_get_core_count() + platform_get_cluster_count() +
-        PD_STATIC_ELEMENT_COUNT;
+    si_pd_base_idx = platform_get_core_count() + platform_get_cluster_count();
 
     /* Safety Island CL1 cores */
     for (core = 0; core < SI1_CORE_COUNT; core++) {

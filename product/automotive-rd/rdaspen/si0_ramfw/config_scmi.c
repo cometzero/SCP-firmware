@@ -171,7 +171,7 @@ static const struct fwk_element service_table[SI0_CFGD_MOD_SCMI_EIDX_COUNT + 1] 
             .transport_notification_init_id = FWK_ID_NOTIFICATION_INIT(
                 FWK_MODULE_IDX_TRANSPORT,
                 MOD_TRANSPORT_NOTIFICATION_IDX_INITIALIZED),
-            .scmi_agent_id = SI0_SCMI_AGENT_IDX_RSE,
+            .scmi_agent_id = SI0_SCMI_AGENT_IDX_OSPM,
             .scmi_p2a_id = FWK_ID_NONE_INIT,
         }),
     },

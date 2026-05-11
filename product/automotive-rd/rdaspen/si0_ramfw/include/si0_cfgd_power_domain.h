@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -12,6 +12,10 @@
 #define SCP_CFGD_POWER_DOMAIN_H
 
 #include <stdint.h>
+
+/* Core and Cluster buffer name sizes, used by PD and PPU */
+#define PD_CORE_NAME_SIZE 14
+#define PD_CLUS_NAME_SIZE 9
 
 /*
  * Power domain indices for the statically defined domains used for:

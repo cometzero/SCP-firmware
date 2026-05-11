@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -11,6 +11,7 @@
 #include "platform_core.h"
 #include "si0_cfgd_power_domain.h"
 #include "si0_clock.h"
+#include "si_pd_layout.h"
 
 #include <mod_clock.h>
 #include <mod_power_domain.h>
@@ -138,9 +139,7 @@ static const struct fwk_element *clock_get_dev_desc_table(fwk_id_t module_id)
         struct mod_clock_dev_config *dev_config =
             (struct mod_clock_dev_config *)clock_dev_table[i].data;
         dev_config->pd_source_id = fwk_id_build_element_id(
-            fwk_module_id_power_domain,
-            platform_get_core_count() + platform_get_cluster_count() +
-                PD_STATIC_DEV_IDX_SYSTOP);
+            fwk_module_id_power_domain, platform_get_systop_pd_element_idx());
     }
 
     return clock_dev_table;

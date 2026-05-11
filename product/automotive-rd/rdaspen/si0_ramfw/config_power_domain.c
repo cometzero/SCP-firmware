@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -25,6 +25,8 @@
 #include <fwk_module.h>
 #include <fwk_module_idx.h>
 #include <fwk_string.h>
+
+#include <stdio.h>
 
 #define PD_STATIC_ELEMENT_COUNT (PD_STATIC_DEV_IDX_SYSTOP + 1)
 
@@ -63,7 +65,8 @@ static const struct mod_power_domain_config platform_power_domain_config = {
 static int create_si_cluster_elements(
     struct fwk_element *si_dst,
     unsigned int dst_base_idx,
-    unsigned int dst_capacity)
+    unsigned int dst_capacity,
+    unsigned int systop_idx)
 {
     struct fwk_element dummy_static_table = { 0 };
     const struct fwk_element *si_src = NULL;
@@ -98,7 +101,7 @@ static int create_si_cluster_elements(
         if (i < SI1_CORE_COUNT) {
             pd_config->parent_idx = dst_base_idx + SI1_CORE_COUNT;
         } else {
-            pd_config->parent_idx = PD_STATIC_DEV_IDX_NONE;
+            pd_config->parent_idx = systop_idx;
         }
 
         pd_config->driver_id =
@@ -112,13 +115,16 @@ static const struct fwk_element *platform_power_domain_get_element_table(
     fwk_id_t module_id)
 {
     struct mod_power_domain_element_config *systop_pd_config;
-    const struct fwk_element *systop_elements = NULL;
+    const struct fwk_element *ap_elements = NULL;
     const struct fwk_element *final_elements = NULL;
     struct fwk_element *all_elements = NULL;
     struct fwk_element *si_dst = NULL;
-    unsigned int systop_count;
+    unsigned int core_count;
+    unsigned int cluster_count;
+    unsigned int ap_count;
+    unsigned int si_count;
     unsigned int total_count;
-    unsigned int si_capacity;
+    unsigned int systop_idx;
     int st;
 
     systop_pd_config =
@@ -140,10 +146,18 @@ static const struct fwk_element *platform_power_domain_get_element_table(
         },
     };
 
-    /* Create power doamin elements for SYSTOP */
-    systop_elements = create_power_domain_element_table(
-        platform_get_core_count(),
-        platform_get_cluster_count(),
+    core_count = platform_get_core_count();
+    cluster_count = platform_get_cluster_count();
+    ap_count = core_count + cluster_count;
+    si_count = si_cl1_present() ? SI1_TOTAL_ELEMENTS : 0;
+
+    /*
+     * Build the AP subtree first, then append the optional SI CL1 subtree and
+     * place SYSTOP as the final element as expected by SCMI
+     */
+    ap_elements = create_power_domain_element_table(
+        core_count,
+        cluster_count,
         FWK_MODULE_IDX_PPU_V1,
         MOD_PPU_V1_API_IDX_POWER_DOMAIN_DRIVER,
         core_pd_allowed_state_mask_table,
@@ -153,34 +167,61 @@ static const struct fwk_element *platform_power_domain_get_element_table(
         pd_static_element_table,
         FWK_ARRAY_SIZE(pd_static_element_table));
 
-    if (systop_elements == NULL) {
+    if (ap_elements == NULL) {
         return NULL;
     }
-    final_elements = systop_elements;
 
-    if (si_cl1_present()) {
-        /* Create SI_Cluster1 elements */
-        systop_count = platform_get_core_count() +
-            platform_get_cluster_count() +
-            FWK_ARRAY_SIZE(pd_static_element_table);
-        total_count = systop_count + SI1_TOTAL_ELEMENTS;
+    final_elements = ap_elements;
 
-        /* +1 for the final terminator */
+    if (si_count != 0) {
+        total_count =
+            ap_count + si_count + FWK_ARRAY_SIZE(pd_static_element_table);
+        systop_idx = total_count - 1;
+
         all_elements =
             fwk_mm_calloc(total_count + 1, sizeof(struct fwk_element));
+        if (all_elements == NULL) {
+            return NULL;
+        }
 
+        /*
+         * Copy only AP cores and clusters from the temporary AP+SYSTOP tree;
+         * the final SYSTOP element is inserted after the optional SI subtree.
+         */
         fwk_str_memcpy(
-            all_elements,
-            systop_elements,
-            systop_count * sizeof(struct fwk_element));
+            all_elements, ap_elements, ap_count * sizeof(struct fwk_element));
+
+        /*
+         * Move the parent indices of AP clusters which should now point to the
+         * systop
+         */
+        for (unsigned int i = core_count; i < ap_count; ++i) {
+            struct mod_power_domain_element_config *pd_config;
+
+            pd_config =
+                (struct mod_power_domain_element_config *)all_elements[i].data;
+            pd_config->parent_idx = systop_idx;
+        }
 
         /* Fill SI block */
-        si_dst = all_elements + systop_count;
-        si_capacity = total_count - systop_count;
+        si_dst = all_elements + ap_count;
 
-        st = create_si_cluster_elements(si_dst, systop_count, si_capacity);
+        st = create_si_cluster_elements(si_dst, ap_count, si_count, systop_idx);
         if (st != FWK_SUCCESS)
             return NULL;
+
+        all_elements[systop_idx] =
+            pd_static_element_table[PD_STATIC_DEV_IDX_SYSTOP];
+
+        /* Rename SI core elements to distinguish them from AP core elements */
+        for (unsigned int i = ap_count; i < (ap_count + si_count - 1); i++) {
+            snprintf(
+                (char *)all_elements[i].name,
+                PD_CORE_NAME_SIZE,
+                "SI_CLUS1CORE%u",
+                i - ap_count);
+        }
+        all_elements[ap_count + si_count - 1].name = "SI_CLUS1";
 
         final_elements = all_elements;
     }

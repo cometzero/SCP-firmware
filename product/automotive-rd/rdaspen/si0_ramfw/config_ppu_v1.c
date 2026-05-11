@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -11,6 +11,7 @@
 #include "platform_core.h"
 #include "si0_cfgd_power_domain.h"
 #include "si0_mmap.h"
+#include "si_pd_layout.h"
 #include "si_scr_info.h"
 
 #include <mod_power_domain.h>
@@ -28,8 +29,8 @@
 #include <stdio.h>
 
 #define PPU_STATIC_ELEMENT_COUNT 1
-#define PPU_CORE_NAME_SIZE       12
-#define PPU_CLUS_NAME_SIZE       7
+#define PPU_CORE_NAME_SIZE       PD_CORE_NAME_SIZE
+#define PPU_CLUS_NAME_SIZE       PD_CLUS_NAME_SIZE
 
 #define SI1_PPU_AE_BASE      (SI1_CLUSTER_UTILITY_BUS_BASE + 0x80000)
 #define SI1_CORE_BASE_OFFSET (0x40000)
@@ -259,15 +260,9 @@ static const struct fwk_element *ppu_v1_get_element_table(fwk_id_t module_id)
         pd_config->opmode = PPU_V1_OPMODE_07;
     }
 
-    fwk_str_memcpy(
-        &element_table[core_count + cluster_count],
-        ppu_element_table,
-        sizeof(ppu_element_table));
-
     if (si_cl1_present()) {
-        /* Insert SI CLUS1 elements after static table */
-        unsigned int si_base_index =
-            core_count + cluster_count + static_table_count;
+        /* Insert SI CLUS1 elements after the AP core and cluster elements. */
+        unsigned int si_base_index = core_count + cluster_count;
         /* usable capacity excludes the terminator slot */
         unsigned int usable_capacity = number_elements - 1;
 
@@ -277,13 +272,17 @@ static const struct fwk_element *ppu_v1_get_element_table(fwk_id_t module_id)
         }
     }
 
+    fwk_str_memcpy(
+        &element_table[core_count + cluster_count + extended_elements],
+        ppu_element_table,
+        sizeof(ppu_element_table));
+
     /*
      * Configure pd_source_id with the SYSTOP identifier from the power domain
      * module which is dynamically defined based on the number of cores.
      */
     ppu_v1_config_data.pd_source_id = fwk_id_build_element_id(
-        fwk_module_id_power_domain,
-        core_count + cluster_count + PD_STATIC_DEV_IDX_SYSTOP);
+        fwk_module_id_power_domain, platform_get_systop_pd_element_idx());
 
     return element_table;
 }

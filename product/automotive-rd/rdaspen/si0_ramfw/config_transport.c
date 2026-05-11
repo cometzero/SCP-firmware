@@ -205,7 +205,7 @@ static const struct fwk_element element_table[]  = {
             struct mod_transport_channel_config) {
                 .transport_type = MOD_TRANSPORT_CHANNEL_TRANSPORT_TYPE_OUT_BAND,
                 .policies = MOD_TRANSPORT_POLICY_INIT_MAILBOX,
-                .channel_type = MOD_TRANSPORT_CHANNEL_TYPE_REQUESTER,
+                .channel_type = MOD_TRANSPORT_CHANNEL_TYPE_COMPLETER,
                 .out_band_mailbox_address =
                     (uintptr_t) SI0_AP_SCMI_PAYLOAD_NS_P2A_BASE,
                 .out_band_mailbox_size = SI0_SCMI_PAYLOAD_SIZE,

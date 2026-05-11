@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -19,7 +19,7 @@
 /* Safety Island Cluster 1 layout */
 #define SI_CL1_ID       1U
 #define SI_CL1_CORE_NUM 4U
-#define SI_CL1_CORE_OFS 1U
+#define SI_CL1_CORE_OFS 0U
 
 enum safety_island_cluster_idx {
     SI_CL1_IDX,

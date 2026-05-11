@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -9,6 +9,7 @@
  */
 
 #include "platform_core.h"
+#include "si_scr_info.h"
 
 #include <mod_power_domain.h>
 #include <mod_ppu_v1.h>
@@ -52,12 +53,14 @@ static const struct fwk_element *system_power_get_element_table(fwk_id_t unused)
     unsigned int ppu_idx_base;
     unsigned int core_count;
     unsigned int cluster_count;
+    unsigned int si_count;
 
     core_count = platform_get_core_count();
     cluster_count = platform_get_cluster_count();
+    si_count = si_cl1_present() ? SI1_TOTAL_ELEMENTS : 0;
 
-    /* The system PPUs are placed after the core and cluster PPUs */
-    ppu_idx_base = core_count + cluster_count;
+    /* The system PPU is placed after the AP and optional SI CL1 PPUs. */
+    ppu_idx_base = core_count + cluster_count + si_count;
 
     /* Configure System PPU id */
     for (unsigned int i = 0; i < (FWK_ARRAY_SIZE(element_table) - 1); i++) {

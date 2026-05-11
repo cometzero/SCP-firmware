@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -22,7 +22,7 @@
 #define SI1_CORE_COUNT     4U
 #define SI1_CLUSTER_COUNT  1U
 #define SI1_TOTAL_ELEMENTS (SI1_CORE_COUNT + SI1_CLUSTER_COUNT)
-#define SI_CL1_CORE_OFS    1U
+#define SI_CL1_CORE_OFS    0U
 
 static inline unsigned int platform_get_cluster_count(void)
 {
