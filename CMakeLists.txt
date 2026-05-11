@@ -138,7 +138,14 @@ endif()
 include(CheckIPOSupported)
 include(CMakeDependentOption)
 
-check_ipo_supported(RESULT SCP_IPO_SUPPORTED)
+if(SCP_TOOLCHAIN STREQUAL "ATfE")
+    # ATfE is driven through a custom bare-metal toolchain file. CMake's IPO
+    # probe spins a nested test project that does not preserve the ATfE
+    # context reliably, so skip the probe and keep IPO disabled.
+    set(SCP_IPO_SUPPORTED FALSE)
+else()
+    check_ipo_supported(RESULT SCP_IPO_SUPPORTED)
+endif()
 
 cmake_dependent_option(
     SCP_ENABLE_IPO

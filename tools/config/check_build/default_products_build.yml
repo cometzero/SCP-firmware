@@ -1,6 +1,6 @@
 #
 # Arm SCP/MCP Software
-# Copyright (c) 2024-2025, Arm Limited and Contributors. All rights reserved.
+# Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 #
@@ -83,3 +83,4 @@
     - name: GNU
     - name: Clang
       extra_config_args: ["-DSCP_LLVM_SYSROOT_CC=aarch64-none-elf-gcc"]
+    - name: ATfE

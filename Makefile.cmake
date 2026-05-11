@@ -1,6 +1,6 @@
 #
 # Arm SCP/MCP Software
-# Copyright (c) 2021-2025, Arm Limited and Contributors. All rights reserved.
+# Copyright (c) 2021-2026, Arm Limited and Contributors. All rights reserved.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 #
@@ -93,7 +93,7 @@ endif
 
 # Toolchain
 TOOLCHAIN ?= $(DEFAULT_TOOLCHAIN)
-ifneq ($(filter-out GNU ArmClang Clang, $(TOOLCHAIN)),)
+ifneq ($(filter-out GNU ArmClang Clang ATfE, $(TOOLCHAIN)),)
     $(error "Invalid TOOLCHAIN parameter. Aborting...")
 endif
 
@@ -303,7 +303,7 @@ help:
 	@echo "        Specify CMake to generate GNU Make or Ninja build system."
 	@echo ""
 	@echo "    TOOLCHAIN"
-	@echo "        Value: <GNU|ArmClang|Clang>"
+	@echo "        Value: <GNU|ArmClang|Clang|ATfE>"
 	@echo "        Default: $(DEFAULT_TOOLCHAIN)"
 	@echo "        Specify Toolchain to build the firmware."
 	@echo ""
