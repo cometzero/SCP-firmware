@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -52,7 +52,7 @@
  * Searches the free space in [search_region_start_bit, search_region_end_bit].
  */
 static int shmti_bitmap_check_for_free(
-    uint8_t *allocation_bitmap,
+    const uint8_t *allocation_bitmap,
     size_t required_bits,
     size_t bitmap_len,
     uint32_t search_region_start_bit,
@@ -209,7 +209,7 @@ static int shmti_init_bitmap(
     }
 
     /* Initialize the bitmap to zero (all memory blocks are free) */
-    memset(*bitmap, 0, *bitmap_len);
+    memset(*bitmap, 0, BITMAP_GET_MIN_BYTES_FOR_BIT_LEN(*bitmap_len));
 
     return FWK_SUCCESS;
 }

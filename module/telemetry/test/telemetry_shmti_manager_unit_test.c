@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -18,7 +18,7 @@
 
 static struct telemetry_shmti_context test_shmti_ctx;
 static struct mod_telemetry_shmti_info test_shmti_info;
-static uint8_t test_bitmap[16];
+static uint8_t test_bitmap[32];
 static uint8_t mem[1024];
 
 void setUp()
@@ -408,23 +408,39 @@ void test_shmti_init_bitmap_allocation_failure(void)
 
 void test_shmti_init_bitmap_zero_initialized(void)
 {
+    uint8_t guard_bytes = 8;
     uint8_t *test_alloced_bitmap = NULL;
     uint32_t test_alloced_bitmap_len = 0;
     size_t test_mem_size = 1028;
     /* Fill with non-zero values */
     memset(test_bitmap, 0xFF, sizeof(test_bitmap));
-    fwk_mm_alloc_ExpectAnyArgsAndReturn(test_bitmap);
+    fwk_mm_alloc_ExpectAnyArgsAndReturn(test_bitmap + guard_bytes);
 
     int status = shmti_init_bitmap(
         &test_alloced_bitmap, test_mem_size, &test_alloced_bitmap_len);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
-    TEST_ASSERT_EQUAL_UINT32(test_mem_size / 8, test_alloced_bitmap_len);
+    TEST_ASSERT_EQUAL_UINT32(
+        BITMAP_GET_MIN_BITS_FOR_SIZE(test_mem_size), test_alloced_bitmap_len);
     TEST_ASSERT_NOT_NULL(test_bitmap);
+    TEST_ASSERT_EQUAL_PTR(test_alloced_bitmap, test_bitmap + guard_bytes);
 
     /* Ensure all bytes are zero */
-    for (size_t i = 0; i < test_alloced_bitmap_len; i++) {
+    for (size_t i = 0;
+         i < BITMAP_GET_MIN_BYTES_FOR_BIT_LEN(test_alloced_bitmap_len);
+         i++) {
         TEST_ASSERT_EQUAL_UINT8(0x00, test_alloced_bitmap[i]);
+    }
+    /* Ensure the guard bytes on both side remain unchanged.
+    Out of bound write check*/
+    for (size_t i = 0; i < guard_bytes; i++) {
+        TEST_ASSERT_EQUAL_UINT8(0xFF, test_bitmap[i]);
+        TEST_ASSERT_EQUAL_UINT8(
+            0xFF,
+            test_bitmap
+                [guard_bytes +
+                 BITMAP_GET_MIN_BYTES_FOR_BIT_LEN(test_alloced_bitmap_len) +
+                 i]);
     }
 }
 
