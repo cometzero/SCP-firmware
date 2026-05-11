@@ -52,12 +52,16 @@ target_sources(rdaspen-si0-bl2 PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/config_clear_memory.c")
 
 if(SCP_PLATFORM_VARIANT STREQUAL "fvp")
+target_include_directories(rdaspen-si0-bl2 PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/../module/telemetry_client/src")
+
 target_sources(rdaspen-si0-bl2 PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/config_smcf.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/config_amu_smcf_drv.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/config_sensor_smcf_drv.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/config_sensor.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/config_smcf_service.c")
+    "${CMAKE_CURRENT_SOURCE_DIR}/config_smcf_service.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/config_telemetry_client.c")
 endif()
 
 if(SCP_PLATFORM_VARIANT STREQUAL "rtl")

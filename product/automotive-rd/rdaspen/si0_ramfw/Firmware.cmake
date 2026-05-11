@@ -71,6 +71,7 @@ list(PREPEND SCP_MODULE_PATHS
      "${CMAKE_CURRENT_LIST_DIR}/../module/safety_island_platform"
      "${CMAKE_CURRENT_LIST_DIR}/../module/smcf_platform"
      "${CMAKE_CURRENT_LIST_DIR}/../module/smcf_service"
+     "${CMAKE_CURRENT_LIST_DIR}/../module/telemetry_client"
      "${CMAKE_CURRENT_LIST_DIR}/../../module/test_smcf"
      "${CMAKE_CURRENT_LIST_DIR}/../module/clear_memory")
 
@@ -133,6 +134,7 @@ list(APPEND SCP_MODULES
     "sensor"
     "smcf-platform"
     "smcf-service"
+    "telemetry-client"
 )
 endif()
 
