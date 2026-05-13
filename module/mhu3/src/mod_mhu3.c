@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2022-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2022-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -22,6 +22,7 @@
 #include <fwk_interrupt.h>
 #include <fwk_log.h>
 #include <fwk_mm.h>
+#include <fwk_mmio.h>
 #include <fwk_module.h>
 #include <fwk_module_idx.h>
 #include <fwk_status.h>
@@ -60,6 +61,14 @@ struct mhu3_channel_ctx {
 struct mhu3_device_ctx {
     /* Pointer to the device configuration */
     const struct mod_mhu3_device_config *config;
+    /* Resolved incoming mailbox frame base */
+    struct mhu3_mbx_reg *in_mbx;
+    /* Resolved outgoing postbox frame base */
+    struct mhu3_pbx_reg *out_pbx;
+    /* Resolved target incoming mailbox frame base */
+    struct mhu3_mbx_reg *in_target_mbx;
+    /* Resolved target outgoing postbox frame base */
+    struct mhu3_pbx_reg *out_target_pbx;
     /* Table of channel contexts */
     struct mhu3_channel_ctx *channel_ctx_table;
     /* Number of channels (represented by sub-elements) */
@@ -86,6 +95,89 @@ struct channel_status_data {
 };
 
 static struct mod_mhu3_ctx mhu3_ctx;
+
+static int mhu3_resolve_frame_base(
+    uintptr_t base,
+    uint32_t frame_blk_id,
+    uint32_t wrapper_blk_id,
+    uintptr_t *frame_base)
+{
+    uint32_t blk_id;
+    uint32_t feat_spt0;
+
+    if ((base == 0U) || (frame_base == NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    /* Step 1: Read BLK_ID to identify the starting block. */
+    blk_id = fwk_mmio_read_32(base) & MHU3_BLK_ID_MASK;
+
+    if (blk_id == frame_blk_id) {
+        /*
+         * At a PBX/MBX frame: read FEAT_SPT0 to check if TZE is
+         * supported. When supported, the frame moves up by MHU3_BLOCK_SIZE.
+         */
+        feat_spt0 = fwk_mmio_read_32(
+            base + offsetof(struct mhu3_pbx_reg, PBX_FEAT_SPT0));
+        if ((feat_spt0 & MHU3_FEAT_SPT0_TZE_SPT_MASK) != 0U) {
+            *frame_base = base + MHU3_BLOCK_SIZE;
+        } else {
+            *frame_base = base;
+        }
+        return FWK_SUCCESS;
+    }
+
+    if (blk_id == wrapper_blk_id) {
+        /*
+         * At the security wrapper block (SSC for PBX, RSC for MBX).
+         * TZE is active: the target frame is at base + MHU3_BLOCK_SIZE.
+         */
+        *frame_base = base + MHU3_BLOCK_SIZE;
+        return FWK_SUCCESS;
+    }
+
+    return FWK_E_PARAM;
+}
+
+static int mhu3_resolve_mbx_frame(uintptr_t base, struct mhu3_mbx_reg **mbx_reg)
+{
+    uintptr_t frame_base;
+    int status;
+
+    if (mbx_reg == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    status = mhu3_resolve_frame_base(
+        base, MHU3_MBX_BLK_ID, MHU3_RSC_BLK_ID, &frame_base);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    *mbx_reg = (struct mhu3_mbx_reg *)frame_base;
+
+    return FWK_SUCCESS;
+}
+
+static int mhu3_resolve_pbx_frame(uintptr_t base, struct mhu3_pbx_reg **pbx_reg)
+{
+    uintptr_t frame_base;
+    int status;
+
+    if (pbx_reg == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    status = mhu3_resolve_frame_base(
+        base, MHU3_PBX_BLK_ID, MHU3_SSC_BLK_ID, &frame_base);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    *pbx_reg = (struct mhu3_pbx_reg *)frame_base;
+
+    return FWK_SUCCESS;
+}
 
 static void mhu3_isr(void)
 {
@@ -114,7 +206,7 @@ static void mhu3_isr(void)
     if (device_idx >= mhu3_ctx.device_count) {
         return;
     }
-    mbx_reg = (struct mhu3_mbx_reg *)device_ctx->config->in;
+    mbx_reg = device_ctx->in_mbx;
     /*
      * In case we need to use it for doorbell. This way we don't have to assign
      * it every time we have a doorbell channel inside the loop
@@ -208,7 +300,7 @@ static int mhu3_raise_interrupt(fwk_id_t ch_id)
 
     device_ctx = &mhu3_ctx.device_ctx_table[fwk_id_get_element_idx(ch_id)];
     ch_idx = fwk_id_get_sub_element_idx(ch_id);
-    pbx_reg = (struct mhu3_pbx_reg *)device_ctx->config->out;
+    pbx_reg = device_ctx->out_pbx;
     channel = &(device_ctx->config->channels[ch_idx]);
 
     switch (channel->type) {
@@ -274,11 +366,11 @@ static int mhu3_get_fch_address(
 
     device_ctx = &mhu3_ctx.device_ctx_table[fwk_id_get_element_idx(fch_id)];
     ch_idx = fwk_id_get_sub_element_idx(fch_id);
-    pbx_reg = (struct mhu3_pbx_reg *)device_ctx->config->out;
-    mbx_reg = (struct mhu3_mbx_reg *)device_ctx->config->in;
+    pbx_reg = device_ctx->out_pbx;
+    mbx_reg = device_ctx->in_mbx;
 
-    pbx_reg_target = (struct mhu3_pbx_reg *)device_ctx->config->out_target;
-    mbx_reg_target = (struct mhu3_mbx_reg *)device_ctx->config->in_target;
+    pbx_reg_target = device_ctx->out_target_pbx;
+    mbx_reg_target = device_ctx->in_target_mbx;
 
     channel = &(device_ctx->config->channels[ch_idx]);
 
@@ -438,8 +530,36 @@ static int mhu3_device_init(
     device_ctx->channel_ctx_table = fwk_mm_calloc(
         sub_element_count, sizeof(device_ctx->channel_ctx_table[0]));
 
-    mbx_reg = (struct mhu3_mbx_reg *)device_ctx->config->in;
-    pbx_reg = (struct mhu3_pbx_reg *)device_ctx->config->out;
+    status =
+        mhu3_resolve_mbx_frame(device_ctx->config->in, &device_ctx->in_mbx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    status =
+        mhu3_resolve_pbx_frame(device_ctx->config->out, &device_ctx->out_pbx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    if (device_ctx->config->in_target != 0U) {
+        status = mhu3_resolve_mbx_frame(
+            device_ctx->config->in_target, &device_ctx->in_target_mbx);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+    }
+
+    if (device_ctx->config->out_target != 0U) {
+        status = mhu3_resolve_pbx_frame(
+            device_ctx->config->out_target, &device_ctx->out_target_pbx);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+    }
+
+    mbx_reg = device_ctx->in_mbx;
+    pbx_reg = device_ctx->out_pbx;
 
     /*
      * Loop to verify that the desired Fast Channel Number and Group
@@ -621,8 +741,8 @@ static int mhu3_start(fwk_id_t id)
 
     device_ctx = &mhu3_ctx.device_ctx_table[fwk_id_get_element_idx(id)];
 
-    pbx = (struct mhu3_pbx_reg *)device_ctx->config->out;
-    mbx = (struct mhu3_mbx_reg *)device_ctx->config->in;
+    pbx = device_ctx->out_pbx;
+    mbx = device_ctx->in_mbx;
     if (pbx != NULL) {
         pbx->PBX_CTRL |= MHU3_OP_REQ;
     }

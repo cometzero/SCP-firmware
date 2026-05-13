@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2022-2024, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2022-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -12,10 +12,11 @@
 #include <Mockfwk_core.h>
 #include <Mockfwk_interrupt.h>
 #include <Mockfwk_module.h>
-
 #include <internal/mhu3.h>
 
 #include <mod_mhu3.h>
+
+#include <fwk_mmio.h>
 
 #include UNIT_TEST_SRC
 
@@ -70,7 +71,7 @@ void test_mhu3_raise_interrupt_wrong_channel_type(void)
         FAKE_DEVICE_1_CHANNEL_DBCH_0);
 
     status = mhu3_raise_interrupt(ch_id);
-    TEST_ASSERT(status == FWK_E_PARAM);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 
     channel->type = prev;
 }
@@ -91,7 +92,7 @@ void test_mhu3_raise_interrupt_valid_case(void)
         FAKE_DEVICE_1_CHANNEL_DBCH_0_IDX);
 
     status = mhu3_raise_interrupt(ch_id);
-    TEST_ASSERT(status == FWK_SUCCESS);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
 /*!
@@ -116,7 +117,7 @@ void test_is_channel_free_busy_case(void)
     channel_stat.position = 0x1u << pbx_flag_pos;
 
     status = is_channel_free(&channel_stat);
-    TEST_ASSERT(status == false);
+    TEST_ASSERT_FALSE(status);
 }
 
 /*!
@@ -141,7 +142,7 @@ void test_is_channel_free_available_case(void)
     channel_stat.position = 0x1u << pbx_flag_pos;
 
     status = is_channel_free(&channel_stat);
-    TEST_ASSERT(status == true);
+    TEST_ASSERT_TRUE(status);
 }
 
 /*!
@@ -155,7 +156,7 @@ void test_mhu3_bind_round_0_success(void)
     fwk_id_t device_id = { 0 };
 
     status = mhu3_bind(device_id, 0);
-    TEST_ASSERT(status == FWK_SUCCESS);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
 /*!
@@ -178,7 +179,7 @@ void test_mhu3_bind_round_1_success(void)
         FWK_ID_ELEMENT(FWK_MODULE_IDX_MHU3, MHU3_DEVICE_IDX_DEVICE_1);
 
     status = mhu3_bind(device_id, 1);
-    TEST_ASSERT(status == FWK_SUCCESS);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     channel_ctx->transport_id_bound = false;
 }
@@ -206,7 +207,7 @@ void test_mhu3_bind_fail(void)
 
     status = mhu3_bind(device_id, 1);
     channel_ctx->transport_id_bound = false;
-    TEST_ASSERT(status == FWK_E_PARAM);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
 
 /*!
@@ -230,7 +231,7 @@ void test_mhu3_process_bind_request_fail_invalid_api_id(void)
     /* Send invalid api_id */
     api_id = FWK_ID_API(FWK_MODULE_IDX_MHU3, MOD_MHU3_API_IDX_COUNT);
     status = mhu3_process_bind_request(source_id, target_id, api_id, &api);
-    TEST_ASSERT(status == FWK_E_PARAM);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
 
 /*!
@@ -252,7 +253,7 @@ void test_mhu3_process_bind_request_success(void)
 
     api_id = FWK_ID_API(FWK_MODULE_IDX_MHU3, MOD_MHU3_API_IDX_TRANSPORT_DRIVER);
     status = mhu3_process_bind_request(source_id, target_id, api_id, &api);
-    TEST_ASSERT(status == FWK_SUCCESS);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 /*!
  * \brief mhu3 unit test: mhu3_process_bind_request(), failure bind request
@@ -274,7 +275,7 @@ void test_mhu3_process_bind_request_fail_non_sub_element(void)
     api_id = FWK_ID_API(FWK_MODULE_IDX_MHU3, MOD_MHU3_API_IDX_TRANSPORT_DRIVER);
     status = mhu3_process_bind_request(source_id, target_id, api_id, &api);
 
-    TEST_ASSERT(status == FWK_E_ACCESS);
+    TEST_ASSERT_EQUAL(FWK_E_ACCESS, status);
 }
 
 void test_mhu3_start_id_module_success(void)
@@ -284,7 +285,7 @@ void test_mhu3_start_id_module_success(void)
 
     id = FWK_ID_MODULE(FWK_MODULE_IDX_MHU3);
     status = mhu3_start(id);
-    TEST_ASSERT(status == FWK_SUCCESS);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
 void test_mhu3_start_id_element_success(void)
@@ -296,7 +297,7 @@ void test_mhu3_start_id_element_success(void)
     fwk_interrupt_enable_ExpectAnyArgsAndReturn(FWK_SUCCESS);
     id = FWK_ID_ELEMENT(FWK_MODULE_IDX_MHU3, MHU3_DEVICE_IDX_DEVICE_1);
     status = mhu3_start(id);
-    TEST_ASSERT(status == FWK_SUCCESS);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
 void test_mhu3_start_id_element_set_isr_fails(void)
@@ -307,7 +308,7 @@ void test_mhu3_start_id_element_set_isr_fails(void)
     fwk_interrupt_set_isr_ExpectAnyArgsAndReturn(FWK_E_PARAM);
     id = FWK_ID_ELEMENT(FWK_MODULE_IDX_MHU3, MHU3_DEVICE_IDX_DEVICE_1);
     status = mhu3_start(id);
-    TEST_ASSERT(status == FWK_E_PARAM);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
 
 void test_mhu3_start_id_interrupt_enable_fails(void)
@@ -319,7 +320,7 @@ void test_mhu3_start_id_interrupt_enable_fails(void)
     fwk_interrupt_enable_ExpectAnyArgsAndReturn(FWK_E_STATE);
     id = FWK_ID_ELEMENT(FWK_MODULE_IDX_MHU3, MHU3_DEVICE_IDX_DEVICE_1);
     status = mhu3_start(id);
-    TEST_ASSERT(status == FWK_E_STATE);
+    TEST_ASSERT_EQUAL(FWK_E_STATE, status);
 }
 
 void test_mhu3_get_fch_address_invalid_sub_element(void)
@@ -335,7 +336,7 @@ void test_mhu3_get_fch_address_invalid_sub_element(void)
      */
     fwk_module_is_valid_sub_element_id_ExpectAnyArgsAndReturn(false);
     status = mhu3_get_fch_address(id, &fch_addr);
-    TEST_ASSERT(status == FWK_E_PARAM);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
 
 void test_mhu3_get_fch_interrupt_type_invalid_sub_element(void)
@@ -351,7 +352,7 @@ void test_mhu3_get_fch_interrupt_type_invalid_sub_element(void)
      */
     fwk_module_is_valid_sub_element_id_ExpectAnyArgsAndReturn(false);
     status = mhu3_get_fch_interrupt_type(id, &fch_interrupt_type);
-    TEST_ASSERT(status == FWK_E_PARAM);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
 
 void test_mhu3_get_fch_address_invalid_channel_type(void)
@@ -375,7 +376,7 @@ void test_mhu3_get_fch_address_invalid_channel_type(void)
                                             */
 
     status = mhu3_get_fch_address(id, &fch_addr);
-    TEST_ASSERT(status == FWK_E_PARAM);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
 
 void test_mhu3_get_fch_interrupt_type_invalid_channel_type(void)
@@ -399,7 +400,7 @@ void test_mhu3_get_fch_interrupt_type_invalid_channel_type(void)
                                             */
 
     status = mhu3_get_fch_interrupt_type(id, &fch_interrupt_type);
-    TEST_ASSERT(status == FWK_E_PARAM);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
 
 void test_mhu3_get_fch_address_null_fch_addr(void)
@@ -419,7 +420,7 @@ void test_mhu3_get_fch_address_null_fch_addr(void)
         FAKE_DEVICE_1_CHANNEL_FCH_0_IN_IDX);
 
     status = mhu3_get_fch_address(id, null_fch_addr);
-    TEST_ASSERT(status == FWK_E_PARAM);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
 
 void test_mhu3_get_fch_interrupt_null_fch_interrupt_type(void)
@@ -439,7 +440,7 @@ void test_mhu3_get_fch_interrupt_null_fch_interrupt_type(void)
         FAKE_DEVICE_1_CHANNEL_FCH_0_IN_IDX);
 
     status = mhu3_get_fch_interrupt_type(id, null_fch_interrupt_type);
-    TEST_ASSERT(status == FWK_E_PARAM);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
 
 void test_mhu3_get_fch_address_valid_fch_dir_in(void)
@@ -456,7 +457,7 @@ void test_mhu3_get_fch_address_valid_fch_dir_in(void)
         FAKE_DEVICE_1_CHANNEL_FCH_0_IN_IDX);
 
     status = mhu3_get_fch_address(id, &fch_addr);
-    TEST_ASSERT(status == FWK_SUCCESS);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
 void test_mhu3_get_fch_address_valid_fch_dir_out(void)
@@ -473,7 +474,7 @@ void test_mhu3_get_fch_address_valid_fch_dir_out(void)
         FAKE_DEVICE_1_CHANNEL_FCH_0_OUT_IDX);
 
     status = mhu3_get_fch_address(id, &fch_addr);
-    TEST_ASSERT(status == FWK_SUCCESS);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
 void test_mhu3_get_fch_interrupt_type_valid(void)
@@ -490,8 +491,8 @@ void test_mhu3_get_fch_interrupt_type_valid(void)
         FAKE_DEVICE_1_CHANNEL_FCH_0_IN_IDX);
 
     status = mhu3_get_fch_interrupt_type(id, &fch_interrupt_type);
-    TEST_ASSERT(status == FWK_SUCCESS);
-    TEST_ASSERT(fch_interrupt_type == MOD_TRANSPORT_FCH_INTERRUPT_TYPE_HW);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(MOD_TRANSPORT_FCH_INTERRUPT_TYPE_HW, fch_interrupt_type);
 }
 
 void fch_callback_test(uintptr_t param)
@@ -509,7 +510,7 @@ void test_mhu3_fch_register_callback_valid(void)
     fwk_module_is_valid_sub_element_id_ExpectAnyArgsAndReturn(true);
     status =
         mhu3_fch_register_callback(id, (uintptr_t)&status, fch_callback_test);
-    TEST_ASSERT(status == FWK_SUCCESS);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
 void test_mhu3_fch_register_callback_invalid_sub_element_id(void)
@@ -521,7 +522,7 @@ void test_mhu3_fch_register_callback_invalid_sub_element_id(void)
     fwk_module_is_valid_sub_element_id_ExpectAnyArgsAndReturn(false);
     status =
         mhu3_fch_register_callback(id, (uintptr_t)&status, fch_callback_test);
-    TEST_ASSERT(status == FWK_E_PARAM);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
 
 void test_mhu3_fch_register_callback_null_param(void)
@@ -534,7 +535,7 @@ void test_mhu3_fch_register_callback_null_param(void)
 
     /* Check if it returns FWK_E_PARAM if 'param' is NULL */
     status = mhu3_fch_register_callback(id, (uintptr_t)NULL, fch_callback_test);
-    TEST_ASSERT(status == FWK_E_PARAM);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
 
 void test_mhu3_fch_register_callback_null_callback_addr(void)
@@ -548,7 +549,99 @@ void test_mhu3_fch_register_callback_null_callback_addr(void)
     /* Check if it returns FWK_E_PARAM if callback address is NULL */
     fwk_module_is_valid_sub_element_id_ExpectAnyArgsAndReturn(true);
     status = mhu3_fch_register_callback(id, (uintptr_t)&status, NULL);
-    TEST_ASSERT(status == FWK_E_PARAM);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+}
+
+void test_mhu3_resolve_frame_base_invalid_params(void)
+{
+    int status;
+    uintptr_t frame_base = 0;
+    uint32_t fake_blk_id = MHU3_MBX_BLK_ID;
+
+    status = mhu3_resolve_frame_base(
+        0, MHU3_MBX_BLK_ID, MHU3_RSC_BLK_ID, &frame_base);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+
+    status = mhu3_resolve_frame_base(
+        (uintptr_t)&fake_blk_id, MHU3_MBX_BLK_ID, MHU3_RSC_BLK_ID, NULL);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+}
+
+void test_mhu3_resolve_frame_base_from_frame_without_tze(void)
+{
+    int status;
+    uintptr_t frame_base = 0;
+    struct mhu3_mbx_reg *mbx;
+
+    mbx = calloc(1, (2 * MHU3_BLOCK_SIZE));
+    TEST_ASSERT_NOT_NULL(mbx);
+
+    fwk_mmio_write_32((uintptr_t)&mbx->MHU_BLK_ID, MHU3_MBX_BLK_ID);
+    fwk_mmio_write_32((uintptr_t)&mbx->MBX_FEAT_SPT0, 0);
+
+    status = mhu3_resolve_frame_base(
+        (uintptr_t)mbx, MHU3_MBX_BLK_ID, MHU3_RSC_BLK_ID, &frame_base);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_UINT64((uintptr_t)mbx, frame_base);
+
+    free(mbx);
+}
+
+void test_mhu3_resolve_frame_base_from_frame_with_tze(void)
+{
+    int status;
+    uintptr_t frame_base = 0;
+    struct mhu3_mbx_reg *mbx;
+
+    mbx = calloc(1, (2 * MHU3_BLOCK_SIZE));
+    TEST_ASSERT_NOT_NULL(mbx);
+
+    fwk_mmio_write_32((uintptr_t)&mbx->MHU_BLK_ID, MHU3_MBX_BLK_ID);
+    fwk_mmio_write_32(
+        (uintptr_t)&mbx->MBX_FEAT_SPT0, MHU3_FEAT_SPT0_TZE_SPT_MASK);
+
+    status = mhu3_resolve_frame_base(
+        (uintptr_t)mbx, MHU3_MBX_BLK_ID, MHU3_RSC_BLK_ID, &frame_base);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_UINT64((uintptr_t)mbx + MHU3_BLOCK_SIZE, frame_base);
+
+    free(mbx);
+}
+
+void test_mhu3_resolve_frame_base_from_wrapper_block(void)
+{
+    int status;
+    uintptr_t frame_base = 0;
+    uint32_t *wrapper_base;
+
+    wrapper_base = calloc(1, sizeof(uint32_t));
+    TEST_ASSERT_NOT_NULL(wrapper_base);
+    *wrapper_base = MHU3_RSC_BLK_ID;
+
+    status = mhu3_resolve_frame_base(
+        (uintptr_t)wrapper_base, MHU3_MBX_BLK_ID, MHU3_RSC_BLK_ID, &frame_base);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_UINT64(
+        (uintptr_t)wrapper_base + MHU3_BLOCK_SIZE, frame_base);
+
+    free(wrapper_base);
+}
+
+void test_mhu3_resolve_frame_base_invalid_block_id(void)
+{
+    int status;
+    uintptr_t frame_base = 0;
+    uint32_t *invalid_base;
+
+    invalid_base = calloc(1, sizeof(uint32_t));
+    TEST_ASSERT_NOT_NULL(invalid_base);
+    *invalid_base = 0xFU;
+
+    status = mhu3_resolve_frame_base(
+        (uintptr_t)invalid_base, MHU3_MBX_BLK_ID, MHU3_RSC_BLK_ID, &frame_base);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+
+    free(invalid_base);
 }
 
 /* Helper function to setup values for unit tests */
@@ -586,6 +679,12 @@ static int mhu3_fake_init(void)
                                *)(tmp_pbx_base + MHU3_PBX_PDBCW_PAGE_OFFSET);
     fake_device_1_mdbcw = (struct mhu3_mbx_mdbcw_reg
                                *)(tmp_mbx_base + MHU3_MBX_MDBCW_PAGE_OFFSET);
+
+    /* Set BLK_ID so mhu3_resolve_pbx/mbx_frame() identifies the frame type */
+    fwk_mmio_write_32(
+        (uintptr_t)&fake_device_1_pbx_base->MHU_BLK_ID, MHU3_PBX_BLK_ID);
+    fwk_mmio_write_32(
+        (uintptr_t)&fake_device_1_mbx_base->MHU_BLK_ID, MHU3_MBX_BLK_ID);
 
     feat_spt0 = (uint32_t *)(&fake_device_1_mbx_base->MBX_FEAT_SPT0);
     *feat_spt0 |= (1U << MHU3_FEAT_SPT0_FCE_SPT_BITSTART);
@@ -651,6 +750,11 @@ int mhu3_test_main(void)
     RUN_TEST(test_mhu3_fch_register_callback_invalid_sub_element_id);
     RUN_TEST(test_mhu3_fch_register_callback_null_param);
     RUN_TEST(test_mhu3_fch_register_callback_null_callback_addr);
+    RUN_TEST(test_mhu3_resolve_frame_base_invalid_params);
+    RUN_TEST(test_mhu3_resolve_frame_base_from_frame_without_tze);
+    RUN_TEST(test_mhu3_resolve_frame_base_from_frame_with_tze);
+    RUN_TEST(test_mhu3_resolve_frame_base_from_wrapper_block);
+    RUN_TEST(test_mhu3_resolve_frame_base_invalid_block_id);
 
     return UNITY_END();
 }

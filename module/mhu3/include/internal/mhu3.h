@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2022, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2022-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -15,6 +15,16 @@
 #include <stdint.h>
 
 #define MHU3_MAX_DOORBELL_CHANNELS UINT32_C(128)
+
+/* Block ID register offset and masks */
+#define MHU3_BLK_ID_MASK 0xFU
+
+#define MHU3_BLOCK_SIZE (0x10000)
+
+#define MHU3_PBX_BLK_ID 0x00
+#define MHU3_MBX_BLK_ID 0x01
+#define MHU3_SSC_BLK_ID 0x02
+#define MHU3_RSC_BLK_ID 0x03
 
 /*
  * Useful macros

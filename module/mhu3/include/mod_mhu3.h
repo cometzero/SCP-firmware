@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2022-2024, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2022-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -155,23 +155,25 @@ struct mod_mhu3_device_config {
     /*! IRQ number of the receive interrupt line */
     unsigned int irq;
 
-    /*! Base address of the registers of the incoming MHU, MBX
-     * (base address of the paired PBX on the target with current processor)
+    /*! Base address of the incoming MHU (MBX or RSC block) as seen by the
+     *  current processor. The driver resolves the actual MBX frame base
+     *  from this address based on the BLK_ID register.
      */
     uintptr_t in;
 
-    /*! Base address of the registers of the outgoing MHU, PBX
-     * (base address of the paired MBX on the target with current processor)
+    /*! Base address of the outgoing MHU (PBX or SSC block) as seen by the
+     *  current processor. The driver resolves the actual PBX frame base
+     *  from this address based on the BLK_ID register.
      */
     uintptr_t out;
 
-    /*! Base address of the registers of the incoming MHU, MBX
-     * (as seen by the firmware/OS running on the target processor)
+    /*! Base address of the incoming MHU (MBX or RSC block) as seen by the
+     *  target processor. Used to compute fast-channel target-view addresses.
      */
     uintptr_t in_target;
 
-    /*! Base address of the registers of the outgoing MHU, PBX
-     * (as seen by the firmware/OS running on the target processor)
+    /*! Base address of the outgoing MHU (PBX or SSC block) as seen by the
+     *  target processor. Used to compute fast-channel target-view addresses.
      */
     uintptr_t out_target;
 
