@@ -223,6 +223,14 @@ int shmti_create(struct telemetry_shmti_context *shmti_ctx)
         return FWK_E_PARAM;
     }
 
+    if (!FWK_IS_ALIGNED(shmti_ctx->shmti_info->start_addr, QWORD_SIZE)) {
+        return FWK_E_PARAM;
+    }
+
+    if ((shmti_ctx->shmti_info->length % QWORD_SIZE) != 0U) {
+        return FWK_E_PARAM;
+    }
+
     /* Initialize the bitmap for tracking memory allocation */
     status = shmti_init_bitmap(
         &shmti_ctx->allocation_map,

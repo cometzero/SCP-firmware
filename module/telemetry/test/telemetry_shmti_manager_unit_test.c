@@ -14,12 +14,14 @@
 
 #include <mod_telemetry.h>
 
+#include <fwk_align.h>
+
 #include UNIT_TEST_SRC
 
 static struct telemetry_shmti_context test_shmti_ctx;
 static struct mod_telemetry_shmti_info test_shmti_info;
 static uint8_t test_bitmap[32];
-static uint8_t mem[1024];
+static alignas(uint64_t) uint8_t mem[1024];
 
 void setUp()
 {
@@ -501,6 +503,26 @@ void test_shmti_create_null_shmti_info(void)
     TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
 
+void test_shmti_create_unaligned_start_addr(void)
+{
+    test_shmti_info.start_addr = (uintptr_t)(mem + 1);
+
+    int status = shmti_create(&test_shmti_ctx);
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+    TEST_ASSERT_FALSE(test_shmti_ctx.shmti_created);
+}
+
+void test_shmti_create_unaligned_length(void)
+{
+    test_shmti_info.length = 1025;
+
+    int status = shmti_create(&test_shmti_ctx);
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+    TEST_ASSERT_FALSE(test_shmti_ctx.shmti_created);
+}
+
 void test_shmti_create_allocation_failure(void)
 {
     fwk_mm_alloc_ExpectAnyArgsAndReturn(NULL);
@@ -548,6 +570,8 @@ void run_shmti_create_tests(void)
     RUN_TEST(test_shmti_create_success);
     RUN_TEST(test_shmti_create_null_context);
     RUN_TEST(test_shmti_create_null_shmti_info);
+    RUN_TEST(test_shmti_create_unaligned_start_addr);
+    RUN_TEST(test_shmti_create_unaligned_length);
     RUN_TEST(test_shmti_create_allocation_failure);
     RUN_TEST(test_shmti_create_bitmap_initialization);
     RUN_TEST(test_shmti_create_header_metadata_written);

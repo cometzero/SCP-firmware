@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -123,8 +123,12 @@ static int scmi_telemetry_reset_handler(
 
 #ifdef BUILD_HAS_SCMI_NOTIFICATIONS
 static int scmi_telemetry_notify_handler(
+    fwk_id_t protocol_id,
     fwk_id_t service_id,
-    const uint32_t *payload); /*!< Handles sending telemetry notifications */
+    const uint32_t *payload,
+    size_t payload_size,
+    unsigned int message_id); /*!< Reserved placeholder for future notification
+                                 support. */
 #endif
 
 /*!
@@ -1726,7 +1730,10 @@ static int scmi_telemetry_message_handler(
 static struct mod_scmi_to_protocol_api
     scmi_telemetry_mod_scmi_to_protocol_api = {
         .get_scmi_protocol_id = scmi_telemetry_get_scmi_protocol_id,
-        .message_handler = scmi_telemetry_message_handler
+        .message_handler = scmi_telemetry_message_handler,
+#ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+        .notification_handler = scmi_telemetry_notify_handler,
+#endif
     };
 
 /*
@@ -1860,6 +1867,39 @@ static int scmi_telemetry_process_bind_request(
 
     return FWK_SUCCESS;
 }
+
+#ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+/*!
+ * \brief Handles SCMI telemetry notification commands.
+ *
+ * This stub is intentionally kept in place so later notification work can
+ * reuse the original SCMI-facing entry point without reintroducing it during
+ * feature development.
+ *
+ * \param[in] protocol_id The identifier of the SCMI protocol.
+ * \param[in] service_id The identifier of the SCMI service.
+ * \param[in] payload The notification payload.
+ * \param[in] payload_size The size of the notification payload.
+ * \param[in] message_id The notification message identifier.
+ *
+ * \retval ::FWK_E_SUPPORT Telemetry notifications are not supported yet.
+ */
+static int scmi_telemetry_notify_handler(
+    fwk_id_t protocol_id,
+    fwk_id_t service_id,
+    const uint32_t *payload,
+    size_t payload_size,
+    unsigned int message_id)
+{
+    (void)protocol_id;
+    (void)service_id;
+    (void)payload;
+    (void)payload_size;
+    (void)message_id;
+
+    return FWK_E_SUPPORT;
+}
+#endif
 
 #if defined(BUILD_HAS_SCMI_NOTIFICATIONS) && defined(BUILD_HAS_NOTIFICATION)
 /*!
