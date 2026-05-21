@@ -120,6 +120,8 @@ list(APPEND SCP_MODULES
     "scmi-perf-qos-domain"
     "mock-psu"
     "psu"
+    "telemetry"
+    "scmi-telemetry"
     "fch-polled"
 )
 

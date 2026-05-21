@@ -206,7 +206,7 @@ static struct mod_scmi_agent agent_table[SI0_SCMI_AGENT_IDX_COUNT] = {
 const struct fwk_module_config config_scmi = {
     .data =
         &(struct mod_scmi_config){
-            .protocol_count_max = 6,
+            .protocol_count_max = 7,
             .protocol_requester_count_max = 3,
             .agent_count = FWK_ARRAY_SIZE(agent_table) - 1,
             .agent_table = agent_table,
