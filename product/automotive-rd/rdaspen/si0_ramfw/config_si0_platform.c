@@ -75,6 +75,7 @@ enum SI_ATU_REGIONS {
     SI_ATU_REGION_IDX_NI710AE_CLUSTER2_FMU,
     SI_ATU_REGION_IDX_NI710AE_CLUSTER3_FMU,
     SI_ATU_REGION_IDX_NI710AE_SYS_CTRL,
+    SI_ATU_REGION_IDX_NI710AE_AP_GIC_FMU,
     SI_ATU_REGION_IDX_NI710AE_SMD,
     SI_ATU_REGION_IDX_AP_GIC,
     SI_ATU_REGION_IDX_SHARED_SRAM,
@@ -132,6 +133,10 @@ static const atu_region_t si_atu_regions[SI_ATU_REGION_COUNT] = {
     },
     [SI_ATU_REGION_IDX_NI710AE_SYS_CTRL] = {
         .region_start_addr = (const uint32_t*)0xD0470000UL,
+        .size = 0x10000UL,
+    },
+    [SI_ATU_REGION_IDX_NI710AE_AP_GIC_FMU] = {
+        .region_start_addr = (const uint32_t*)0xD0570000UL,
         .size = 0x10000UL,
     },
     [SI_ATU_REGION_IDX_NI710AE_SMD] = {

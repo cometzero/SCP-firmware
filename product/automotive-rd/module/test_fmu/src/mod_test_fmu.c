@@ -46,6 +46,7 @@ static fwk_id_t cl3_ni710ae_fmu = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, 19);
 static fwk_id_t sys_ctl_ni710ae_fmu =
     FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, 20);
 static fwk_id_t smb_ni710ae_fmu = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, 21);
+static fwk_id_t ap_gic_fmu = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, 22);
 
 enum test_inject_state {
     STEP_START,
@@ -209,6 +210,69 @@ static int inject_fault(
     }
 }
 
+static int inject_fault_ap_gic(
+    fwk_id_t fmu_id,
+    int node_idx,
+    unsigned int step_idx,
+    const struct fwk_event *event)
+{
+    fwk_assert(step_idx < STEP_COUNT);
+    struct mod_fmu_fault fault = { .device_idx = fwk_id_get_element_idx(fmu_id),
+                                   .node_idx = node_idx,
+                                   .sm_idx = AP_GIC_FMU_GICD_SGI_DED_SMID };
+    struct mod_fmu_fault nc_fault = {
+        .device_idx = fwk_id_get_element_idx(fmu_id),
+        .node_idx = node_idx,
+        .sm_idx = AP_GIC_FMU_GICD_VTGTVRES_DED_SECD_SMID
+    };
+    switch (step_idx) {
+    case STEP_START:
+        enable_and_inject(&fault, true);
+        return FWK_PENDING;
+    case STEP_INJECT_0:
+        validate_fault(
+            fmu_id, node_idx, AP_GIC_FMU_GICD_SGI_DED_SMID, true, event);
+
+        fmu_api->set_critical(&nc_fault, false);
+        enable_and_inject(&nc_fault, false);
+        return FWK_PENDING;
+    case STEP_INJECT_1:
+        validate_fault(
+            fmu_id,
+            node_idx,
+            AP_GIC_FMU_GICD_VTGTVRES_DED_SECD_SMID,
+            false,
+            event);
+        return FWK_SUCCESS;
+    default:
+        fwk_unreachable();
+    }
+}
+
+static void upgrade_fault(struct mod_fmu_fault *fault, uint16_t idx)
+{
+    uint32_t status;
+
+    fault->device_idx = fwk_id_get_element_idx(fmu1);
+    fault->node_idx = idx;
+    fault->sm_idx = NI710AE_CRITICAL_SMID;
+
+    status = fmu_api->set_upgrade_enabled(fmu1, fault->node_idx, true);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+}
+
+static int test_inject_ap_gic_fmu(
+    unsigned int step_idx,
+    const struct fwk_event *event)
+{
+    struct mod_fmu_fault fault;
+
+    upgrade_fault(&fault, AP_GIC_FMU_CR_INT);
+
+    return inject_fault_ap_gic(
+        ap_gic_fmu, AP_GIC_FMU_BLOCK_TYPE_GICD, step_idx, event);
+}
+
 static int inject_fault_ni710ae(
     fwk_id_t fmu_id,
     int node_idx,
@@ -338,18 +402,6 @@ static int test_inject_cl0_pc3_mhu_fmu(
 {
     return inject_fault(
         cl0_pc3_mhu_fmu, MHU_FMU_BLOCK_TYPE_FMU, step_idx, event);
-}
-
-static void upgrade_fault(struct mod_fmu_fault *fault, uint16_t idx)
-{
-    uint32_t status;
-
-    fault->device_idx = fwk_id_get_element_idx(fmu1);
-    fault->node_idx = idx;
-    fault->sm_idx = NI710AE_CRITICAL_SMID;
-
-    status = fmu_api->set_upgrade_enabled(fmu1, fault->node_idx, true);
-    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
 static int test_inject_cl0_ni710ae_fmu(
@@ -595,6 +647,7 @@ static int test_upgrade(unsigned int step_idx, const struct fwk_event *event)
 enum test_case {
     TEST_CASE_INJECT,
     TEST_CASE_INJECT_GIC_FMU,
+    TEST_CASE_INJECT_AP_GIC_FMU,
     TEST_CASE_INJECT_RSE_CL0_MHU_FMU,
     TEST_CASE_INJECT_CL0_RSE_MHU_FMU,
     TEST_CASE_INJECT_PC0_CL0_MHU_FMU,
@@ -625,6 +678,8 @@ static const char *test_name(unsigned int case_idx)
         return "test_inject";
     case TEST_CASE_INJECT_GIC_FMU:
         return "test_inject_gic_fmu";
+    case TEST_CASE_INJECT_AP_GIC_FMU:
+        return "test_inject_ap_gic_fmu";
     case TEST_CASE_INJECT_RSE_CL0_MHU_FMU:
         return "test_inject_rse_cl0_mhu_fmu";
     case TEST_CASE_INJECT_CL0_RSE_MHU_FMU:
@@ -678,6 +733,8 @@ static int run(
         return test_inject(step_idx, event);
     case TEST_CASE_INJECT_GIC_FMU:
         return test_inject_gic_fmu(step_idx, event);
+    case TEST_CASE_INJECT_AP_GIC_FMU:
+        return test_inject_ap_gic_fmu(step_idx, event);
     case TEST_CASE_INJECT_RSE_CL0_MHU_FMU:
         return test_inject_rse_cl0_mhu_fmu(step_idx, event);
     case TEST_CASE_INJECT_CL0_RSE_MHU_FMU:

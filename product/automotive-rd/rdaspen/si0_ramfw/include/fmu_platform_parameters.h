@@ -24,4 +24,9 @@
 #define NI710AE_SYS_CTL_CR_INT 68
 #define NI710AE_SMB_CR_INT     167
 
+#define AP_GIC_FMU_BLOCK_TYPE_GICD             0U
+#define AP_GIC_FMU_GICD_SGI_DED_SMID           50U
+#define AP_GIC_FMU_GICD_VTGTVRES_DED_SECD_SMID 51U
+#define AP_GIC_FMU_CR_INT                      78U
+
 #endif /* FMU_PLATFORM_PARAMETERS */

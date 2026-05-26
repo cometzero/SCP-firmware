@@ -35,6 +35,7 @@ enum fmu_device {
     AP_CL3_NI710AE_FMU,
     INT_SYS_CTL_NI710AE_FMU,
     SMB_NI710AE_FMU,
+    AP_GIC_FMU,
     SI0_FMU_COUNT,
 };
 
@@ -262,6 +263,16 @@ static const struct fwk_element fmu_devices[SI0_FMU_COUNT + 1] = {
             .parent_cr_index = 167,
             .parent_ncr_index = 165,
             .impl_apis = &mod_ni710ae_fmu_api,
+        }),
+    },
+    [AP_GIC_FMU] = {
+        .name = "AP_GIC_FMU",
+        .data = &((struct mod_fmu_dev_config) {
+            .base = SI0_ATW11_NI710AE_FMU_GIC_BASE,
+            .parent = SI0_FMU_1,
+            .parent_cr_index = 78,
+            .parent_ncr_index = 77,
+            .impl_apis = &mod_fmu_gic_mhu_api,
         }),
     },
     [SI0_FMU_COUNT] = {0},
