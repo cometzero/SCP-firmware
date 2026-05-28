@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2023-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2023-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -495,11 +495,7 @@ static int scmi_perf_describe_levels_handler(
             goto exit;
         }
 
-        if (opp.power != 0) {
-            perf_level.power_cost = opp.power;
-        } else {
-            perf_level.power_cost = opp.voltage;
-        }
+        perf_level.power_cost = opp.power;
         perf_level.performance_level = opp.level;
         perf_level.attributes = latency;
 
@@ -561,14 +557,25 @@ static int scmi_perf_limits_set_handler(
         goto exit;
     }
 
+    if ((parameters->range_max == 0) && (parameters->range_min == 0)) {
+        return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
+        goto exit;
+    }
+
     if (parameters->range_min > parameters->range_max) {
         return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
         goto exit;
     }
 
     domain_id = get_dependency_id(parameters->domain_id);
-    range_min = parameters->range_min;
-    range_max = parameters->range_max;
+
+    if (parameters->range_min != 0) {
+        range_min = parameters->range_min;
+    }
+
+    if (parameters->range_max != 0) {
+        range_max = parameters->range_max;
+    }
 
     status = scmi_perf_limits_set_policy(
         &policy_status, &range_min, &range_max, agent_id, domain_id);

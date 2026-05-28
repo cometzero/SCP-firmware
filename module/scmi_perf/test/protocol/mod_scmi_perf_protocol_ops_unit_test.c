@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2022-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2022-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -457,7 +457,7 @@ int describe_levels_handler_valid_param_write_payload_callback(
             (struct scmi_perf_level *)payload;
 
         TEST_ASSERT_EQUAL(
-            test_dvfs_config.opps[NumCalls].voltage,
+            test_dvfs_config.opps[NumCalls].power,
             returned_perf_level->power_cost);
         TEST_ASSERT_EQUAL(
             test_dvfs_config.opps[NumCalls].level,

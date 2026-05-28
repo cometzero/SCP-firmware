@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2022-2024, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2022-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -82,27 +82,27 @@ static const struct mod_dvfs_domain_config test_dvfs_config = {
             {
                 .level = 100 * 1000000UL,
                 .frequency = 101 * FWK_KHZ,
-                .voltage = 102,
+                .power = 102,
             },
             {
                 .level = 200 * 1000000UL,
                 .frequency = 201 * FWK_KHZ,
-                .voltage = 202,
+                .power = 202,
             },
             {
                 .level = 300 * 1000000UL,
                 .frequency = 301 * FWK_KHZ,
-                .voltage = 302,
+                .power = 302,
             },
             {
                 .level = 400 * 1000000UL,
                 .frequency = 401 * FWK_KHZ,
-                .voltage = 402,
+                .power = 402,
             },
             {
                 .level = 500 * 1000000UL,
                 .frequency = 501 * FWK_KHZ,
-                .voltage = 502,
+                .power = 502,
             },
             { 0 },
         }
