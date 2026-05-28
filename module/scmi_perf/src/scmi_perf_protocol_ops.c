@@ -667,6 +667,12 @@ static int scmi_perf_limits_set_handler(
         goto exit;
     }
 
+    if ((parameters->range_max == 0) && (parameters->range_min == 0)) {
+        return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
+        goto exit;
+    }
+
+
     domain_id = get_dependency_id(parameters->domain_id);
 
     domain_ctx = &scmi_perf_ctx->domain_ctx_table[parameters->domain_id];
