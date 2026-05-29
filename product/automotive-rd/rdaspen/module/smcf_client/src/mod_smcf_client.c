@@ -11,12 +11,12 @@
 #include <si0_cfgd_power_domain.h>
 
 #include <mod_amu_smcf_drv.h>
-#include <mod_platform_smcf.h>
 #include <mod_power_domain.h>
 #include <mod_sensor.h>
 #include <mod_sensor_smcf_drv.h>
 #include <mod_smcf.h>
 #include <mod_smcf_client.h>
+#include <mod_smcf_platform.h>
 
 #include <interface_amu.h>
 
@@ -156,15 +156,15 @@ static int smcf_client_bind(fwk_id_t id, unsigned int round)
         return FWK_SUCCESS;
     }
 
-    /* Bind to Platform SMCF sampling API */
+    /* Bind to SMCF Platform sampling API */
     status = fwk_module_bind(
-        FWK_ID_MODULE(FWK_MODULE_IDX_PLATFORM_SMCF),
+        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_PLATFORM),
         FWK_ID_API(
-            FWK_MODULE_IDX_PLATFORM_SMCF,
+            FWK_MODULE_IDX_SMCF_PLATFORM,
             MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API),
         &ctx.platform_sampling_api);
     if (status != FWK_SUCCESS) {
-        FWK_LOG_ERR(MOD_NAME "Bind to Platform SMCF sampling API FAILED");
+        FWK_LOG_ERR(MOD_NAME "Bind to SMCF Platform sampling API FAILED");
         return status;
     }
 

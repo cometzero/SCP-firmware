@@ -16,7 +16,7 @@
 
 #include UNIT_TEST_SRC
 
-#include <mod_platform_smcf.h>
+#include <mod_smcf_platform.h>
 
 /* Track calls + last arguments + configurable return status */
 static int fake_start_calls;
@@ -39,13 +39,13 @@ void tearDown(void)
 /**
  * @brief Verify that module initialization succeeds.
  *
- * Calls `platform_smcf_mod_init()` with the platform-smcf module ID and asserts
+ * Calls `smcf_platform_mod_init()` with the smcf-platform module ID and asserts
  * that it returns `FWK_SUCCESS`.
  */
-void test_platform_smcf_init(void)
+void test_smcf_platform_init(void)
 {
     int status;
-    status = platform_smcf_mod_init(fwk_module_id_platform_smcf, 0, NULL);
+    status = smcf_platform_mod_init(fwk_module_id_smcf_platform, 0, NULL);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
@@ -54,17 +54,17 @@ void test_platform_smcf_init(void)
  *
  * Expects a 'fwk_module_bind()` call to the SMCF module's Data API and
  * configures the mock to return `FWK_SUCCESS`. Then calls
- * `platform_smcf_bind()` with `round = 0` and asserts `FWK_SUCCESS`.
+ * `smcf_platform_bind()` with `round = 0` and asserts `FWK_SUCCESS`.
  */
-void test_platform_smcf_bind_round0_success(void)
+void test_smcf_platform_bind_round0_success(void)
 {
     int status;
     fwk_module_bind_ExpectAndReturn(
         FWK_ID_MODULE(FWK_MODULE_IDX_SMCF),
         FWK_ID_API(FWK_MODULE_IDX_SMCF, MOD_SMCF_API_IDX_DATA),
-        &platform_smcf_ctx.data_api,
+        &smcf_platform_ctx.data_api,
         FWK_SUCCESS);
-    status = platform_smcf_bind(fwk_module_id_platform_smcf, 0);
+    status = smcf_platform_bind(fwk_module_id_smcf_platform, 0);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
@@ -72,32 +72,32 @@ void test_platform_smcf_bind_round0_success(void)
  * @brief Verify that bind round 0 propagates `fwk_module_bind()` failure.
  *
  * Expects the same `fwk_module_bind()` call as the success case, but configures
- * the mock to return `FWK_E_PARAM`. Verifies `platform_smcf_bind()` returns the
+ * the mock to return `FWK_E_PARAM`. Verifies `smcf_platform_bind()` returns the
  * same error when invoked with `round = 0`.
  */
-void test_platform_smcf_bind_round0_fail(void)
+void test_smcf_platform_bind_round0_fail(void)
 {
     int status;
     fwk_module_bind_ExpectAndReturn(
         FWK_ID_MODULE(FWK_MODULE_IDX_SMCF),
         FWK_ID_API(FWK_MODULE_IDX_SMCF, MOD_SMCF_API_IDX_DATA),
-        &platform_smcf_ctx.data_api,
+        &smcf_platform_ctx.data_api,
         FWK_E_PARAM);
-    status = platform_smcf_bind(fwk_module_id_platform_smcf, 0);
+    status = smcf_platform_bind(fwk_module_id_smcf_platform, 0);
     TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
 
 /**
  * @brief Verify that bind rounds greater than 0 are a no-op and succeed.
  *
- * Calls `platform_smcf_bind()` with `round = 1` and asserts `FWK_SUCCESS`.
+ * Calls `smcf_platform_bind()` with `round = 1` and asserts `FWK_SUCCESS`.
  * No mock expectations are set; the test implicitly checks that no binding
  * attempt is made in later rounds.
  */
-void test_platform_smcf_bind_round1(void)
+void test_smcf_platform_bind_round1(void)
 {
     int status;
-    status = platform_smcf_bind(fwk_module_id_platform_smcf, 1);
+    status = smcf_platform_bind(fwk_module_id_smcf_platform, 1);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
@@ -106,30 +106,30 @@ void test_platform_smcf_bind_round1(void)
  * API pointer is written.
  *
  * Initializes the output pointer (`api`) to a sentinel value, calls
- * `platform_smcf_process_bind_request()` for
+ * `smcf_platform_process_bind_request()` for
  * `MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API`, then verifies:
  * - the function returns `FWK_SUCCESS`
- * - the output pointer is updated to `&platform_smcf_sampling_api`
+ * - the output pointer is updated to `&smcf_platform_sampling_api`
  */
-void test_platform_smcf_bind_request_success(void)
+void test_smcf_platform_bind_request_success(void)
 {
     int status;
 
     /* Set a sentinel to prove the function actually writes *api */
     const void *api = (const void *)0x1;
 
-    status = platform_smcf_process_bind_request(
-        FWK_ID_MODULE(FWK_MODULE_IDX_PLATFORM_SMCF),
-        FWK_ID_MODULE(FWK_MODULE_IDX_PLATFORM_SMCF),
+    status = smcf_platform_process_bind_request(
+        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_PLATFORM),
+        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_PLATFORM),
         FWK_ID_API(
-            FWK_MODULE_IDX_PLATFORM_SMCF,
+            FWK_MODULE_IDX_SMCF_PLATFORM,
             MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API),
         &api);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     /* Must return the sampling API table */
-    TEST_ASSERT_EQUAL_PTR(&platform_smcf_sampling_api, api);
+    TEST_ASSERT_EQUAL_PTR(&smcf_platform_sampling_api, api);
 }
 
 /**
@@ -137,22 +137,22 @@ void test_platform_smcf_bind_request_success(void)
  * does not modify the output pointer.
  *
  * Initializes the output pointer (`api`) to a sentinel value and calls
- * `platform_smcf_process_bind_request()` with an unsupported API index
+ * `smcf_platform_process_bind_request()` with an unsupported API index
  * (`MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API + 1`). Verifies:
  * - the function returns `FWK_E_PARAM`
  * - the output pointer remains unchanged (still the sentinel)
  */
-void test_platform_smcf_bind_request_fail(void)
+void test_smcf_platform_bind_request_fail(void)
 {
     int status;
 
     const void *api = (const void *)0x1; /* sentinel */
 
-    status = platform_smcf_process_bind_request(
-        FWK_ID_MODULE(FWK_MODULE_IDX_PLATFORM_SMCF),
-        FWK_ID_MODULE(FWK_MODULE_IDX_PLATFORM_SMCF),
+    status = smcf_platform_process_bind_request(
+        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_PLATFORM),
+        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_PLATFORM),
         FWK_ID_API(
-            FWK_MODULE_IDX_PLATFORM_SMCF,
+            FWK_MODULE_IDX_SMCF_PLATFORM,
             MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API + 1),
         &api);
 
@@ -208,19 +208,19 @@ static struct smcf_data_api fake_data_api = {
  * @brief Verify that `smcf_start_sampling()` forwards the element ID and
  * propagates the underlying return status.
  *
- * Sets `platform_smcf_ctx.data_api` to a fake API that records calls/arguments.
+ * Sets `smcf_platform_ctx.data_api` to a fake API that records calls/arguments.
  * Exercises two paths:
  * - Success: fake returns `FWK_SUCCESS` and wrapper must return `FWK_SUCCESS`,
  *   call exactly once, and forward `element_id` unchanged.
  * - Error propagation: fake returns `FWK_E_PARAM` and wrapper must return
  *   `FWK_E_PARAM`, still calling exactly once and forwarding `element_id`.
  */
-void test_platform_smcf_start_sampling(void)
+void test_smcf_platform_start_sampling(void)
 {
     int status;
     fwk_id_t element_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0);
 
-    platform_smcf_ctx.data_api = &fake_data_api;
+    smcf_platform_ctx.data_api = &fake_data_api;
 
     /* Success path: validates call-through and argument passing */
     fake_start_calls = 0;
@@ -249,19 +249,19 @@ void test_platform_smcf_start_sampling(void)
  * @brief Verify that `smcf_stop_sampling()` forwards the element ID and
  * propagates the underlying return status.
  *
- * Sets `platform_smcf_ctx.data_api` to a fake API that records calls/arguments.
+ * Sets `smcf_platform_ctx.data_api` to a fake API that records calls/arguments.
  * Exercises two paths:
  * - Success: fake returns `FWK_SUCCESS` and wrapper must return `FWK_SUCCESS`,
  *   call exactly once, and forward `element_id` unchanged.
  * - Error propagation: fake returns `FWK_E_PARAM` and wrapper must return
  *   `FWK_E_PARAM`, still calling exactly once and forwarding `element_id`.
  */
-void test_platform_smcf_stop_sampling(void)
+void test_smcf_platform_stop_sampling(void)
 {
     int status;
     fwk_id_t element_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0);
 
-    platform_smcf_ctx.data_api = &fake_data_api;
+    smcf_platform_ctx.data_api = &fake_data_api;
 
     /* Success path: validates call-through and argument passing */
     fake_stop_calls = 0;
@@ -286,18 +286,18 @@ void test_platform_smcf_stop_sampling(void)
         &element_id, &fake_stop_element_id, sizeof(fwk_id_t));
 }
 
-int platform_smcf_test_main(void)
+int smcf_platform_test_main(void)
 {
     UNITY_BEGIN();
 
-    RUN_TEST(test_platform_smcf_init);
-    RUN_TEST(test_platform_smcf_bind_round0_success);
-    RUN_TEST(test_platform_smcf_bind_round0_fail);
-    RUN_TEST(test_platform_smcf_bind_round1);
-    RUN_TEST(test_platform_smcf_bind_request_success);
-    RUN_TEST(test_platform_smcf_bind_request_fail);
-    RUN_TEST(test_platform_smcf_start_sampling);
-    RUN_TEST(test_platform_smcf_stop_sampling);
+    RUN_TEST(test_smcf_platform_init);
+    RUN_TEST(test_smcf_platform_bind_round0_success);
+    RUN_TEST(test_smcf_platform_bind_round0_fail);
+    RUN_TEST(test_smcf_platform_bind_round1);
+    RUN_TEST(test_smcf_platform_bind_request_success);
+    RUN_TEST(test_smcf_platform_bind_request_fail);
+    RUN_TEST(test_smcf_platform_start_sampling);
+    RUN_TEST(test_smcf_platform_stop_sampling);
 
     return UNITY_END();
 }
@@ -305,6 +305,6 @@ int platform_smcf_test_main(void)
 #if !defined(TEST_ON_TARGET)
 int main(void)
 {
-    return platform_smcf_test_main();
+    return smcf_platform_test_main();
 }
 #endif

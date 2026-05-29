@@ -1,11 +1,11 @@
 \ingroup GroupPLATFORMModule PLATFORM Product Modules
-\addtogroup GroupPlatformSMCF Aspen Platform SMCF
+\addtogroup GroupPlatformSMCF Aspen SMCF Platform
 
-# RD-Aspen Platform SMCF module
+# RD-Aspen SMCF Platform module
 
 ## Overview
 
-The **Platform SMCF** module provides a platform-specific wrapper around the
+The **SMCF Platform** module provides a platform-specific wrapper around the
 generic SMCF driver. It binds to the SMCF data API and exposes a sampling API
 for RD-Aspen clients. The wrapper forwards start/stop sampling calls to SMCF,
 and provides a hook to add external trigger signaling if needed.
@@ -23,7 +23,7 @@ sampling.
 
 ## Dependencies
 
-The Platform SMCF module binds to the following API:
+The SMCF Platform module binds to the following API:
 
 | Module      | API Identifier          |
 |-------------|-------------------------|
@@ -53,9 +53,9 @@ should bind directly to the SMCF module data API.
 
 ## Function Summary
 
-- `platform_smcf_mod_init()`: Initialize the module context.
-- `platform_smcf_bind()`: Bind to the SMCF data API.
-- `platform_smcf_process_bind_request()`: Provide the sampling API to clients.
+- `smcf_platform_mod_init()`: Initialize the module context.
+- `smcf_platform_bind()`: Bind to the SMCF data API.
+- `smcf_platform_process_bind_request()`: Provide the sampling API to clients.
 - `smcf_start_sampling()`: Forward start sampling requests to SMCF.
 - `smcf_stop_sampling()`: Forward stop sampling requests to SMCF.
 
@@ -67,9 +67,9 @@ should bind directly to the SMCF module data API.
 const struct smcf_data_api *sampling_api;
 
 fwk_module_bind(
-    FWK_ID_MODULE(FWK_MODULE_IDX_PLATFORM_SMCF),
+    FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_PLATFORM),
     FWK_ID_API(
-        FWK_MODULE_IDX_PLATFORM_SMCF,
+        FWK_MODULE_IDX_SMCF_PLATFORM,
         MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API),
     &sampling_api);
 

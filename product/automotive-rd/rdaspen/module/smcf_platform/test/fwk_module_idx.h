@@ -11,13 +11,13 @@
 #include <fwk_id.h>
 
 enum fwk_module_idx {
-    FWK_MODULE_IDX_PLATFORM_SMCF,
+    FWK_MODULE_IDX_SMCF_PLATFORM,
     FWK_MODULE_IDX_SMCF_CLIENT,
     FWK_MODULE_IDX_SMCF,
     FWK_MODULE_IDX_COUNT,
 };
 
-static const fwk_id_t fwk_module_id_platform_smcf =
-    FWK_ID_MODULE_INIT(FWK_MODULE_IDX_PLATFORM_SMCF);
+static const fwk_id_t fwk_module_id_smcf_platform =
+    FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SMCF_PLATFORM);
 
 #endif /* TEST_FWK_MODULE_IDX_H */

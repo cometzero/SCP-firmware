@@ -404,7 +404,7 @@ void test_smcf_client_toggle_print(void)
  * Expects:
  * - Function returns `FWK_SUCCESS`.
  */
-void test_platform_smcf_bind_round1(void)
+void test_smcf_platform_bind_round1(void)
 {
     int status;
     status = smcf_client_bind(fwk_module_id_smcf_client, 1);
@@ -427,9 +427,9 @@ void test_smcf_client_bind_round0_success(void)
     int status;
 
     fwk_module_bind_ExpectAndReturn(
-        FWK_ID_MODULE(FWK_MODULE_IDX_PLATFORM_SMCF),
+        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_PLATFORM),
         FWK_ID_API(
-            FWK_MODULE_IDX_PLATFORM_SMCF,
+            FWK_MODULE_IDX_SMCF_PLATFORM,
             MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API),
         &ctx.platform_sampling_api,
         FWK_SUCCESS);
@@ -457,21 +457,21 @@ void test_smcf_client_bind_round0_success(void)
 }
 
 /**
- * @brief Verify bind in round 0 fails when binding to the platform SMCF
+ * @brief Verify bind in round 0 fails when binding to the SMCF platform
  * sampling API fails.
  *
  * Expects:
  * - Platform sampling API bind to fail.
  * - Function returns the same error code.
  */
-void test_smcf_client_bind_fail_bind_to_platform_smcf(void)
+void test_smcf_client_bind_fail_bind_to_smcf_platform(void)
 {
     int status;
 
     fwk_module_bind_ExpectAndReturn(
-        FWK_ID_MODULE(FWK_MODULE_IDX_PLATFORM_SMCF),
+        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_PLATFORM),
         FWK_ID_API(
-            FWK_MODULE_IDX_PLATFORM_SMCF,
+            FWK_MODULE_IDX_SMCF_PLATFORM,
             MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API),
         &ctx.platform_sampling_api,
         FWK_E_PARAM);
@@ -495,9 +495,9 @@ void test_smcf_client_bind_fail_bind_to_smcf(void)
     int status;
 
     fwk_module_bind_ExpectAndReturn(
-        FWK_ID_MODULE(FWK_MODULE_IDX_PLATFORM_SMCF),
+        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_PLATFORM),
         FWK_ID_API(
-            FWK_MODULE_IDX_PLATFORM_SMCF,
+            FWK_MODULE_IDX_SMCF_PLATFORM,
             MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API),
         &ctx.platform_sampling_api,
         FWK_SUCCESS);
@@ -527,9 +527,9 @@ void test_smcf_client_bind_fail_bind_to_amu_smcf_drv(void)
     int status;
 
     fwk_module_bind_ExpectAndReturn(
-        FWK_ID_MODULE(FWK_MODULE_IDX_PLATFORM_SMCF),
+        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_PLATFORM),
         FWK_ID_API(
-            FWK_MODULE_IDX_PLATFORM_SMCF,
+            FWK_MODULE_IDX_SMCF_PLATFORM,
             MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API),
         &ctx.platform_sampling_api,
         FWK_SUCCESS);
@@ -565,9 +565,9 @@ void test_smcf_client_bind_fail_bind_to_sensor_smcf_drv(void)
     int status;
 
     fwk_module_bind_ExpectAndReturn(
-        FWK_ID_MODULE(FWK_MODULE_IDX_PLATFORM_SMCF),
+        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_PLATFORM),
         FWK_ID_API(
-            FWK_MODULE_IDX_PLATFORM_SMCF,
+            FWK_MODULE_IDX_SMCF_PLATFORM,
             MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API),
         &ctx.platform_sampling_api,
         FWK_SUCCESS);
@@ -1691,9 +1691,9 @@ int smcf_client_test_main(void)
     RUN_TEST(test_smcf_client_stop_sampling_all_mgis_fail);
     RUN_TEST(test_smcf_client_stop_sampling_all_mgis_zero_mgis);
     RUN_TEST(test_smcf_client_toggle_print);
-    RUN_TEST(test_platform_smcf_bind_round1);
+    RUN_TEST(test_smcf_platform_bind_round1);
     RUN_TEST(test_smcf_client_bind_round0_success);
-    RUN_TEST(test_smcf_client_bind_fail_bind_to_platform_smcf);
+    RUN_TEST(test_smcf_client_bind_fail_bind_to_smcf_platform);
     RUN_TEST(test_smcf_client_bind_fail_bind_to_smcf);
     RUN_TEST(test_smcf_client_bind_fail_bind_to_amu_smcf_drv);
     RUN_TEST(test_smcf_client_bind_fail_bind_to_sensor_smcf_drv);

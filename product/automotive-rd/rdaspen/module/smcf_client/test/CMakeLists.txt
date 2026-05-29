@@ -27,7 +27,7 @@ list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/../interface/amu)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/sensor_smcf_drv/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/smcf/include)
 list(APPEND OTHER_MODULE_INC ${PRODUCT_ROOT}/automotive-rd/rdaspen/si0_ramfw/include)
-list(APPEND OTHER_MODULE_INC ${PRODUCT_ROOT}/automotive-rd/rdaspen/module/platform_smcf/include)
+list(APPEND OTHER_MODULE_INC ${PRODUCT_ROOT}/automotive-rd/rdaspen/module/smcf_platform/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/power_domain/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/sensor/include)
 

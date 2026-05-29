@@ -6,7 +6,7 @@
 ## Overview
 
 The **SMCF Client** module orchestrates sampling and data retrieval for RD-Aspen
-SMCF monitor groups (MGIs). It binds to the platform SMCF sampling API and the
+SMCF monitor groups (MGIs). It binds to the SMCF platform sampling API and the
 AMU/Sensor SMCF driver APIs, and reacts to SMCF "new sample ready" notifications
 to fetch and optionally print data. It also listens for power domain
 transitions to start/stop sampling across all MGIs.
@@ -45,7 +45,7 @@ The SMCF Client module binds to the following APIs:
 
 | Module               | API Identifier                                      |
 |----------------------|-----------------------------------------------------|
-| `MOD_PLATFORM_SMCF`  | `MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API`           |
+| `MOD_SMCF_PLATFORM`  | `MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API`           |
 | `MOD_SMCF`           | `MOD_SMCF_API_IDX_CONTROL`                          |
 | `MOD_AMU_SMCF_DRV`   | `MOD_AMU_SMCF_DRV_API_IDX_DATA`                     |
 | `MOD_SENSOR_SMCF_DRV`| `MOD_SENSOR_SMCF_DRV_API_IDX_GET_MULTIPLE_SAMPLES`  |

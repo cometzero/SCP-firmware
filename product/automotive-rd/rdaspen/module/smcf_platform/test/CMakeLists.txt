@@ -5,10 +5,10 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 
-set(TEST_SRC mod_platform_smcf)
-set(TEST_FILE mod_platform_smcf)
+set(TEST_SRC mod_smcf_platform)
+set(TEST_FILE mod_smcf_platform)
 
-set(UNIT_TEST_TARGET mod_platform_smcf_unit_test)
+set(UNIT_TEST_TARGET mod_smcf_platform_unit_test)
 
 set(MODULE_SRC ${PRODUCT_ROOT}/${TEST_MODULE}/src)
 set(MODULE_INC ${PRODUCT_ROOT}/${TEST_MODULE}/include)

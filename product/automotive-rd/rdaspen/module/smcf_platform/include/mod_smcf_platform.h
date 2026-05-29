@@ -5,16 +5,16 @@
  * SPDX-License-Identifier: BSD-3-Clause
  *
  * Description:
- *     Platform SMCF module support
+ *     SMCF Platform module support
  */
 
-#ifndef MOD_PLATFORM_SMCF_H
-#define MOD_PLATFORM_SMCF_H
+#ifndef MOD_SMCF_PLATFORM_H
+#define MOD_SMCF_PLATFORM_H
 
 /*!
  * \brief Indices of the interfaces exposed by the module.
  */
-enum mod_platform_smcf_api_idx {
+enum mod_smcf_platform_api_idx {
     /*! API index for the data api of the SMCF module */
     MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API,
 
@@ -22,4 +22,4 @@ enum mod_platform_smcf_api_idx {
     MOD_SMCF_PLATFORM_API_COUNT
 };
 
-#endif /* MOD_PLATFORM_SMCF_H */
+#endif /* MOD_SMCF_PLATFORM_H */
