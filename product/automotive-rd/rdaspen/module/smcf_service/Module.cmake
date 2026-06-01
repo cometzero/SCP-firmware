@@ -5,6 +5,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 
-set(SCP_MODULE "smcf-client")
+set(SCP_MODULE "smcf-service")
 
-set(SCP_MODULE_TARGET "module-smcf-client")
+set(SCP_MODULE_TARGET "module-smcf-service")

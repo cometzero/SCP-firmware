@@ -8,7 +8,7 @@
 #include <si0_smcf.h>
 
 #include <mod_integration_test.h>
-#include <mod_smcf_client.h>
+#include <mod_smcf_service.h>
 
 #include <fwk_core.h>
 #include <fwk_id.h>
@@ -21,7 +21,7 @@
 
 #define MOD_NAME "[TEST_SMCF] "
 
-static struct mod_smcf_client_control_api *ctrl_api;
+static struct mod_smcf_service_control_api *ctrl_api;
 
 static int run(
     unsigned int case_idx,
@@ -90,8 +90,9 @@ static int test_smcf_bind(fwk_id_t id, unsigned int round)
     }
 
     status = fwk_module_bind(
-        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_CLIENT),
-        FWK_ID_API(FWK_MODULE_IDX_SMCF_CLIENT, MOD_SMCF_CLIENT_API_IDX_CONTROL),
+        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_SERVICE),
+        FWK_ID_API(
+            FWK_MODULE_IDX_SMCF_SERVICE, MOD_SMCF_SERVICE_API_IDX_CONTROL),
         &ctrl_api);
     if (status != FWK_SUCCESS) {
         fwk_unexpected();

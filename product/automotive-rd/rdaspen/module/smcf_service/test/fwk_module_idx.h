@@ -11,7 +11,7 @@
 #include <fwk_id.h>
 
 enum fwk_module_idx {
-    FWK_MODULE_IDX_SMCF_CLIENT,
+    FWK_MODULE_IDX_SMCF_SERVICE,
     FWK_MODULE_IDX_SMCF_PLATFORM,
     FWK_MODULE_IDX_AMU_SMCF_DRV,
     FWK_MODULE_IDX_SENSOR_SMCF_DRV,
@@ -22,8 +22,8 @@ enum fwk_module_idx {
     FWK_MODULE_IDX_COUNT,
 };
 
-static const fwk_id_t fwk_module_id_smcf_client =
-    FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SMCF_CLIENT);
+static const fwk_id_t fwk_module_id_smcf_service =
+    FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SMCF_SERVICE);
 
 static const fwk_id_t fwk_module_id_power_domain =
     FWK_ID_MODULE_INIT(FWK_MODULE_IDX_POWER_DOMAIN);

@@ -21,7 +21,7 @@
 #include UNIT_TEST_SRC
 
 #include <mod_power_domain.h>
-#include <mod_smcf_client.h>
+#include <mod_smcf_service.h>
 
 static unsigned int fake_start_sampling_count;
 static unsigned int fake_stop_sampling_count;
@@ -59,7 +59,7 @@ void tearDown(void)
  * - MGI configuration pointer table to be allocated.
  * - Function returns `FWK_SUCCESS`.
  */
-void test_smcf_client_init_success(void)
+void test_smcf_service_init_success(void)
 {
     int status;
     unsigned int element_count = 1;
@@ -69,9 +69,9 @@ void test_smcf_client_init_success(void)
     fwk_module_get_element_count_ExpectAndReturn(
         FWK_ID_MODULE(FWK_MODULE_IDX_SMCF), &(ctx.mgi_count), FWK_SUCCESS);
     fwk_mm_calloc_ExpectAndReturn(
-        element_count, sizeof(struct mod_smcf_client_mgi_conf *), &dummy);
+        element_count, sizeof(struct mod_smcf_service_mgi_conf *), &dummy);
 
-    status = smcf_client_init(fwk_module_id_smcf_client, element_count, NULL);
+    status = smcf_service_init(fwk_module_id_smcf_service, element_count, NULL);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
@@ -84,7 +84,7 @@ void test_smcf_client_init_success(void)
  * - SMCF element count query to fail.
  * - Function returns the same error code.
  */
-void test_smcf_client_init_fail_no_element_count(void)
+void test_smcf_service_init_fail_no_element_count(void)
 {
     int status;
     unsigned int element_count = 1;
@@ -93,7 +93,7 @@ void test_smcf_client_init_fail_no_element_count(void)
     fwk_module_get_element_count_ExpectAndReturn(
         FWK_ID_MODULE(FWK_MODULE_IDX_SMCF), &(ctx.mgi_count), FWK_E_PARAM);
 
-    status = smcf_client_init(fwk_module_id_smcf_client, element_count, NULL);
+    status = smcf_service_init(fwk_module_id_smcf_service, element_count, NULL);
 
     TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
@@ -106,14 +106,14 @@ void test_smcf_client_init_fail_no_element_count(void)
  * - Function returns `FWK_SUCCESS`.
  * - `ctx.mgi_conf` is overwritten to `NULL`.
  */
-void test_smcf_client_init_success_zero_elements(void)
+void test_smcf_service_init_success_zero_elements(void)
 {
     int status;
     unsigned int element_count = 0;
     size_t smcf_elem_count;
 
     /* Ensure we can observe that init() overwrites this to NULL */
-    ctx.mgi_conf = (const struct mod_smcf_client_mgi_conf **)0x1;
+    ctx.mgi_conf = (const struct mod_smcf_service_mgi_conf **)0x1;
     ctx.mgi_count = 0;
 
     /* Value returned by fwk_module_get_element_count() is irrelevant here
@@ -124,14 +124,14 @@ void test_smcf_client_init_success_zero_elements(void)
         FWK_ID_MODULE(FWK_MODULE_IDX_SMCF), &(ctx.mgi_count), FWK_SUCCESS);
     fwk_module_get_element_count_ReturnThruPtr_mod_elem_count(&smcf_elem_count);
 
-    status = smcf_client_init(fwk_module_id_smcf_client, element_count, NULL);
+    status = smcf_service_init(fwk_module_id_smcf_service, element_count, NULL);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_NULL(ctx.mgi_conf);
 }
 
 /**
- * @brief Verify module initialization rejects a non-zero smcf-client element
+ * @brief Verify module initialization rejects a non-zero smcf-service element
  *        count that does not match the SMCF module element count.
  *
  * Expects:
@@ -139,15 +139,15 @@ void test_smcf_client_init_success_zero_elements(void)
  * - Element count mismatch to be detected.
  * - Function returns `FWK_E_PARAM`.
  */
-void test_smcf_client_init_fail_invalid_element_count(void)
+void test_smcf_service_init_fail_invalid_element_count(void)
 {
     int status;
     unsigned int element_count = 1;
     size_t smcf_elem_count;
 
     /*
-     * smcf_client_init() first reads the SMCF module element count into
-     * ctx.mgi_count, then compares it against the smcf-client element_count
+     * smcf_service_init() first reads the SMCF module element count into
+     * ctx.mgi_count, then compares it against the smcf-service element_count
      * (only when element_count != 0).
      */
     ctx.mgi_count = 0;
@@ -157,7 +157,7 @@ void test_smcf_client_init_fail_invalid_element_count(void)
         FWK_ID_MODULE(FWK_MODULE_IDX_SMCF), &(ctx.mgi_count), FWK_SUCCESS);
     fwk_module_get_element_count_ReturnThruPtr_mod_elem_count(&smcf_elem_count);
 
-    status = smcf_client_init(fwk_module_id_smcf_client, element_count, NULL);
+    status = smcf_service_init(fwk_module_id_smcf_service, element_count, NULL);
 
     TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
@@ -171,23 +171,23 @@ void test_smcf_client_init_fail_invalid_element_count(void)
  * - `ctx.mgi_conf[element_idx]` to point at the provided config.
  * - Function returns `FWK_SUCCESS`.
  */
-void test_smcf_client_element_init(void)
+void test_smcf_service_element_init(void)
 {
     int status;
     unsigned int element_count = 1;
     size_t smcf_elem_count;
 
-    static struct mod_smcf_client_mli_conf mlis[1] = {
-        [0] = { .type = MOD_SMCF_CLIENT_MONITOR_TYPE_IDX_AMU },
+    static struct mod_smcf_service_mli_conf mlis[1] = {
+        [0] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_AMU },
     };
 
-    static struct mod_smcf_client_mgi_conf mgi_conf0 = {
+    static struct mod_smcf_service_mgi_conf mgi_conf0 = {
         .smcf_mgi_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
         .mlis = mlis,
     };
 
     /* Backing storage for ctx.mgi_conf (what fwk_mm_calloc() “allocates”) */
-    static const struct mod_smcf_client_mgi_conf *mgi_conf_ptrs[1];
+    static const struct mod_smcf_service_mgi_conf *mgi_conf_ptrs[1];
 
     /* Init must succeed and allocate ctx.mgi_conf */
     ctx.mgi_count = 0;
@@ -199,17 +199,17 @@ void test_smcf_client_element_init(void)
 
     fwk_mm_calloc_ExpectAndReturn(
         element_count,
-        sizeof(struct mod_smcf_client_mgi_conf *),
+        sizeof(struct mod_smcf_service_mgi_conf *),
         (void *)mgi_conf_ptrs);
 
-    status = smcf_client_init(fwk_module_id_smcf_client, element_count, NULL);
+    status = smcf_service_init(fwk_module_id_smcf_service, element_count, NULL);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     fwk_id_get_element_idx_ExpectAndReturn(
-        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_CLIENT, 0), 0);
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0);
 
-    status = smcf_client_element_init(
-        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_CLIENT, 0), 0, &mgi_conf0);
+    status = smcf_service_element_init(
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0, &mgi_conf0);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL_PTR(&mgi_conf0, ctx.mgi_conf[0]);
@@ -253,7 +253,7 @@ static struct smcf_data_api fake_sampling_api = {
  * - Platform start-sampling API to be called once per MGI.
  * - Function returns `FWK_SUCCESS`.
  */
-void test_smcf_client_start_sampling_all_mgis_success(void)
+void test_smcf_service_start_sampling_all_mgis_success(void)
 {
     int status;
     ctx.mgi_count = 1;
@@ -276,7 +276,7 @@ void test_smcf_client_start_sampling_all_mgis_success(void)
  * - A platform start-sampling call to fail for an MGI.
  * - Function returns the first encountered error.
  */
-void test_smcf_client_start_sampling_all_mgis_fail(void)
+void test_smcf_service_start_sampling_all_mgis_fail(void)
 {
     int status;
     ctx.mgi_count = 2;
@@ -295,7 +295,7 @@ void test_smcf_client_start_sampling_all_mgis_fail(void)
  * - No platform start-sampling calls to be made.
  * - Function returns `FWK_SUCCESS`.
  */
-void test_smcf_client_start_sampling_all_mgis_zero_mgis(void)
+void test_smcf_service_start_sampling_all_mgis_zero_mgis(void)
 {
     int status;
 
@@ -320,7 +320,7 @@ void test_smcf_client_start_sampling_all_mgis_zero_mgis(void)
  * - Platform stop-sampling API to be called once per MGI.
  * - Function returns `FWK_SUCCESS`.
  */
-void test_smcf_client_stop_sampling_all_mgis_success(void)
+void test_smcf_service_stop_sampling_all_mgis_success(void)
 {
     int status;
     ctx.mgi_count = 1;
@@ -343,7 +343,7 @@ void test_smcf_client_stop_sampling_all_mgis_success(void)
  * - A platform stop-sampling call to fail for an MGI.
  * - Function returns the first encountered error.
  */
-void test_smcf_client_stop_sampling_all_mgis_fail(void)
+void test_smcf_service_stop_sampling_all_mgis_fail(void)
 {
     int status;
     ctx.mgi_count = 2;
@@ -362,7 +362,7 @@ void test_smcf_client_stop_sampling_all_mgis_fail(void)
  * - No platform stop-sampling calls to be made.
  * - Function returns `FWK_SUCCESS`.
  */
-void test_smcf_client_stop_sampling_all_mgis_zero_mgis(void)
+void test_smcf_service_stop_sampling_all_mgis_zero_mgis(void)
 {
     int status;
 
@@ -387,7 +387,7 @@ void test_smcf_client_stop_sampling_all_mgis_zero_mgis(void)
  * - `print_is_on_flag` to invert its value.
  * - Function returns the updated flag value.
  */
-void test_smcf_client_toggle_print(void)
+void test_smcf_service_toggle_print(void)
 {
     int status;
     int original_flag_val = 0;
@@ -407,7 +407,7 @@ void test_smcf_client_toggle_print(void)
 void test_smcf_platform_bind_round1(void)
 {
     int status;
-    status = smcf_client_bind(fwk_module_id_smcf_client, 1);
+    status = smcf_service_bind(fwk_module_id_smcf_service, 1);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
@@ -422,7 +422,7 @@ void test_smcf_platform_bind_round1(void)
  * - Bind to sensor SMCF driver data API to succeed.
  * - Function returns `FWK_SUCCESS`.
  */
-void test_smcf_client_bind_round0_success(void)
+void test_smcf_service_bind_round0_success(void)
 {
     int status;
 
@@ -451,7 +451,7 @@ void test_smcf_client_bind_round0_success(void)
         &ctx.sensor_data_api,
         FWK_SUCCESS);
 
-    status = smcf_client_bind(fwk_module_id_smcf_client, 0);
+    status = smcf_service_bind(fwk_module_id_smcf_service, 0);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
@@ -464,7 +464,7 @@ void test_smcf_client_bind_round0_success(void)
  * - Platform sampling API bind to fail.
  * - Function returns the same error code.
  */
-void test_smcf_client_bind_fail_bind_to_smcf_platform(void)
+void test_smcf_service_bind_fail_bind_to_smcf_platform(void)
 {
     int status;
 
@@ -476,7 +476,7 @@ void test_smcf_client_bind_fail_bind_to_smcf_platform(void)
         &ctx.platform_sampling_api,
         FWK_E_PARAM);
 
-    status = smcf_client_bind(fwk_module_id_smcf_client, 0);
+    status = smcf_service_bind(fwk_module_id_smcf_service, 0);
 
     TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
@@ -490,7 +490,7 @@ void test_smcf_client_bind_fail_bind_to_smcf_platform(void)
  * - SMCF control API bind to fail.
  * - Function returns the same error code.
  */
-void test_smcf_client_bind_fail_bind_to_smcf(void)
+void test_smcf_service_bind_fail_bind_to_smcf(void)
 {
     int status;
 
@@ -507,7 +507,7 @@ void test_smcf_client_bind_fail_bind_to_smcf(void)
         &ctx.control_api,
         FWK_E_PARAM);
 
-    status = smcf_client_bind(fwk_module_id_smcf_client, 0);
+    status = smcf_service_bind(fwk_module_id_smcf_service, 0);
 
     TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
@@ -522,7 +522,7 @@ void test_smcf_client_bind_fail_bind_to_smcf(void)
  * - AMU data API bind to fail.
  * - Function returns the same error code.
  */
-void test_smcf_client_bind_fail_bind_to_amu_smcf_drv(void)
+void test_smcf_service_bind_fail_bind_to_amu_smcf_drv(void)
 {
     int status;
 
@@ -544,7 +544,7 @@ void test_smcf_client_bind_fail_bind_to_amu_smcf_drv(void)
         &ctx.amu_data_api,
         FWK_E_PARAM);
 
-    status = smcf_client_bind(fwk_module_id_smcf_client, 0);
+    status = smcf_service_bind(fwk_module_id_smcf_service, 0);
 
     TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
@@ -560,7 +560,7 @@ void test_smcf_client_bind_fail_bind_to_amu_smcf_drv(void)
  * - Sensor data API bind to fail.
  * - Function returns the same error code.
  */
-void test_smcf_client_bind_fail_bind_to_sensor_smcf_drv(void)
+void test_smcf_service_bind_fail_bind_to_sensor_smcf_drv(void)
 {
     int status;
 
@@ -589,7 +589,7 @@ void test_smcf_client_bind_fail_bind_to_sensor_smcf_drv(void)
         &ctx.sensor_data_api,
         FWK_E_PARAM);
 
-    status = smcf_client_bind(fwk_module_id_smcf_client, 0);
+    status = smcf_service_bind(fwk_module_id_smcf_service, 0);
 
     TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
@@ -605,7 +605,7 @@ void test_smcf_client_bind_fail_bind_to_sensor_smcf_drv(void)
  * - Sub-element count query to fail.
  * - Function returns the same error code.
  */
-void test_smcf_client_process_new_sample_fail_get_sub_element_count(void)
+void test_smcf_service_process_new_sample_fail_get_sub_element_count(void)
 {
     int status;
     const struct fwk_event event = { .source_id = FWK_ID_MODULE(0) };
@@ -615,7 +615,7 @@ void test_smcf_client_process_new_sample_fail_get_sub_element_count(void)
     fwk_id_get_element_idx_ExpectAndReturn(event.source_id, 0);
     fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_E_PARAM);
 
-    status = smcf_client_process_new_sample(&event);
+    status = smcf_service_process_new_sample(&event);
 
     TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
@@ -630,7 +630,7 @@ void test_smcf_client_process_new_sample_fail_get_sub_element_count(void)
  * - Index range check to fail.
  * - Function returns `FWK_E_RANGE`.
  */
-void test_smcf_client_process_new_sample_fail_mgi_idx_out_of_range(void)
+void test_smcf_service_process_new_sample_fail_mgi_idx_out_of_range(void)
 {
     int status;
     const struct fwk_event event = { .source_id = FWK_ID_MODULE(0) };
@@ -641,7 +641,7 @@ void test_smcf_client_process_new_sample_fail_mgi_idx_out_of_range(void)
     fwk_id_get_element_idx_ExpectAndReturn(event.source_id, 1);
     fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
 
-    status = smcf_client_process_new_sample(&event);
+    status = smcf_service_process_new_sample(&event);
 
     TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
 }
@@ -655,7 +655,7 @@ void test_smcf_client_process_new_sample_fail_mgi_idx_out_of_range(void)
  * - No AMU or sensor driver API calls to be required for this failure.
  * - Function returns `FWK_E_SUPPORT`.
  */
-void test_smcf_client_process_new_sample_fail_unsupported_mli_type(void)
+void test_smcf_service_process_new_sample_fail_unsupported_mli_type(void)
 {
     int status;
     size_t smcf_elem_count;
@@ -671,16 +671,16 @@ void test_smcf_client_process_new_sample_fail_unsupported_mli_type(void)
      * One MGI with one MLI of unsupported type -> should hit default: and
      * return FWK_E_SUPPORT without calling AMU/SENSOR APIs.
      */
-    static struct mod_smcf_client_mli_conf mlis[1] = {
-        [0] = { .type = MOD_SMCF_CLIENT_MONITOR_TYPE_COUNT },
+    static struct mod_smcf_service_mli_conf mlis[1] = {
+        [0] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_COUNT },
     };
 
-    static struct mod_smcf_client_mgi_conf mgi_conf0 = {
+    static struct mod_smcf_service_mgi_conf mgi_conf0 = {
         .smcf_mgi_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
         .mlis = mlis,
     };
 
-    static const struct mod_smcf_client_mgi_conf *mgi_conf_ptrs[1];
+    static const struct mod_smcf_service_mgi_conf *mgi_conf_ptrs[1];
 
     /* Make init succeed and set ctx.mgi_count = 1 */
     ctx.mgi_count = 0;
@@ -692,21 +692,21 @@ void test_smcf_client_process_new_sample_fail_unsupported_mli_type(void)
 
     fwk_mm_calloc_ExpectAndReturn(
         smcf_elem_count,
-        sizeof(struct mod_smcf_client_mgi_conf *),
+        sizeof(struct mod_smcf_service_mgi_conf *),
         (void *)mgi_conf_ptrs);
 
-    status = smcf_client_init(fwk_module_id_smcf_client, 1, NULL);
+    status = smcf_service_init(fwk_module_id_smcf_service, 1, NULL);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     /* Install element configuration */
     fwk_id_get_element_idx_ExpectAndReturn(
-        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_CLIENT, 0), 0);
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0);
 
-    status = smcf_client_element_init(
-        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_CLIENT, 0), 0, &mgi_conf0);
+    status = smcf_service_element_init(
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0, &mgi_conf0);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    /* Setup for smcf_client_process_new_sample() */
+    /* Setup for smcf_service_process_new_sample() */
     print_is_on_flag = 0;
 
     fwk_module_get_element_name_ExpectAndReturn(event.source_id, mgi_name);
@@ -716,7 +716,7 @@ void test_smcf_client_process_new_sample_fail_unsupported_mli_type(void)
     fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
     fwk_module_get_sub_element_count_ReturnThruPtr_mod_sub_elem_cnt(&mli_count);
 
-    status = smcf_client_process_new_sample(&event);
+    status = smcf_service_process_new_sample(&event);
 
     TEST_ASSERT_EQUAL(FWK_E_SUPPORT, status);
 }
@@ -752,7 +752,7 @@ static struct amu_api fake_amu_api = {
  * - AMU counter read to be attempted for each AMU MLI.
  * - An error returned by an AMU read to be propagated.
  */
-void test_smcf_client_process_new_sample_amu(void)
+void test_smcf_service_process_new_sample_amu(void)
 {
     int status;
     size_t smcf_elem_count;
@@ -769,18 +769,18 @@ void test_smcf_client_process_new_sample_amu(void)
      * One MGI with two MLIs (both AMU) so get_counters() is called twice.
      * fake_amu_get_counters() succeeds once and then returns FWK_E_RANGE.
      */
-    static struct mod_smcf_client_mli_conf mlis[2] = {
-        [0] = { .type = MOD_SMCF_CLIENT_MONITOR_TYPE_IDX_AMU },
-        [1] = { .type = MOD_SMCF_CLIENT_MONITOR_TYPE_IDX_AMU },
+    static struct mod_smcf_service_mli_conf mlis[2] = {
+        [0] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_AMU },
+        [1] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_AMU },
     };
 
-    static struct mod_smcf_client_mgi_conf mgi_conf0 = {
+    static struct mod_smcf_service_mgi_conf mgi_conf0 = {
         .smcf_mgi_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
         .mlis = mlis,
     };
 
     /* Backing storage for ctx.mgi_conf (what fwk_mm_calloc() “allocates”) */
-    static const struct mod_smcf_client_mgi_conf *mgi_conf_ptrs[1];
+    static const struct mod_smcf_service_mgi_conf *mgi_conf_ptrs[1];
 
     /* Make init succeed and set ctx.mgi_count = 1 */
     ctx.mgi_count = 0;
@@ -792,21 +792,21 @@ void test_smcf_client_process_new_sample_amu(void)
 
     fwk_mm_calloc_ExpectAndReturn(
         smcf_elem_count,
-        sizeof(struct mod_smcf_client_mgi_conf *),
+        sizeof(struct mod_smcf_service_mgi_conf *),
         (void *)mgi_conf_ptrs);
 
-    status = smcf_client_init(fwk_module_id_smcf_client, 1, NULL);
+    status = smcf_service_init(fwk_module_id_smcf_service, 1, NULL);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     /* Install element configuration (must NOT be NULL) */
     fwk_id_get_element_idx_ExpectAndReturn(
-        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_CLIENT, 0), 0);
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0);
 
-    status = smcf_client_element_init(
-        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_CLIENT, 0), 0, &mgi_conf0);
+    status = smcf_service_element_init(
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0, &mgi_conf0);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    /* Setup for smcf_client_process_new_sample() */
+    /* Setup for smcf_service_process_new_sample() */
     ctx.amu_data_api = &fake_amu_api;
     print_is_on_flag = 0;
 
@@ -820,7 +820,7 @@ void test_smcf_client_process_new_sample_amu(void)
     fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
     fwk_module_get_sub_element_count_ReturnThruPtr_mod_sub_elem_cnt(&mli_count);
 
-    status = smcf_client_process_new_sample(&event);
+    status = smcf_service_process_new_sample(&event);
 
     /* First AMU get_counters() succeeds, second returns FWK_E_RANGE */
     TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
@@ -834,7 +834,7 @@ void test_smcf_client_process_new_sample_amu(void)
  * - AMU counter read to succeed for the configured MLI(s).
  * - Function returns `FWK_SUCCESS`.
  */
-void test_smcf_client_process_new_sample_amu_success_print_on(void)
+void test_smcf_service_process_new_sample_amu_success_print_on(void)
 {
     int status;
     size_t smcf_elem_count;
@@ -847,16 +847,16 @@ void test_smcf_client_process_new_sample_amu_success_print_on(void)
     const char *mgi_name = "\0";
 
     /* One MGI with one MLI (AMU) -> fake_amu_get_counters() succeeds */
-    static struct mod_smcf_client_mli_conf mlis[1] = {
-        [0] = { .type = MOD_SMCF_CLIENT_MONITOR_TYPE_IDX_AMU },
+    static struct mod_smcf_service_mli_conf mlis[1] = {
+        [0] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_AMU },
     };
 
-    static struct mod_smcf_client_mgi_conf mgi_conf0 = {
+    static struct mod_smcf_service_mgi_conf mgi_conf0 = {
         .smcf_mgi_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
         .mlis = mlis,
     };
 
-    static const struct mod_smcf_client_mgi_conf *mgi_conf_ptrs[1];
+    static const struct mod_smcf_service_mgi_conf *mgi_conf_ptrs[1];
 
     /* Make init succeed and set ctx.mgi_count = 1 */
     ctx.mgi_count = 0;
@@ -868,21 +868,21 @@ void test_smcf_client_process_new_sample_amu_success_print_on(void)
 
     fwk_mm_calloc_ExpectAndReturn(
         smcf_elem_count,
-        sizeof(struct mod_smcf_client_mgi_conf *),
+        sizeof(struct mod_smcf_service_mgi_conf *),
         (void *)mgi_conf_ptrs);
 
-    status = smcf_client_init(fwk_module_id_smcf_client, 1, NULL);
+    status = smcf_service_init(fwk_module_id_smcf_service, 1, NULL);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     /* Install element configuration */
     fwk_id_get_element_idx_ExpectAndReturn(
-        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_CLIENT, 0), 0);
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0);
 
-    status = smcf_client_element_init(
-        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_CLIENT, 0), 0, &mgi_conf0);
+    status = smcf_service_element_init(
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0, &mgi_conf0);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    /* Setup for smcf_client_process_new_sample() */
+    /* Setup for smcf_service_process_new_sample() */
     ctx.amu_data_api = &fake_amu_api;
 
     /* Enable printing to cover the print_is_on_flag branch */
@@ -898,7 +898,7 @@ void test_smcf_client_process_new_sample_amu_success_print_on(void)
     fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
     fwk_module_get_sub_element_count_ReturnThruPtr_mod_sub_elem_cnt(&mli_count);
 
-    status = smcf_client_process_new_sample(&event);
+    status = smcf_service_process_new_sample(&event);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
@@ -934,7 +934,7 @@ static struct mod_sensor_smcf_drv_multiple_samples_api fake_sensor_api = {
  * - Sensor sample read to be attempted for each sensor MLI.
  * - An error returned by a sensor read to be propagated.
  */
-void test_smcf_client_process_new_sample_sensor(void)
+void test_smcf_service_process_new_sample_sensor(void)
 {
     int status;
     size_t smcf_elem_count;
@@ -951,18 +951,18 @@ void test_smcf_client_process_new_sample_sensor(void)
      * One MGI with two MLIs (both SENSOR) so get_samples() is called twice.
      * fake_sensor_get_samples() succeeds once and then returns FWK_E_RANGE.
      */
-    static struct mod_smcf_client_mli_conf mlis[2] = {
-        [0] = { .type = MOD_SMCF_CLIENT_MONITOR_TYPE_IDX_SENSOR },
-        [1] = { .type = MOD_SMCF_CLIENT_MONITOR_TYPE_IDX_SENSOR },
+    static struct mod_smcf_service_mli_conf mlis[2] = {
+        [0] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_SENSOR },
+        [1] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_SENSOR },
     };
 
-    static struct mod_smcf_client_mgi_conf mgi_conf0 = {
+    static struct mod_smcf_service_mgi_conf mgi_conf0 = {
         .smcf_mgi_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
         .mlis = mlis,
     };
 
     /* Backing storage for ctx.mgi_conf (what fwk_mm_calloc() “allocates”) */
-    static const struct mod_smcf_client_mgi_conf *mgi_conf_ptrs[1];
+    static const struct mod_smcf_service_mgi_conf *mgi_conf_ptrs[1];
 
     /* Make init succeed and set ctx.mgi_count = 1 */
     ctx.mgi_count = 0;
@@ -974,21 +974,21 @@ void test_smcf_client_process_new_sample_sensor(void)
 
     fwk_mm_calloc_ExpectAndReturn(
         smcf_elem_count,
-        sizeof(struct mod_smcf_client_mgi_conf *),
+        sizeof(struct mod_smcf_service_mgi_conf *),
         (void *)mgi_conf_ptrs);
 
-    status = smcf_client_init(fwk_module_id_smcf_client, 1, NULL);
+    status = smcf_service_init(fwk_module_id_smcf_service, 1, NULL);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     /* Install element configuration (must NOT be NULL) */
     fwk_id_get_element_idx_ExpectAndReturn(
-        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_CLIENT, 0), 0);
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0);
 
-    status = smcf_client_element_init(
-        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_CLIENT, 0), 0, &mgi_conf0);
+    status = smcf_service_element_init(
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0, &mgi_conf0);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    /* Setup for smcf_client_process_new_sample() */
+    /* Setup for smcf_service_process_new_sample() */
     ctx.sensor_data_api = &fake_sensor_api;
     print_is_on_flag = 0;
 
@@ -1002,7 +1002,7 @@ void test_smcf_client_process_new_sample_sensor(void)
     fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
     fwk_module_get_sub_element_count_ReturnThruPtr_mod_sub_elem_cnt(&mli_count);
 
-    status = smcf_client_process_new_sample(&event);
+    status = smcf_service_process_new_sample(&event);
 
     /* First SENSOR get_samples() succeeds, second returns FWK_E_RANGE */
     TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
@@ -1016,7 +1016,7 @@ void test_smcf_client_process_new_sample_sensor(void)
  * - Sensor sample read to succeed for the configured MLI(s).
  * - Function returns `FWK_SUCCESS`.
  */
-void test_smcf_client_process_new_sample_sensor_success_print_on(void)
+void test_smcf_service_process_new_sample_sensor_success_print_on(void)
 {
     int status;
     size_t smcf_elem_count;
@@ -1029,16 +1029,16 @@ void test_smcf_client_process_new_sample_sensor_success_print_on(void)
     const char *mgi_name = "\0";
 
     /* One MGI with one MLI (SENSOR) -> fake_sensor_get_samples() succeeds */
-    static struct mod_smcf_client_mli_conf mlis[1] = {
-        [0] = { .type = MOD_SMCF_CLIENT_MONITOR_TYPE_IDX_SENSOR },
+    static struct mod_smcf_service_mli_conf mlis[1] = {
+        [0] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_SENSOR },
     };
 
-    static struct mod_smcf_client_mgi_conf mgi_conf0 = {
+    static struct mod_smcf_service_mgi_conf mgi_conf0 = {
         .smcf_mgi_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
         .mlis = mlis,
     };
 
-    static const struct mod_smcf_client_mgi_conf *mgi_conf_ptrs[1];
+    static const struct mod_smcf_service_mgi_conf *mgi_conf_ptrs[1];
 
     /* Make init succeed and set ctx.mgi_count = 1 */
     ctx.mgi_count = 0;
@@ -1050,21 +1050,21 @@ void test_smcf_client_process_new_sample_sensor_success_print_on(void)
 
     fwk_mm_calloc_ExpectAndReturn(
         smcf_elem_count,
-        sizeof(struct mod_smcf_client_mgi_conf *),
+        sizeof(struct mod_smcf_service_mgi_conf *),
         (void *)mgi_conf_ptrs);
 
-    status = smcf_client_init(fwk_module_id_smcf_client, 1, NULL);
+    status = smcf_service_init(fwk_module_id_smcf_service, 1, NULL);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     /* Install element configuration */
     fwk_id_get_element_idx_ExpectAndReturn(
-        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_CLIENT, 0), 0);
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0);
 
-    status = smcf_client_element_init(
-        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_CLIENT, 0), 0, &mgi_conf0);
+    status = smcf_service_element_init(
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0, &mgi_conf0);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    /* Setup for smcf_client_process_new_sample() */
+    /* Setup for smcf_service_process_new_sample() */
     ctx.sensor_data_api = &fake_sensor_api;
 
     /* Enable printing to cover the print_is_on_flag branch */
@@ -1080,7 +1080,7 @@ void test_smcf_client_process_new_sample_sensor_success_print_on(void)
     fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
     fwk_module_get_sub_element_count_ReturnThruPtr_mod_sub_elem_cnt(&mli_count);
 
-    status = smcf_client_process_new_sample(&event);
+    status = smcf_service_process_new_sample(&event);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
@@ -1093,7 +1093,7 @@ void test_smcf_client_process_new_sample_sensor_success_print_on(void)
  * - For each stop state, sampling stop to be invoked.
  * - Function returns `FWK_SUCCESS` for each tested stop state.
  */
-void test_smcf_client_process_pd_transition_stop_states_success(void)
+void test_smcf_service_process_pd_transition_stop_states_success(void)
 {
     int status;
 
@@ -1120,7 +1120,7 @@ void test_smcf_client_process_pd_transition_stop_states_success(void)
         /* Copy notification params into the fwk_event params buffer */
         memcpy(event.params, &params, sizeof(params));
 
-        status = smcf_client_process_pd_transition(&event);
+        status = smcf_service_process_pd_transition(&event);
 
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
         TEST_ASSERT_EQUAL(1u, fake_stop_sampling_count);
@@ -1135,7 +1135,7 @@ void test_smcf_client_process_pd_transition_stop_states_success(void)
  * - Stop-sampling to be attempted across MGIs.
  * - A stop-sampling failure to be propagated.
  */
-void test_smcf_client_process_pd_transition_stop_states_fail(void)
+void test_smcf_service_process_pd_transition_stop_states_fail(void)
 {
     int status;
 
@@ -1155,7 +1155,7 @@ void test_smcf_client_process_pd_transition_stop_states_fail(void)
     params.state = (unsigned int)MOD_PD_STATE_OFF;
     memcpy(event.params, &params, sizeof(params));
 
-    status = smcf_client_process_pd_transition(&event);
+    status = smcf_service_process_pd_transition(&event);
 
     TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
     TEST_ASSERT_EQUAL(1u, fake_stop_sampling_count);
@@ -1169,7 +1169,7 @@ void test_smcf_client_process_pd_transition_stop_states_fail(void)
  * - Start-sampling to be invoked across MGIs.
  * - Function returns `FWK_SUCCESS`.
  */
-void test_smcf_client_process_pd_transition_on_success(void)
+void test_smcf_service_process_pd_transition_on_success(void)
 {
     int status;
 
@@ -1186,7 +1186,7 @@ void test_smcf_client_process_pd_transition_on_success(void)
     params.state = (unsigned int)MOD_PD_STATE_ON;
     memcpy(event.params, &params, sizeof(params));
 
-    status = smcf_client_process_pd_transition(&event);
+    status = smcf_service_process_pd_transition(&event);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(1u, fake_start_sampling_count);
@@ -1200,7 +1200,7 @@ void test_smcf_client_process_pd_transition_on_success(void)
  * - Start-sampling to be attempted across MGIs.
  * - A start-sampling failure to be propagated.
  */
-void test_smcf_client_process_pd_transition_on_fail(void)
+void test_smcf_service_process_pd_transition_on_fail(void)
 {
     int status;
 
@@ -1220,7 +1220,7 @@ void test_smcf_client_process_pd_transition_on_fail(void)
     params.state = (unsigned int)MOD_PD_STATE_ON;
     memcpy(event.params, &params, sizeof(params));
 
-    status = smcf_client_process_pd_transition(&event);
+    status = smcf_service_process_pd_transition(&event);
 
     TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
     TEST_ASSERT_EQUAL(1u, fake_start_sampling_count);
@@ -1234,7 +1234,7 @@ void test_smcf_client_process_pd_transition_on_fail(void)
  * - No start-sampling or stop-sampling calls to be made.
  * - Function returns `FWK_E_SUPPORT`.
  */
-void test_smcf_client_process_pd_transition_unsupported_state(void)
+void test_smcf_service_process_pd_transition_unsupported_state(void)
 {
     int status;
 
@@ -1252,7 +1252,7 @@ void test_smcf_client_process_pd_transition_unsupported_state(void)
     params.state = (unsigned int)0xDEADBEEF;
     memcpy(event.params, &params, sizeof(params));
 
-    status = smcf_client_process_pd_transition(&event);
+    status = smcf_service_process_pd_transition(&event);
 
     TEST_ASSERT_EQUAL(FWK_E_SUPPORT, status);
     TEST_ASSERT_EQUAL(0u, fake_start_sampling_count);
@@ -1279,7 +1279,7 @@ static bool fwk_id_is_equal_cb(
  * - Notification ID to be matched to the new-sample notification.
  * - New-sample handler to run and its error code to be returned.
  */
-void test_smcf_client_process_notification_new_sample_dispatch_and_propagate(
+void test_smcf_service_process_notification_new_sample_dispatch_and_propagate(
     void)
 {
     int status;
@@ -1293,14 +1293,14 @@ void test_smcf_client_process_notification_new_sample_dispatch_and_propagate(
     event.id = mod_smcf_notification_id_new_data_sample_ready;
     event.source_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0);
 
-    /* Expectations inside smcf_client_process_new_sample() */
+    /* Expectations inside smcf_service_process_new_sample() */
     fwk_module_get_element_name_ExpectAndReturn(event.source_id, "\0");
     fwk_id_get_element_idx_ExpectAndReturn(event.source_id, 0);
 
     /* Force early failure before any ctx.mgi_conf dereference */
     fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_E_PARAM);
 
-    status = smcf_client_process_notification(&event, NULL);
+    status = smcf_service_process_notification(&event, NULL);
 
     TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
@@ -1315,7 +1315,7 @@ void test_smcf_client_process_notification_new_sample_dispatch_and_propagate(
  * - Start-sampling to be invoked (via PD transition handling).
  * - Function returns `FWK_SUCCESS`.
  */
-void test_smcf_client_process_notification_pd_transition_dispatch_and_success(
+void test_smcf_service_process_notification_pd_transition_dispatch_and_success(
     void)
 {
     int status;
@@ -1337,7 +1337,7 @@ void test_smcf_client_process_notification_pd_transition_dispatch_and_success(
     ctx.platform_sampling_api = &fake_sampling_api;
     fake_start_sampling_count = 0;
 
-    status = smcf_client_process_notification(&event, NULL);
+    status = smcf_service_process_notification(&event, NULL);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(1u, fake_start_sampling_count);
@@ -1352,7 +1352,7 @@ void test_smcf_client_process_notification_pd_transition_dispatch_and_success(
  * - Notification ID to be matched to the PD transition notification.
  * - A start-sampling failure (via PD transition handling) to be propagated.
  */
-void test_smcf_client_process_notification_pd_transition_dispatch_and_fail(void)
+void test_smcf_service_process_notification_pd_transition_dispatch_and_fail(void)
 {
     int status;
 
@@ -1375,7 +1375,7 @@ void test_smcf_client_process_notification_pd_transition_dispatch_and_fail(void)
     params.state = (unsigned int)MOD_PD_STATE_ON;
     memcpy(event.params, &params, sizeof(params));
 
-    status = smcf_client_process_notification(&event, NULL);
+    status = smcf_service_process_notification(&event, NULL);
 
     TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
     TEST_ASSERT_EQUAL(1u, fake_start_sampling_count);
@@ -1389,7 +1389,7 @@ void test_smcf_client_process_notification_pd_transition_dispatch_and_fail(void)
  * - No sampling start/stop operations to be performed.
  * - Function returns `FWK_E_SUPPORT`.
  */
-void test_smcf_client_process_notification_unknown_notification(void)
+void test_smcf_service_process_notification_unknown_notification(void)
 {
     int status;
 
@@ -1400,15 +1400,15 @@ void test_smcf_client_process_notification_unknown_notification(void)
 
     /*
      * Any ID that isn't one of the two supported notification IDs.
-     * Using a client-module notification with an arbitrary idx is fine.
+     * Using a service-module notification with an arbitrary idx is fine.
      */
     event.id =
-        FWK_ID_NOTIFICATION(FWK_MODULE_IDX_SMCF_CLIENT, (unsigned char)42);
+        FWK_ID_NOTIFICATION(FWK_MODULE_IDX_SMCF_SERVICE, (unsigned char)42);
 
     fake_start_sampling_count = 0;
     fake_stop_sampling_count = 0;
 
-    status = smcf_client_process_notification(&event, NULL);
+    status = smcf_service_process_notification(&event, NULL);
 
     TEST_ASSERT_EQUAL(FWK_E_SUPPORT, status);
     TEST_ASSERT_EQUAL(0u, fake_start_sampling_count);
@@ -1421,27 +1421,27 @@ void test_smcf_client_process_notification_unknown_notification(void)
  *
  * Expects:
  * - API index decode to identify the control API.
- * - Returned API pointer to be `&smcf_client_ctrl_api`.
+ * - Returned API pointer to be `&smcf_service_ctrl_api`.
  * - Function returns `FWK_SUCCESS`.
  */
-void test_smcf_client_process_bind_request_control_api_success(void)
+void test_smcf_service_process_bind_request_control_api_success(void)
 {
     int status;
     const void *api = NULL;
 
-    fwk_id_t requester_id = FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_CLIENT);
+    fwk_id_t requester_id = FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_SERVICE);
     fwk_id_t pd_id = FWK_ID_NONE;
-    fwk_id_t api_id = FWK_ID_API(FWK_MODULE_IDX_SMCF_CLIENT, 0);
+    fwk_id_t api_id = FWK_ID_API(FWK_MODULE_IDX_SMCF_SERVICE, 0);
 
     /* Force api index to CONTROL */
     fwk_id_get_api_idx_ExpectAndReturn(
-        api_id, (unsigned int)MOD_SMCF_CLIENT_API_IDX_CONTROL);
+        api_id, (unsigned int)MOD_SMCF_SERVICE_API_IDX_CONTROL);
 
     status =
-        smcf_client_process_bind_request(requester_id, pd_id, api_id, &api);
+        smcf_service_process_bind_request(requester_id, pd_id, api_id, &api);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
-    TEST_ASSERT_EQUAL_PTR(&smcf_client_ctrl_api, api);
+    TEST_ASSERT_EQUAL_PTR(&smcf_service_ctrl_api, api);
 }
 
 /**
@@ -1453,23 +1453,23 @@ void test_smcf_client_process_bind_request_control_api_success(void)
  * - Function returns `FWK_E_PARAM`.
  * - Output API pointer remains unchanged.
  */
-void test_smcf_client_process_bind_request_invalid_api_fails(void)
+void test_smcf_service_process_bind_request_invalid_api_fails(void)
 {
     int status;
 
     /* Sentinel to check it is not modified on error */
     const void *api = (const void *)0xDEADBEEF;
 
-    fwk_id_t requester_id = FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_CLIENT);
+    fwk_id_t requester_id = FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_SERVICE);
     fwk_id_t pd_id = FWK_ID_NONE;
-    fwk_id_t api_id = FWK_ID_API(FWK_MODULE_IDX_SMCF_CLIENT, 0);
+    fwk_id_t api_id = FWK_ID_API(FWK_MODULE_IDX_SMCF_SERVICE, 0);
 
     /* Any value != CONTROL triggers default -> FWK_E_PARAM */
     fwk_id_get_api_idx_ExpectAndReturn(
-        api_id, (unsigned int)MOD_SMCF_CLIENT_API_COUNT);
+        api_id, (unsigned int)MOD_SMCF_SERVICE_API_COUNT);
 
     status =
-        smcf_client_process_bind_request(requester_id, pd_id, api_id, &api);
+        smcf_service_process_bind_request(requester_id, pd_id, api_id, &api);
 
     TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
     TEST_ASSERT_EQUAL_PTR((const void *)0xDEADBEEF, api);
@@ -1485,14 +1485,14 @@ void test_smcf_client_process_bind_request_invalid_api_fails(void)
  * - ID type check to report an element ID.
  * - Function returns `FWK_SUCCESS`.
  */
-void test_smcf_client_start_element_id_returns_success(void)
+void test_smcf_service_start_element_id_returns_success(void)
 {
     int status;
-    fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_CLIENT, 0);
+    fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0);
 
     fwk_id_is_type_ExpectAndReturn(id, FWK_ID_TYPE_ELEMENT, true);
 
-    status = smcf_client_start(id);
+    status = smcf_service_start(id);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
@@ -1506,16 +1506,16 @@ void test_smcf_client_start_element_id_returns_success(void)
  * - Module element count query to fail.
  * - Function returns the same error code.
  */
-void test_smcf_client_start_get_element_count_fail(void)
+void test_smcf_service_start_get_element_count_fail(void)
 {
     int status;
-    fwk_id_t id = FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_CLIENT);
+    fwk_id_t id = FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_SERVICE);
 
     fwk_id_is_type_ExpectAndReturn(id, FWK_ID_TYPE_ELEMENT, false);
 
     fwk_module_get_element_count_ExpectAnyArgsAndReturn(FWK_E_PARAM);
 
-    status = smcf_client_start(id);
+    status = smcf_service_start(id);
 
     TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
@@ -1528,10 +1528,10 @@ void test_smcf_client_start_get_element_count_fail(void)
  * - Module element count to be reported as zero.
  * - Function returns `FWK_SUCCESS`.
  */
-void test_smcf_client_start_no_elements_returns_success(void)
+void test_smcf_service_start_no_elements_returns_success(void)
 {
     int status;
-    fwk_id_t id = FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_CLIENT);
+    fwk_id_t id = FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_SERVICE);
     size_t element_count = 0;
 
     fwk_id_is_type_ExpectAndReturn(id, FWK_ID_TYPE_ELEMENT, false);
@@ -1539,7 +1539,7 @@ void test_smcf_client_start_no_elements_returns_success(void)
     fwk_module_get_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
     fwk_module_get_element_count_ReturnThruPtr_mod_elem_count(&element_count);
 
-    status = smcf_client_start(id);
+    status = smcf_service_start(id);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
@@ -1553,10 +1553,10 @@ void test_smcf_client_start_no_elements_returns_success(void)
  * - Module element name to be queried for logging on the error path.
  * - Function returns the same subscription error code.
  */
-void test_smcf_client_start_pd_transition_subscribe_fail(void)
+void test_smcf_service_start_pd_transition_subscribe_fail(void)
 {
     int status;
-    fwk_id_t id = FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_CLIENT);
+    fwk_id_t id = FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_SERVICE);
     size_t element_count = 1;
 
     fwk_id_is_type_ExpectAndReturn(id, FWK_ID_TYPE_ELEMENT, false);
@@ -1575,7 +1575,7 @@ void test_smcf_client_start_pd_transition_subscribe_fail(void)
     /* Called on the error path for logging */
     fwk_module_get_element_name_ExpectAndReturn(id, "\0");
 
-    status = smcf_client_start(id);
+    status = smcf_service_start(id);
 
     TEST_ASSERT_EQUAL(FWK_E_ACCESS, status);
 }
@@ -1589,10 +1589,10 @@ void test_smcf_client_start_pd_transition_subscribe_fail(void)
  * - Subscription to at least one MGI new-sample notification to be attempted.
  * - A failing MGI subscription error to be returned.
  */
-void test_smcf_client_start_mgi_subscribe_fail(void)
+void test_smcf_service_start_mgi_subscribe_fail(void)
 {
     int status;
-    fwk_id_t id = FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_CLIENT);
+    fwk_id_t id = FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_SERVICE);
     size_t element_count = 1;
 
     fwk_id_is_type_ExpectAndReturn(id, FWK_ID_TYPE_ELEMENT, false);
@@ -1625,7 +1625,7 @@ void test_smcf_client_start_mgi_subscribe_fail(void)
         id,
         FWK_E_RANGE);
 
-    status = smcf_client_start(id);
+    status = smcf_service_start(id);
 
     TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
 }
@@ -1640,10 +1640,10 @@ void test_smcf_client_start_mgi_subscribe_fail(void)
  * - New-sample notification subscription to succeed for each configured MGI.
  * - Function returns `FWK_SUCCESS`.
  */
-void test_smcf_client_start_success_subscribes_all(void)
+void test_smcf_service_start_success_subscribes_all(void)
 {
     int status;
-    fwk_id_t id = FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_CLIENT);
+    fwk_id_t id = FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_SERVICE);
     size_t element_count = 1;
 
     fwk_id_is_type_ExpectAndReturn(id, FWK_ID_TYPE_ELEMENT, false);
@@ -1670,60 +1670,60 @@ void test_smcf_client_start_success_subscribes_all(void)
         id,
         FWK_SUCCESS);
 
-    status = smcf_client_start(id);
+    status = smcf_service_start(id);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
-int smcf_client_test_main(void)
+int smcf_service_test_main(void)
 {
     UNITY_BEGIN();
 
-    RUN_TEST(test_smcf_client_init_success);
-    RUN_TEST(test_smcf_client_init_fail_no_element_count);
-    RUN_TEST(test_smcf_client_init_success_zero_elements);
-    RUN_TEST(test_smcf_client_init_fail_invalid_element_count);
-    RUN_TEST(test_smcf_client_element_init);
-    RUN_TEST(test_smcf_client_start_sampling_all_mgis_success);
-    RUN_TEST(test_smcf_client_start_sampling_all_mgis_fail);
-    RUN_TEST(test_smcf_client_start_sampling_all_mgis_zero_mgis);
-    RUN_TEST(test_smcf_client_stop_sampling_all_mgis_success);
-    RUN_TEST(test_smcf_client_stop_sampling_all_mgis_fail);
-    RUN_TEST(test_smcf_client_stop_sampling_all_mgis_zero_mgis);
-    RUN_TEST(test_smcf_client_toggle_print);
+    RUN_TEST(test_smcf_service_init_success);
+    RUN_TEST(test_smcf_service_init_fail_no_element_count);
+    RUN_TEST(test_smcf_service_init_success_zero_elements);
+    RUN_TEST(test_smcf_service_init_fail_invalid_element_count);
+    RUN_TEST(test_smcf_service_element_init);
+    RUN_TEST(test_smcf_service_start_sampling_all_mgis_success);
+    RUN_TEST(test_smcf_service_start_sampling_all_mgis_fail);
+    RUN_TEST(test_smcf_service_start_sampling_all_mgis_zero_mgis);
+    RUN_TEST(test_smcf_service_stop_sampling_all_mgis_success);
+    RUN_TEST(test_smcf_service_stop_sampling_all_mgis_fail);
+    RUN_TEST(test_smcf_service_stop_sampling_all_mgis_zero_mgis);
+    RUN_TEST(test_smcf_service_toggle_print);
     RUN_TEST(test_smcf_platform_bind_round1);
-    RUN_TEST(test_smcf_client_bind_round0_success);
-    RUN_TEST(test_smcf_client_bind_fail_bind_to_smcf_platform);
-    RUN_TEST(test_smcf_client_bind_fail_bind_to_smcf);
-    RUN_TEST(test_smcf_client_bind_fail_bind_to_amu_smcf_drv);
-    RUN_TEST(test_smcf_client_bind_fail_bind_to_sensor_smcf_drv);
-    RUN_TEST(test_smcf_client_process_new_sample_fail_get_sub_element_count);
-    RUN_TEST(test_smcf_client_process_new_sample_fail_mgi_idx_out_of_range);
-    RUN_TEST(test_smcf_client_process_new_sample_fail_unsupported_mli_type);
-    RUN_TEST(test_smcf_client_process_new_sample_amu);
-    RUN_TEST(test_smcf_client_process_new_sample_amu_success_print_on);
-    RUN_TEST(test_smcf_client_process_new_sample_sensor);
-    RUN_TEST(test_smcf_client_process_new_sample_sensor_success_print_on);
-    RUN_TEST(test_smcf_client_process_pd_transition_stop_states_success);
-    RUN_TEST(test_smcf_client_process_pd_transition_stop_states_fail);
-    RUN_TEST(test_smcf_client_process_pd_transition_on_success);
-    RUN_TEST(test_smcf_client_process_pd_transition_on_fail);
-    RUN_TEST(test_smcf_client_process_pd_transition_unsupported_state);
+    RUN_TEST(test_smcf_service_bind_round0_success);
+    RUN_TEST(test_smcf_service_bind_fail_bind_to_smcf_platform);
+    RUN_TEST(test_smcf_service_bind_fail_bind_to_smcf);
+    RUN_TEST(test_smcf_service_bind_fail_bind_to_amu_smcf_drv);
+    RUN_TEST(test_smcf_service_bind_fail_bind_to_sensor_smcf_drv);
+    RUN_TEST(test_smcf_service_process_new_sample_fail_get_sub_element_count);
+    RUN_TEST(test_smcf_service_process_new_sample_fail_mgi_idx_out_of_range);
+    RUN_TEST(test_smcf_service_process_new_sample_fail_unsupported_mli_type);
+    RUN_TEST(test_smcf_service_process_new_sample_amu);
+    RUN_TEST(test_smcf_service_process_new_sample_amu_success_print_on);
+    RUN_TEST(test_smcf_service_process_new_sample_sensor);
+    RUN_TEST(test_smcf_service_process_new_sample_sensor_success_print_on);
+    RUN_TEST(test_smcf_service_process_pd_transition_stop_states_success);
+    RUN_TEST(test_smcf_service_process_pd_transition_stop_states_fail);
+    RUN_TEST(test_smcf_service_process_pd_transition_on_success);
+    RUN_TEST(test_smcf_service_process_pd_transition_on_fail);
+    RUN_TEST(test_smcf_service_process_pd_transition_unsupported_state);
     RUN_TEST(
-        test_smcf_client_process_notification_new_sample_dispatch_and_propagate);
+        test_smcf_service_process_notification_new_sample_dispatch_and_propagate);
     RUN_TEST(
-        test_smcf_client_process_notification_pd_transition_dispatch_and_success);
+        test_smcf_service_process_notification_pd_transition_dispatch_and_success);
     RUN_TEST(
-        test_smcf_client_process_notification_pd_transition_dispatch_and_fail);
-    RUN_TEST(test_smcf_client_process_notification_unknown_notification);
-    RUN_TEST(test_smcf_client_process_bind_request_control_api_success);
-    RUN_TEST(test_smcf_client_process_bind_request_invalid_api_fails);
-    RUN_TEST(test_smcf_client_start_element_id_returns_success);
-    RUN_TEST(test_smcf_client_start_get_element_count_fail);
-    RUN_TEST(test_smcf_client_start_no_elements_returns_success);
-    RUN_TEST(test_smcf_client_start_pd_transition_subscribe_fail);
-    RUN_TEST(test_smcf_client_start_mgi_subscribe_fail);
-    RUN_TEST(test_smcf_client_start_success_subscribes_all);
+        test_smcf_service_process_notification_pd_transition_dispatch_and_fail);
+    RUN_TEST(test_smcf_service_process_notification_unknown_notification);
+    RUN_TEST(test_smcf_service_process_bind_request_control_api_success);
+    RUN_TEST(test_smcf_service_process_bind_request_invalid_api_fails);
+    RUN_TEST(test_smcf_service_start_element_id_returns_success);
+    RUN_TEST(test_smcf_service_start_get_element_count_fail);
+    RUN_TEST(test_smcf_service_start_no_elements_returns_success);
+    RUN_TEST(test_smcf_service_start_pd_transition_subscribe_fail);
+    RUN_TEST(test_smcf_service_start_mgi_subscribe_fail);
+    RUN_TEST(test_smcf_service_start_success_subscribes_all);
 
     return UNITY_END();
 }
@@ -1731,6 +1731,6 @@ int smcf_client_test_main(void)
 #if !defined(TEST_ON_TARGET)
 int main(void)
 {
-    return smcf_client_test_main();
+    return smcf_service_test_main();
 }
 #endif

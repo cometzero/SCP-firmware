@@ -5,11 +5,11 @@
  * SPDX-License-Identifier: BSD-3-Clause
  *
  * Description:
- *     SMCF Client Support
+ *     SMCF Service Support
  */
 
-#ifndef MOD_SMCF_CLIENT_H
-#define MOD_SMCF_CLIENT_H
+#ifndef MOD_SMCF_SERVICE_H
+#define MOD_SMCF_SERVICE_H
 
 #include <fwk_id.h>
 
@@ -18,24 +18,24 @@
 /*!
  * \brief Indices of the interfaces exposed by the module.
  */
-enum mod_smcf_client_api_idx {
-    MOD_SMCF_CLIENT_API_IDX_CONTROL,
-    MOD_SMCF_CLIENT_API_COUNT,
+enum mod_smcf_service_api_idx {
+    MOD_SMCF_SERVICE_API_IDX_CONTROL,
+    MOD_SMCF_SERVICE_API_COUNT,
 };
 
 /*!
- * \brief Indices of the Client monitor type.
+ * \brief Indices of the Service monitor type.
  */
-enum mod_smcf_client_monitor_type_idx {
-    MOD_SMCF_CLIENT_MONITOR_TYPE_IDX_AMU,
-    MOD_SMCF_CLIENT_MONITOR_TYPE_IDX_SENSOR,
-    MOD_SMCF_CLIENT_MONITOR_TYPE_COUNT,
+enum mod_smcf_service_monitor_type_idx {
+    MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_AMU,
+    MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_SENSOR,
+    MOD_SMCF_SERVICE_MONITOR_TYPE_COUNT,
 };
 
 /*!
  *  \brief Control API
  */
-struct mod_smcf_client_control_api {
+struct mod_smcf_service_control_api {
     /*! Function to start sampling on all MGIs */
     int (*start_sampling_all_mgis)(void);
     /*! Function to stop sampling on all MGIs */
@@ -47,18 +47,18 @@ struct mod_smcf_client_control_api {
 /*!
  * \brief Element = MGI
  */
-struct mod_smcf_client_mgi_conf {
+struct mod_smcf_service_mgi_conf {
     /*! Element ID in smcf module */
     fwk_id_t smcf_mgi_id;
     /*! Array of MLIs */
-    struct mod_smcf_client_mli_conf *mlis;
+    struct mod_smcf_service_mli_conf *mlis;
 };
 
 /*!
  * \brief Sub-Element = MLI
  */
-struct mod_smcf_client_mli_conf {
-    enum mod_smcf_client_monitor_type_idx type;
+struct mod_smcf_service_mli_conf {
+    enum mod_smcf_service_monitor_type_idx type;
 };
 
-#endif /* MOD_SMCF_CLIENT_H */
+#endif /* MOD_SMCF_SERVICE_H */

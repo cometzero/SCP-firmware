@@ -14,7 +14,7 @@ target_include_directories(${SCP_MODULE_TARGET}
     "${CMAKE_SOURCE_DIR}/module/power_domain/include/")
 
 target_sources(${SCP_MODULE_TARGET}
-    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/mod_smcf_client.c")
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/mod_smcf_service.c")
 
 target_link_libraries(
     ${SCP_MODULE_TARGET} PRIVATE module-smcf-platform

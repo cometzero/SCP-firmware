@@ -17,7 +17,7 @@
 /*!
  * \brief Indices of the MGIs (elements)
  */
-enum si0_smcf_client_mgi_idx {
+enum si0_smcf_service_mgi_idx {
     SI0_SMCF_MGI_IDX_SMD_SMCF_EXPANSION_MGI,
     SI0_SMCF_MGI_IDX_AP_CLUSTER_MGI_0,
     SI0_SMCF_MGI_IDX_AP_CLUSTER_MGI_1,
@@ -30,7 +30,7 @@ enum si0_smcf_client_mgi_idx {
  * \brief Indices of the MLIs (sub-elements) connected to AP Cluster MGI
  *        Assumption: Each AP Cluster MGI has one MLI
  */
-enum si0_smcf_client_ap_cluster_mgi_mli_idx {
+enum si0_smcf_service_ap_cluster_mgi_mli_idx {
     SI0_SMCF_AP_CLUSTER_MGI_MLI_IDX_0,
     SI0_SMCF_AP_CLUSTER_MGI_MLI_IDX_COUNT,
 };
@@ -39,7 +39,7 @@ enum si0_smcf_client_ap_cluster_mgi_mli_idx {
  * \brief Indices of the MLIs (sub-elements) connected to SMD SMCF Expansion
  *        MGI
  */
-enum si0_smcf_client_smd_smcf_expansion_mgi_mli_idx {
+enum si0_smcf_service_smd_smcf_expansion_mgi_mli_idx {
     SI0_SMCF_SMD_SMCF_EXPANSION_MGI_MLI_IDX_0,
     SI0_SMCF_SMD_SMCF_EXPANSION_MGI_MLI_IDX_COUNT,
 };

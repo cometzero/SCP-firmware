@@ -1,11 +1,11 @@
 \ingroup GroupPLATFORMModule PLATFORM Product Modules
-\addtogroup GroupSMCFClient Aspen SMCF Client
+\addtogroup GroupSMCFService Aspen SMCF Service
 
-# RD-Aspen SMCF Client module
+# RD-Aspen SMCF Service module
 
 ## Overview
 
-The **SMCF Client** module orchestrates sampling and data retrieval for RD-Aspen
+The **SMCF Service** module orchestrates sampling and data retrieval for RD-Aspen
 SMCF monitor groups (MGIs). It binds to the SMCF platform sampling API and the
 AMU/Sensor SMCF driver APIs, and reacts to SMCF "new sample ready" notifications
 to fetch and optionally print data. It also listens for power domain
@@ -20,20 +20,20 @@ defines the corresponding SMCF element ID and a list of MLIs with their monitor
 type.
 
 ```c
-struct mod_smcf_client_mgi_conf {
+struct mod_smcf_service_mgi_conf {
     fwk_id_t smcf_mgi_id;
-    struct mod_smcf_client_mli_conf *mlis;
+    struct mod_smcf_service_mli_conf *mlis;
 };
 
-struct mod_smcf_client_mli_conf {
-    enum mod_smcf_client_monitor_type_idx type;
+struct mod_smcf_service_mli_conf {
+    enum mod_smcf_service_monitor_type_idx type;
 };
 ```
 
 Supported MLI types:
 
-- `MOD_SMCF_CLIENT_MONITOR_TYPE_IDX_AMU`
-- `MOD_SMCF_CLIENT_MONITOR_TYPE_IDX_SENSOR`
+- `MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_AMU`
+- `MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_SENSOR`
 
 Element count must match the SMCF module element count.
 
@@ -41,7 +41,7 @@ Element count must match the SMCF module element count.
 
 ## Dependencies
 
-The SMCF Client module binds to the following APIs:
+The SMCF Service module binds to the following APIs:
 
 | Module               | API Identifier                                      |
 |----------------------|-----------------------------------------------------|
@@ -64,7 +64,7 @@ When `BUILD_HAS_NOTIFICATION` is enabled, the module also subscribes to:
 The module exposes a single control API:
 
 ```c
-struct mod_smcf_client_control_api {
+struct mod_smcf_service_control_api {
     int (*start_sampling_all_mgis)(void);
     int (*stop_sampling_all_mgis)(void);
     int (*toggle_print)(void);
@@ -91,12 +91,12 @@ With notifications enabled, the module:
 
 ## Function Summary
 
-- `smcf_client_init()`: Validate element count and allocate context.
-- `smcf_client_element_init()`: Store per-MGI configuration.
-- `smcf_client_bind()`: Bind to platform sampling, SMCF control, and driver APIs.
-- `smcf_client_process_bind_request()`: Provide control API to clients.
-- `smcf_client_start()`: Subscribe to notifications when enabled.
-- `smcf_client_process_notification()`: Handle sample-ready and power-domain
+- `smcf_service_init()`: Validate element count and allocate context.
+- `smcf_service_element_init()`: Store per-MGI configuration.
+- `smcf_service_bind()`: Bind to platform sampling, SMCF control, and driver APIs.
+- `smcf_service_process_bind_request()`: Provide control API to clients.
+- `smcf_service_start()`: Subscribe to notifications when enabled.
+- `smcf_service_process_notification()`: Handle sample-ready and power-domain
   events.
 
 ---
@@ -108,17 +108,17 @@ static const struct fwk_element elements[] = {
     [0] = {
         .name = "SMD_MGI",
         .sub_element_count = 1,
-        .data = &((struct mod_smcf_client_mgi_conf) {
+        .data = &((struct mod_smcf_service_mgi_conf) {
             .smcf_mgi_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
-            .mlis = (struct mod_smcf_client_mli_conf[]) {
-                [0] = { .type = MOD_SMCF_CLIENT_MONITOR_TYPE_IDX_SENSOR },
+            .mlis = (struct mod_smcf_service_mli_conf[]) {
+                [0] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_SENSOR },
             },
         }),
     },
     [1] = { 0 },
 };
 
-struct fwk_module_config config_smcf_client = {
+struct fwk_module_config config_smcf_service = {
     .elements = FWK_MODULE_STATIC_ELEMENTS_PTR(elements),
 };
 ```
@@ -128,11 +128,11 @@ struct fwk_module_config config_smcf_client = {
 ## Example Usage
 
 ```c
-const struct mod_smcf_client_control_api *ctrl_api;
+const struct mod_smcf_service_control_api *ctrl_api;
 
 fwk_module_bind(
-    FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_CLIENT),
-    FWK_ID_API(FWK_MODULE_IDX_SMCF_CLIENT, MOD_SMCF_CLIENT_API_IDX_CONTROL),
+    FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_SERVICE),
+    FWK_ID_API(FWK_MODULE_IDX_SMCF_SERVICE, MOD_SMCF_SERVICE_API_IDX_CONTROL),
     &ctrl_api);
 
 ctrl_api->start_sampling_all_mgis();
