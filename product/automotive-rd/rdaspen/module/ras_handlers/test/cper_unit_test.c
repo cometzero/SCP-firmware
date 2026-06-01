@@ -31,15 +31,15 @@
     input_error_records, \
     input_num_records, \
     input_type, \
-    input_power_status, \
-    input_unused_psci_state) \
+    input_component_type, \
+    input_power_status) \
     ((cper_generate_params_t){ \
         .buffer = (out_buffer), \
         .buffer_size = (out_buffer_size), \
         .error_records = (input_error_records), \
         .num_error_records = (input_num_records), \
         .type = (input_type), \
-        .component_type = CPER_RAS_COMPONENT_TYPE_GIC_ERROR, \
+        .component_type = (input_component_type), \
         .power_status = (input_power_status), \
     })
 
@@ -73,7 +73,7 @@ void test_cper_buffer_too_small_is_rejected(void)
             error_records,
             CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
             CPER_TYPE_ARM_RAS_NODE,
-            0x00,
+            CPER_RAS_COMPONENT_TYPE_GIC_ERROR,
             0x00)));
 }
 
@@ -122,7 +122,7 @@ void test_cper_invalid_status_record_is_rejected(void)
             error_records,
             CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
             CPER_TYPE_ARM_RAS_NODE,
-            0x00,
+            CPER_RAS_COMPONENT_TYPE_GIC_ERROR,
             0x00)));
 }
 
@@ -146,7 +146,7 @@ void test_cper_gic_generation_success(void)
         error_records,
         CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
         CPER_TYPE_ARM_RAS_NODE,
-        0x00,
+        CPER_RAS_COMPONENT_TYPE_GIC_ERROR,
         0x00));
 
     TEST_ASSERT_EQUAL(CPER_SUCCESS, i_ret);
@@ -211,6 +211,38 @@ void test_cper_gic_generation_success(void)
         record->arm_node_section.error_syndrome.err_misc1);
 }
 
+void test_cper_cmn_generation_uses_vendor_component_type(void)
+{
+    uint8_t buffer[sizeof(cper_record_t)] = { 0 };
+    uint64_t error_records[CPER_RAS_NODE_ERROR_REGISTERS_COUNT] = {
+        UINT64_C(0x11),
+        UINT64_C(0x22),
+        TEST_MAKE_STATUS(TEST_ERR_STATUS_AV | TEST_ERR_STATUS_CE_SOME, 0x00),
+        UINT64_C(0x44),
+        UINT64_C(0x55),
+        UINT64_C(0x66),
+    };
+    cper_record_t *record = (cper_record_t *)buffer;
+
+    TEST_ASSERT_EQUAL(
+        CPER_SUCCESS,
+        cper_generate(TEST_MAKE_INPUT(
+            buffer,
+            sizeof(buffer),
+            error_records,
+            CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
+            CPER_TYPE_ARM_RAS_NODE,
+            CPER_RAS_COMPONENT_TYPE_VENDOR_DEFINED_ERROR,
+            0x00)));
+
+    TEST_ASSERT_EQUAL_UINT8(
+        CPER_RAS_COMPONENT_TYPE_VENDOR_DEFINED_ERROR,
+        record->arm_node_section.component_type);
+    TEST_ASSERT_EQUAL_UINT64(
+        error_records[ARM_RAS_ERROR_REG_INDEX_STATUS],
+        record->arm_node_section.error_syndrome.err_status);
+}
+
 void test_cper_gic_severity_mapping_matrix(void)
 {
     struct severity_case {
@@ -244,7 +276,7 @@ void test_cper_gic_severity_mapping_matrix(void)
                 error_records,
                 CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
                 CPER_TYPE_ARM_RAS_NODE,
-                0x00,
+                CPER_RAS_COMPONENT_TYPE_GIC_ERROR,
                 0x00)));
         TEST_ASSERT_EQUAL_UINT32(
             test_cases[i].expected_severity,
@@ -533,7 +565,7 @@ void test_cper_gic_address_invalid_still_generates_record(void)
             error_records,
             CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
             CPER_TYPE_ARM_RAS_NODE,
-            0x00,
+            CPER_RAS_COMPONENT_TYPE_GIC_ERROR,
             0x00)));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(
         cper_section_type_arm_system_ip,
@@ -798,7 +830,7 @@ void test_cper_header_ids_and_notify_type_are_populated(void)
             error_records,
             CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
             CPER_TYPE_ARM_RAS_NODE,
-            0x00,
+            CPER_RAS_COMPONENT_TYPE_GIC_ERROR,
             0x00)));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(
         cper_platform_id,
@@ -837,7 +869,7 @@ void test_cper_gic_section_descriptor_fields(void)
             error_records,
             CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
             CPER_TYPE_ARM_RAS_NODE,
-            0x00,
+            CPER_RAS_COMPONENT_TYPE_GIC_ERROR,
             0x00)));
     TEST_ASSERT_EQUAL_UINT16(
         CPER_REVISION, record->cper_header.section_desc[0].revision);
@@ -889,7 +921,7 @@ void test_cper_num_error_records_too_small_for_gic(void)
             error_records,
             CPER_RAS_NODE_ERROR_REGISTERS_COUNT - 1,
             CPER_TYPE_ARM_RAS_NODE,
-            0x00,
+            CPER_RAS_COMPONENT_TYPE_GIC_ERROR,
             0x00)));
 }
 
@@ -942,7 +974,7 @@ void test_cper_record_id_increments(void)
             error_records,
             CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
             CPER_TYPE_ARM_RAS_NODE,
-            0x00,
+            CPER_RAS_COMPONENT_TYPE_GIC_ERROR,
             0x00)));
     TEST_ASSERT_EQUAL(
         CPER_SUCCESS,
@@ -952,7 +984,7 @@ void test_cper_record_id_increments(void)
             error_records,
             CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
             CPER_TYPE_ARM_RAS_NODE,
-            0x00,
+            CPER_RAS_COMPONENT_TYPE_GIC_ERROR,
             0x00)));
     TEST_ASSERT_GREATER_THAN_UINT64(
         record_first->cper_header.record_header.record_id,
@@ -969,6 +1001,7 @@ int cper_test_main(void)
     RUN_TEST(test_cper_unsupported_type_is_rejected);
     RUN_TEST(test_cper_invalid_status_record_is_rejected);
     RUN_TEST(test_cper_gic_generation_success);
+    RUN_TEST(test_cper_cmn_generation_uses_vendor_component_type);
     RUN_TEST(test_cper_gic_severity_mapping_matrix);
     RUN_TEST(test_cper_armcpu_cache_generation_success);
     RUN_TEST(test_cper_armcpu_tlb_generation_success);
