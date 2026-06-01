@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2023-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2023-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -276,12 +276,14 @@ static int discover_node(
 {
     int status;
     unsigned int node_id;
+    unsigned int ldid;
     enum cmn_cyprus_node_type node_type;
     uint8_t mxp_port;
     uint8_t mxp_port_count;
 
     /* Get node id */
     node_id = node_info_get_id(node->NODE_INFO);
+    ldid = node_info_get_ldid(node->NODE_INFO);
 
     /* Get the number of device ports connected to the XP */
     mxp_port_count = mxp_get_device_port_count(mxp);
@@ -300,7 +302,7 @@ static int discover_node(
         mxp_port,
         get_node_type_name(node_type),
         node_id,
-        node_info_get_ldid(node->NODE_INFO));
+        ldid);
 
     switch (node_type) {
     /*
@@ -313,6 +315,14 @@ static int discover_node(
     case NODE_TYPE_HN_S:
         shared_ctx->hns_count++;
         status = validate_node_count(shared_ctx->hns_count, MAX_HNS_COUNT);
+        break;
+
+    case NODE_TYPE_HN_I:
+        shared_ctx->hni_count++;
+        if (ldid >= shared_ctx->hni_table_size) {
+            shared_ctx->hni_table_size = ldid + 1U;
+        }
+        status = FWK_SUCCESS;
         break;
 
     case NODE_TYPE_RN_SAM:
@@ -625,6 +635,8 @@ static void print_mesh_node_count(void)
         MOD_NAME "Isolated HN-S nodes: %d",
         shared_ctx->config->isolated_hns_count);
 
+    FWK_LOG_INFO(MOD_NAME "Total HN-I nodes: %d", shared_ctx->hni_count);
+
     FWK_LOG_INFO(MOD_NAME "Total RN-D nodes: %d", shared_ctx->rnd_count);
 
     FWK_LOG_INFO(MOD_NAME "Total RN-F nodes: %d", shared_ctx->rnf_count);
@@ -826,6 +838,20 @@ static int cmn_cyprus_init_node_info(struct cmn_cyprus_mxp_reg *mxp)
             status = store_hns_info(node, mxp);
             break;
 
+        case NODE_TYPE_HN_I:
+            if (ldid >= shared_ctx->hni_table_size) {
+                FWK_LOG_ERR("Invalid LDID for HN-I: %u", ldid);
+                return FWK_E_RANGE;
+            }
+
+            if (shared_ctx->hni_table == NULL) {
+                FWK_LOG_ERR("HN-I lookup table is not allocated");
+                return FWK_E_DATA;
+            }
+
+            shared_ctx->hni_table[ldid] = node;
+            break;
+
         case NODE_TYPE_RN_SAM:
             if (rnsam_entry >= shared_ctx->rnsam_count) {
                 FWK_LOG_ERR("Invalid rnsam_entry for RN_SAM: %u", rnsam_entry);
@@ -940,6 +966,12 @@ int cmn_cyprus_discovery(struct cmn_cyprus_ctx *ctx)
     shared_ctx->hns_info_table = fwk_mm_calloc(
         (shared_ctx->hns_count + shared_ctx->isolated_hns_count),
         sizeof(*shared_ctx->hns_info_table));
+
+    /* Allocate an LDID-indexed lookup table for HN-I RAS records. */
+    if (shared_ctx->hni_table_size != 0U) {
+        shared_ctx->hni_table = fwk_mm_calloc(
+            shared_ctx->hni_table_size, sizeof(*shared_ctx->hni_table));
+    }
 
     /* RN-SAM table */
     shared_ctx->rnsam_table = fwk_mm_calloc(

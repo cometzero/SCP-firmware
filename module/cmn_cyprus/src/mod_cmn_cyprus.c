@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2023-2024, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2023-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -34,14 +34,92 @@
 #define CMN_CYPRUS_MESH_X_MAX 12
 #define CMN_CYPRUS_MESH_Y_MAX 12
 
+#define CMN_CFGM_RAS_MODE_EN UINT64_C(0x1)
+
 /* Module context */
 static struct cmn_cyprus_ctx ctx;
+
+static int cmn_cyprus_get_ras_node_base(
+    enum mod_cmn_cyprus_ras_node_type type,
+    unsigned int ldid,
+    uintptr_t *base)
+{
+    if (base == NULL) {
+        FWK_LOG_ERR(MOD_NAME "RAS node base output pointer is NULL");
+        return FWK_E_PARAM;
+    }
+
+    *base = 0U;
+
+    switch (type) {
+    case MOD_CMN_CYPRUS_RAS_NODE_TYPE_HN_S:
+        if (ctx.hns_info_table == NULL) {
+            return FWK_E_DATA;
+        }
+
+        if (ldid >= (ctx.hns_count + ctx.isolated_hns_count)) {
+            return FWK_E_RANGE;
+        }
+
+        *base = (uintptr_t)ctx.hns_info_table[ldid].hns;
+        if (*base == 0U) {
+            return FWK_E_DATA;
+        }
+
+        return FWK_SUCCESS;
+
+    case MOD_CMN_CYPRUS_RAS_NODE_TYPE_HN_I:
+        if (ctx.hni_table == NULL) {
+            return FWK_E_DATA;
+        }
+
+        if (ldid >= ctx.hni_table_size) {
+            return FWK_E_RANGE;
+        }
+
+        *base = (uintptr_t)ctx.hni_table[ldid];
+        if (*base == 0U) {
+            return FWK_E_DATA;
+        }
+
+        return FWK_SUCCESS;
+
+    default:
+        return FWK_E_PARAM;
+    }
+}
+
+static uintptr_t cmn_cyprus_get_periphbase(void)
+{
+    return (ctx.config == NULL) ? 0U : ctx.config->periphbase;
+}
+
+static const struct mod_cmn_cyprus_ras_api ras_api = {
+    .get_ras_node_base = cmn_cyprus_get_ras_node_base,
+    .get_periphbase = cmn_cyprus_get_periphbase,
+};
 
 static int cmn_cyprus_setup(void)
 {
     int status;
 
     FWK_LOG_INFO(MOD_NAME "Configuring CMN...");
+
+    if (ctx.config == NULL) {
+        return FWK_E_DATA;
+    }
+
+    if (ctx.config->enable_ras_2_0) {
+        /*
+         * Select the CMN-S3(AE) RAS 2.0 register model before discovery or
+         * error handling touches node RAS registers. The platform handler uses
+         * SRA group status records to locate HN-S/HN-I LDIDs and must also be
+         * able to read and clear Root-owned records from SI firmware.
+         */
+        ctx.cfgm->SCR |= CMN_CFGM_RAS_MODE_EN;
+        ctx.cfgm->RCR |= CMN_CFGM_RAS_MODE_EN;
+        ctx.cfgm->RAS_MODE |= CMN_CFGM_RAS_MODE_EN;
+    }
 
     /* Discover the mesh and setup the context data */
     status = cmn_cyprus_discovery(&ctx);
@@ -276,6 +354,11 @@ static int cmn_cyprus_process_bind_request(
     switch (api_idx) {
     case MOD_CMN_CYPRUS_API_IDX_MAP_IO_REGION:
         get_rnsam_memmap_api(api);
+        status = FWK_SUCCESS;
+        break;
+
+    case MOD_CMN_CYPRUS_API_IDX_RAS:
+        *api = &ras_api;
         status = FWK_SUCCESS;
         break;
 

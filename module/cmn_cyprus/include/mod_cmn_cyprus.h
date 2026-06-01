@@ -480,6 +480,9 @@ struct mod_cmn_cyprus_config {
 
     /*! Enable Local Coherency Node feature */
     bool enable_lcn;
+
+    /*! Enable CMN RAS 2.0 mode. */
+    bool enable_ras_2_0;
 };
 
 /*!
@@ -501,7 +504,46 @@ struct mod_cmn_cyprus_config_table {
  */
 enum mod_cmn_cyprus_api_idx {
     MOD_CMN_CYPRUS_API_IDX_MAP_IO_REGION,
+    MOD_CMN_CYPRUS_API_IDX_RAS,
     MOD_CMN_CYPRUS_API_COUNT,
+};
+
+/*!
+ * \brief CMN Cyprus RAS node types.
+ */
+enum mod_cmn_cyprus_ras_node_type {
+    MOD_CMN_CYPRUS_RAS_NODE_TYPE_HN_S,
+    MOD_CMN_CYPRUS_RAS_NODE_TYPE_HN_I,
+    MOD_CMN_CYPRUS_RAS_NODE_TYPE_COUNT,
+};
+
+/*!
+ * \brief CMN Cyprus RAS support API.
+ */
+struct mod_cmn_cyprus_ras_api {
+    /*!
+     * \brief Get base address of a RAS-capable node by type and LDID.
+     *
+     * \param type RAS node type.
+     * \param ldid Logical ID within the node type.
+     * \param base Output base address of the node register block.
+     *
+     * \retval ::FWK_SUCCESS on success.
+     * \retval ::FWK_E_PARAM on invalid arguments.
+     * \retval ::FWK_E_RANGE if the logical ID is out of range.
+     * \retval ::FWK_E_DATA if no node exists for the logical ID.
+     */
+    int (*get_ras_node_base)(
+        enum mod_cmn_cyprus_ras_node_type type,
+        unsigned int ldid,
+        uintptr_t *base);
+
+    /*!
+     * \brief Get CMN Cyprus PERIPHBASE address.
+     *
+     * \return PERIPHBASE address, or 0 if unavailable.
+     */
+    uintptr_t (*get_periphbase)(void);
 };
 
 /*!

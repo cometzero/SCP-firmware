@@ -130,6 +130,13 @@ static struct mod_cmn_cyprus_config cmn_config_table[1] = {
             .hash_addr_mask = 0x7,
         },
         .enable_hns_mpam_partitioning = true,
+        /*
+         * Use CMN-S3(AE) RAS 2.0 register layout. The Aspen CMN RAS handler
+         * scans por_errgsr_sra_<n> to map pending HN-S/HN-I LDIDs, then reads
+         * and clears the Root and Non-secure ERRSTATUS banks. Leaving this off
+         * would make that discovery/clear flow operate on the wrong RAS model.
+         */
+        .enable_ras_2_0 = true,
     },
 };
 

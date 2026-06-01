@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2023-2024, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2023-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -79,8 +79,17 @@ struct cmn_cyprus_ctx {
     /*! Count of HN-S nodes */
     unsigned int hns_count;
 
+    /*! Count of HN-I nodes */
+    unsigned int hni_count;
+
+    /*! HN-I lookup table size (maximum LDID + 1) */
+    unsigned int hni_table_size;
+
     /*! Pointer to the table of HN-S nodes */
     struct cmn_cyprus_hns_info *hns_info_table;
+
+    /*! Pointer to the table of HN-I nodes indexed by LDID */
+    struct cmn_cyprus_node_cfg_reg **hni_table;
 
     /*! Count of RNSAM nodes */
     unsigned int rnsam_count;

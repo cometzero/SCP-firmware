@@ -27,6 +27,11 @@ struct cmn_cyprus_cfgm_reg {
     FWK_R   uint64_t  CHILD_INFO;
             uint8_t   RESERVED1[0x100 - 0x88];
     FWK_R   uint64_t  CHILD_POINTER[256];
+            uint8_t   RESERVED2[0x988 - 0x900];
+    FWK_RW  uint64_t  RCR;
+    FWK_RW  uint64_t  SCR;
+            uint8_t   RESERVED3[0xA00 - 0x998];
+    FWK_RW  uint64_t  RAS_MODE;
 };
 
 /*!
