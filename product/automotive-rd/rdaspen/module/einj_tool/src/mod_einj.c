@@ -8,9 +8,11 @@
 #include <cli.h>
 
 #include <mod_einj.h>
+#include <mod_einj_cmn.h>
 #include <mod_einj_fmu.h>
 #include <mod_einj_gic.h>
 
+#include <fwk_id.h>
 #include <fwk_log.h>
 #include <fwk_module.h>
 #include <fwk_status.h>
@@ -28,11 +30,17 @@ const char einj_call[] = "einj";
 
 extern struct cli_ctx cli_ctx;
 
-enum einj_ips { EINJ_IP_GIC_720AE, EINJ_IP_FMU, EINJ_IP_MAX };
+enum einj_ips {
+    EINJ_IP_GIC_720AE,
+    EINJ_IP_FMU,
+    EINJ_IP_CMN,
+    EINJ_IP_MAX,
+};
 
 static const struct einj_ip_ctx *const einj_backends[EINJ_IP_MAX] = {
     [EINJ_IP_GIC_720AE] = &gic_einj_ip_ctx,
     [EINJ_IP_FMU] = &fmu_einj_ip_ctx,
+    [EINJ_IP_CMN] = &cmn_einj_ip_ctx,
 };
 
 static enum einj_ips parse_ip_arg(const char *value)
@@ -147,6 +155,28 @@ static int mod_einj_tool_init(
     return FWK_SUCCESS;
 }
 
+static int mod_einj_tool_bind(fwk_id_t id, unsigned int round)
+{
+    int status;
+
+    if ((round > 0U) || !fwk_id_is_type(id, FWK_ID_TYPE_MODULE)) {
+        return FWK_SUCCESS;
+    }
+
+    for (enum einj_ips ip = 0; ip < EINJ_IP_MAX; ip++) {
+        if (einj_backends[ip]->bind == NULL) {
+            continue;
+        }
+
+        status = einj_backends[ip]->bind();
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+    }
+
+    return FWK_SUCCESS;
+}
+
 static int mod_einj_tool_start(fwk_id_t id)
 {
     int status;
@@ -171,6 +201,7 @@ static int mod_einj_tool_start(fwk_id_t id)
 const struct fwk_module module_einj_tool = {
     .type = FWK_MODULE_TYPE_SERVICE,
     .init = mod_einj_tool_init,
+    .bind = mod_einj_tool_bind,
     .start = mod_einj_tool_start,
 };
 
