@@ -6,6 +6,7 @@
  */
 
 #include "internal/ap_ras_handler.h"
+#include "internal/cmn_s3_ras_handler.h"
 #include "internal/gic_720ae/gic_720ae_ras_handler.h"
 #include "si0_cfgd_ssu.h"
 #include "si0_cfgd_transport.h"
@@ -33,6 +34,14 @@
 #define AP_GIC_RAS_FAULT_INT 348
 #define AP_GIC_RAS_ERROR_INT 349
 
+/* CMN S3(AE) FMU node IDs */
+#define CMN_S3_FMU_DEVICE_IDX       0x01U
+#define CMN_S3_FMU_ERRS_NODE_IDX    60U
+#define CMN_S3_FMU_FAULTS_NODE_IDX  61U
+#define CMN_S3_FMU_ERRNS_NODE_IDX   62U
+#define CMN_S3_FMU_FAULTNS_NODE_IDX 63U
+#define CMN_S3_FMU_SM_IDX           0x10U
+
 /*
  * RAS Components
  */
@@ -44,6 +53,8 @@ enum ras_ip_idx {
     A720AE_AP_GIC_FAULT,
     A720AE_AP_GIC_ERROR,
     SI_GIC_FMU,
+    CMN_S3_FMU_ERR,
+    CMN_S3_FMU_FAULT,
     COMPONENT_END,
 };
 
@@ -196,6 +207,37 @@ static const struct fwk_element ras_config_table[] = {
                 .init_func = gic_720ae_ras_init,
                 .start_func = gic_720ae_ras_start,
                 .base = SI0_GIC_BASE,
+            },
+        }),
+    },    [CMN_S3_FMU_ERR] = {
+        .name = "CMN S3(AE) FMU ERR",
+        .data = &((struct mod_ras_desc) {
+            .type = MOD_RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = CMN_S3_FMU_DEVICE_IDX,
+                .node_ce_idx = CMN_S3_FMU_ERRS_NODE_IDX,
+                .node_nce_idx = CMN_S3_FMU_ERRNS_NODE_IDX,
+                .sm_idx = CMN_S3_FMU_SM_IDX,
+                .notify_func = cmn_s3_ras_fmu_notify_handler,
+                .snapshot_func = cmn_s3_ras_take_snapshot_and_clear_status,
+                .init_func = cmn_s3_ras_start,
+                .base = SI0_CMN_BASE,
+            },
+        }),
+    },
+    [CMN_S3_FMU_FAULT] = {
+        .name = "CMN S3(AE) FMU FAULT",
+        .data = &((struct mod_ras_desc) {
+            .type = MOD_RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = CMN_S3_FMU_DEVICE_IDX,
+                .node_ce_idx = CMN_S3_FMU_FAULTS_NODE_IDX,
+                .node_nce_idx = CMN_S3_FMU_FAULTNS_NODE_IDX,
+                .sm_idx = CMN_S3_FMU_SM_IDX,
+                .notify_func = cmn_s3_ras_fmu_notify_handler,
+                .snapshot_func = cmn_s3_ras_take_snapshot_and_clear_status,
+                .init_func = cmn_s3_ras_start,
+                .base = SI0_CMN_BASE,
             },
         }),
     },

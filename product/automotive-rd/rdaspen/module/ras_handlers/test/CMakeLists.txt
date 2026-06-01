@@ -17,6 +17,7 @@ list(APPEND OTHER_MODULE_INC
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/transport/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/timer/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/scmi_system_power/include)
+list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/cmn_cyprus/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_INC}/cper)
 list(APPEND OTHER_MODULE_INC ${PRODUCT_ROOT}/automotive-rd/rdaspen/si0_ramfw/include)
 # Target 1: mod_ras_handlers unit test

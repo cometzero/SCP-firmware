@@ -6,10 +6,12 @@
  */
 
 #include "internal/ap_ras_handler.h"
+#include "internal/cmn_s3_ras_handler.h"
 #include "internal/gic_720ae/gic_720ae_context.h"
 #include "internal/gic_720ae/gic_720ae_ras_handler.h"
 #include "internal/ras_defines.h"
 
+#include <mod_cmn_cyprus.h>
 #include <mod_fmu.h>
 #include <mod_ras_handlers.h>
 #include <mod_scmi_system_power.h>
@@ -418,6 +420,8 @@ static int32_t ras_handler_bind(fwk_id_t id, uint32_t round)
 
     fwk_id_t ssu_api_id =
         FWK_ID_API_INIT(FWK_MODULE_IDX_SSU, MOD_SSU_SYS_API_IDX);
+    fwk_id_t cmn_ras_api_id =
+        FWK_ID_API_INIT(FWK_MODULE_IDX_CMN_CYPRUS, MOD_CMN_CYPRUS_API_IDX_RAS);
 
     status = fwk_module_bind(
         ras_ctx.ras_config->ssu_sys_elem_id,
@@ -426,9 +430,20 @@ static int32_t ras_handler_bind(fwk_id_t id, uint32_t round)
     if (status != FWK_SUCCESS) {
         FWK_LOG_WARN(
             MOD_NAME "fwk_module_bind failed with status = %d", status);
+        return status;
     }
 
-    return status;
+    status = fwk_module_bind(
+        FWK_ID_MODULE(FWK_MODULE_IDX_CMN_CYPRUS),
+        cmn_ras_api_id,
+        &ras_ctx.cmn_ras_api);
+    if (status != FWK_SUCCESS) {
+        FWK_LOG_WARN(
+            MOD_NAME "CMN RAS API bind failed with status = %d", status);
+        return status;
+    }
+
+    return FWK_SUCCESS;
 }
 
 static int32_t ras_process_event(

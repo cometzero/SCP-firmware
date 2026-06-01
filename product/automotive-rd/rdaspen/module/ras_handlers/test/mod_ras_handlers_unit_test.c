@@ -13,6 +13,7 @@
 #include <fwk_module_idx.h>
 #include UNIT_TEST_SRC
 #include "config_ras_defines.h"
+#include "mod_ssu.h"
 #include "si0_cfgd_ssu.h"
 
 int fwk_interrupt_set_intr_priority(unsigned int interrupt, unsigned int val)
@@ -21,6 +22,43 @@ int fwk_interrupt_set_intr_priority(unsigned int interrupt, unsigned int val)
     (void)val;
 
     return 0;
+}
+
+static int bind_callback(
+    fwk_id_t target_id,
+    fwk_id_t api_id,
+    const void *api,
+    int cmock_num_calls)
+{
+    switch (cmock_num_calls) {
+    case 0:
+        TEST_ASSERT_EQUAL_UINT(FWK_ID_TYPE_ELEMENT, target_id.common.type);
+        TEST_ASSERT_EQUAL_UINT(FWK_MODULE_IDX_SSU, target_id.common.module_idx);
+        TEST_ASSERT_EQUAL_UINT(
+            CONFIG_SSU_ELEMENT_IDX, target_id.element.element_idx);
+        TEST_ASSERT_EQUAL_UINT(FWK_ID_TYPE_API, api_id.common.type);
+        TEST_ASSERT_EQUAL_UINT(FWK_MODULE_IDX_SSU, api_id.common.module_idx);
+        TEST_ASSERT_EQUAL_UINT(MOD_SSU_SYS_API_IDX, api_id.api.api_idx);
+        TEST_ASSERT_EQUAL_PTR(&ras_ctx.ssu_sys_reg_api_ctx, api);
+        break;
+
+    case 1:
+        TEST_ASSERT_EQUAL_UINT(FWK_ID_TYPE_MODULE, target_id.common.type);
+        TEST_ASSERT_EQUAL_UINT(
+            FWK_MODULE_IDX_CMN_CYPRUS, target_id.common.module_idx);
+        TEST_ASSERT_EQUAL_UINT(FWK_ID_TYPE_API, api_id.common.type);
+        TEST_ASSERT_EQUAL_UINT(
+            FWK_MODULE_IDX_CMN_CYPRUS, api_id.common.module_idx);
+        TEST_ASSERT_EQUAL_UINT(MOD_CMN_CYPRUS_API_IDX_RAS, api_id.api.api_idx);
+        TEST_ASSERT_EQUAL_PTR(&ras_ctx.cmn_ras_api, api);
+        break;
+
+    default:
+        TEST_FAIL_MESSAGE("Unexpected fwk_module_bind call");
+        break;
+    }
+
+    return FWK_SUCCESS;
 }
 
 void setUp(void)
@@ -83,10 +121,11 @@ void test_bind_all_binds_success(void)
         .ssu_sys_elem_id =
             FWK_ID_ELEMENT(FWK_MODULE_IDX_SSU, CONFIG_SSU_ELEMENT_IDX),
     };
+
     ras_ctx.ras_config = &cfg;
     // Stub the type-check to always pass
     fwk_id_is_type_ExpectAnyArgsAndReturn(true);
-    fwk_module_bind_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    fwk_module_bind_StubWithCallback(bind_callback);
     int result = ras_handler_bind(fwk_module_id_ras_handlers, 0);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, result);
 }

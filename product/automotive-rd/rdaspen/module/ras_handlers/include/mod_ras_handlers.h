@@ -37,6 +37,7 @@
 enum ras_ip_type {
     TYPE_CPU_IP = 1,
     TYPE_GIC_IP,
+    TYPE_CMN_IP,
 };
 
 enum mod_ras_desc_type {
@@ -173,6 +174,8 @@ struct ras_context {
     const struct mod_ras_config *ras_config;
     /*! SSU API context */
     struct mod_ssu_sys_register_api *ssu_sys_reg_api_ctx;
+    /*! CMN Cyprus RAS API context */
+    const struct mod_cmn_cyprus_ras_api *cmn_ras_api;
 };
 
 typedef int32_t (*fmu_fault_notify_func)(
