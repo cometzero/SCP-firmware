@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2022-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2022-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -247,7 +247,8 @@ int domain_attributes_handler_valid_param_respond_callback(
          (uint32_t)0) ?
             1U :
             0U,
-        (uint32_t)fast_channels);
+        (uint32_t)fast_channels,
+        0U);
 
     TEST_ASSERT_EQUAL(expected_attributes, return_values->attributes);
 

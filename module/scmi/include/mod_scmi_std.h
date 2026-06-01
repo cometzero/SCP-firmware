@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2020-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2020-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -151,6 +151,7 @@ enum scmi_perf_command_id {
     MOD_SCMI_PERF_NOTIFY_LIMITS = 0x009,
     MOD_SCMI_PERF_NOTIFY_LEVEL = 0x00A,
     MOD_SCMI_PERF_DESCRIBE_FAST_CHANNEL = 0x00B,
+    MOD_SCMI_PERF_DOMAIN_NAME_GET = 0x00C,
     MOD_SCMI_PERF_COMMAND_COUNT,
 };
 

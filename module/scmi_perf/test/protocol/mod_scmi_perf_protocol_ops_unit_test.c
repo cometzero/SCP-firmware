@@ -68,6 +68,7 @@ static const struct mod_dvfs_domain_api dvfs_domain_api = {
 };
 
 char *name = "Test Name";
+char *extended_name = "Test Domain Name Greater Than Sixteen Bytes";
 
 void setUp(void)
 {
@@ -327,7 +328,8 @@ int domain_attributes_handler_valid_param_respond_callback(
          (uint32_t)0) ?
             1U :
             0U,
-        (uint32_t)fast_channels);
+        (uint32_t)fast_channels,
+        0U);
 
     TEST_ASSERT_EQUAL(expected_attributes, return_values->attributes);
 
@@ -423,6 +425,97 @@ void utest_scmi_perf_domain_attributes_handler_invalid_param(void)
         (const uint32_t *)&payload,
         payload_size_table[MOD_SCMI_PERF_DOMAIN_ATTRIBUTES],
         MOD_SCMI_PERF_DOMAIN_ATTRIBUTES);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+}
+
+/* Test the domain_name_get_handler function with a valid domain_id */
+int domain_name_get_handler_valid_param_respond_callback(
+    fwk_id_t service_id,
+    const void *payload,
+    size_t size,
+    int NumCalls)
+{
+    struct scmi_perf_domain_name_p2a *return_values;
+    return_values = (struct scmi_perf_domain_name_p2a *)payload;
+
+    TEST_ASSERT_EQUAL(sizeof(*return_values), size);
+    TEST_ASSERT_EQUAL((int32_t)SCMI_SUCCESS, return_values->status);
+    TEST_ASSERT_EQUAL(0U, return_values->flags);
+    TEST_ASSERT_EQUAL_STRING(extended_name, return_values->domain_name);
+
+    return FWK_SUCCESS;
+}
+
+void utest_scmi_perf_domain_name_get_handler_valid_param(void)
+{
+    int status;
+
+    fwk_id_t service_id =
+        FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_SCMI_AGENT_IDX_0);
+
+    struct scmi_perf_domain_name_a2p payload = {
+        .domain_id = 0,
+    };
+
+    fwk_module_get_element_name_ExpectAnyArgsAndReturn(extended_name);
+    fwk_id_build_element_id_ExpectAnyArgsAndReturn(
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SCMI_PERF, payload.domain_id));
+    fwk_id_get_element_idx_ExpectAnyArgsAndReturn(0);
+
+    mod_scmi_from_protocol_api_respond_Stub(
+        domain_name_get_handler_valid_param_respond_callback);
+    mod_scmi_from_protocol_api_scmi_frame_validation_ExpectAnyArgsAndReturn(
+        SCMI_SUCCESS);
+
+    status = to_protocol_api->message_handler(
+        (fwk_id_t)MOD_SCMI_PROTOCOL_ID_PERF,
+        service_id,
+        (const uint32_t *)&payload,
+        payload_size_table[MOD_SCMI_PERF_DOMAIN_NAME_GET],
+        MOD_SCMI_PERF_DOMAIN_NAME_GET);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+}
+
+/* Test the domain_name_get_handler function with an invalid domain_id */
+int domain_name_get_handler_invalid_param_respond_callback(
+    fwk_id_t service_id,
+    const void *payload,
+    size_t size,
+    int NumCalls)
+{
+    struct scmi_perf_domain_name_p2a *return_values;
+    return_values = (struct scmi_perf_domain_name_p2a *)payload;
+
+    TEST_ASSERT_EQUAL(sizeof(return_values->status), size);
+    TEST_ASSERT_EQUAL((int32_t)SCMI_NOT_FOUND, return_values->status);
+
+    return FWK_SUCCESS;
+}
+
+void utest_scmi_perf_domain_name_get_handler_invalid_param(void)
+{
+    int status;
+
+    fwk_id_t service_id =
+        FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_SCMI_AGENT_IDX_0);
+
+    struct scmi_perf_domain_name_a2p payload = {
+        .domain_id = scmi_perf_ctx.domain_count,
+    };
+
+    mod_scmi_from_protocol_api_respond_Stub(
+        domain_name_get_handler_invalid_param_respond_callback);
+    mod_scmi_from_protocol_api_scmi_frame_validation_ExpectAnyArgsAndReturn(
+        SCMI_SUCCESS);
+
+    status = to_protocol_api->message_handler(
+        (fwk_id_t)MOD_SCMI_PROTOCOL_ID_PERF,
+        service_id,
+        (const uint32_t *)&payload,
+        payload_size_table[MOD_SCMI_PERF_DOMAIN_NAME_GET],
+        MOD_SCMI_PERF_DOMAIN_NAME_GET);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
@@ -1036,6 +1129,10 @@ int scmi_perf_protocol_ops_test_main(void)
 
     RUN_TEST(utest_scmi_perf_domain_attributes_handler_valid_param);
     RUN_TEST(utest_scmi_perf_domain_attributes_handler_invalid_param);
+#if (SCMI_PROTOCOL_VERSION_PERF > 0x20000)
+    RUN_TEST(utest_scmi_perf_domain_name_get_handler_valid_param);
+    RUN_TEST(utest_scmi_perf_domain_name_get_handler_invalid_param);
+#endif
 
     RUN_TEST(utest_scmi_perf_describe_levels_handler_valid_param);
     RUN_TEST(utest_scmi_perf_describe_levels_handler_invalid_domain_id);

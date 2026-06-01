@@ -36,6 +36,8 @@
 #include <fwk_status.h>
 #include <fwk_string.h>
 
+#include <string.h>
+
 static const fwk_id_t scmi_perf_get_level = FWK_ID_EVENT_INIT(
     FWK_MODULE_IDX_SCMI_PERF,
     SCMI_PERF_EVENT_IDX_LEVEL_GET_REQUEST);
@@ -85,6 +87,12 @@ static int scmi_perf_limits_notify(
 static int scmi_perf_level_notify(fwk_id_t service_id, const uint32_t *payload);
 #endif
 
+#if (SCMI_PROTOCOL_VERSION_PERF > 0x20000)
+static int scmi_perf_domain_name_get_handler(
+    fwk_id_t service_id,
+    const uint32_t *payload);
+#endif
+
 static handler_table_t handler_table[MOD_SCMI_PERF_COMMAND_COUNT] = {
     [MOD_SCMI_PROTOCOL_VERSION] = scmi_perf_protocol_version_handler,
     [MOD_SCMI_PROTOCOL_ATTRIBUTES] = scmi_perf_protocol_attributes_handler,
@@ -101,7 +109,10 @@ static handler_table_t handler_table[MOD_SCMI_PERF_COMMAND_COUNT] = {
 #endif
 #ifdef BUILD_HAS_SCMI_NOTIFICATIONS
     [MOD_SCMI_PERF_NOTIFY_LIMITS] = scmi_perf_limits_notify,
-    [MOD_SCMI_PERF_NOTIFY_LEVEL] = scmi_perf_level_notify
+    [MOD_SCMI_PERF_NOTIFY_LEVEL] = scmi_perf_level_notify,
+#endif
+#if (SCMI_PROTOCOL_VERSION_PERF > 0x20000)
+    [MOD_SCMI_PERF_DOMAIN_NAME_GET] = scmi_perf_domain_name_get_handler,
 #endif
 };
 
@@ -128,8 +139,9 @@ static size_t payload_size_table[MOD_SCMI_PERF_COMMAND_COUNT] = {
 #endif
 #ifdef BUILD_HAS_SCMI_NOTIFICATIONS
     [MOD_SCMI_PERF_NOTIFY_LIMITS] = sizeof(struct scmi_perf_notify_limits_a2p),
-    [MOD_SCMI_PERF_NOTIFY_LEVEL] = sizeof(struct scmi_perf_notify_level_a2p)
+    [MOD_SCMI_PERF_NOTIFY_LEVEL] = sizeof(struct scmi_perf_notify_level_a2p),
 #endif
+    [MOD_SCMI_PERF_DOMAIN_NAME_GET] = sizeof(struct scmi_perf_domain_name_a2p),
 };
 
 static struct scmi_perf_protocol_ctx {
@@ -324,12 +336,17 @@ static int scmi_perf_domain_attributes_handler(
     const struct scmi_perf_domain_attributes_a2p *parameters;
     uint32_t permissions = 0;
     fwk_id_t domain_id;
+    const char *domain_name;
     struct mod_dvfs_opp opp;
     struct scmi_perf_domain_attributes_p2a return_values = {
         .status = (int32_t)SCMI_GENERIC_ERROR,
     };
     bool notifications = false;
     bool fast_channels = false;
+    bool extended_domain = false;
+    bool set_levels = false;
+    bool set_limits = false;
+
     struct mod_scmi_perf_ctx *scmi_perf_ctx = perf_prot_ctx.scmi_perf_ctx;
 
     parameters = (const struct scmi_perf_domain_attributes_a2p *)payload;
@@ -375,30 +392,44 @@ static int scmi_perf_domain_attributes_handler(
 #ifdef BUILD_HAS_SCMI_PERF_FAST_CHANNELS
     fast_channels = perf_fch_domain_has_fastchannels(parameters->domain_id);
 #endif
+
+    set_levels = ((permissions & (uint32_t)MOD_SCMI_PERF_PERMS_SET_LEVEL) !=
+                  (uint32_t)0) ?
+        1U :
+        0U;
+    set_limits = ((permissions & (uint32_t)MOD_SCMI_PERF_PERMS_SET_LIMITS) !=
+                  (uint32_t)0) ?
+        1U :
+        0U;
+
+    domain_name = fwk_module_get_element_name(
+        fwk_id_build_element_id(domain_id, fwk_id_get_element_idx(domain_id)));
+
+#if (SCMI_PROTOCOL_VERSION_PERF > 0x20000)
+    extended_domain =
+        (strlen(domain_name) >= DOMAIN_NAME_LEGACY_MAX_LENGTH) ? 1U : 0U;
+#else
+    extended_domain = false;
+#endif
+
     return_values = (struct scmi_perf_domain_attributes_p2a){
         .status = SCMI_SUCCESS,
         .attributes = SCMI_PERF_DOMAIN_ATTRIBUTES(
             (uint32_t)notifications,
             (uint32_t)notifications,
-            ((permissions & (uint32_t)MOD_SCMI_PERF_PERMS_SET_LEVEL) !=
-             (uint32_t)0) ?
-                1U :
-                0U,
-            ((permissions & (uint32_t)MOD_SCMI_PERF_PERMS_SET_LIMITS) !=
-             (uint32_t)0) ?
-                1U :
-                0U,
-            (uint32_t)fast_channels),
+            (uint32_t)set_levels,
+            (uint32_t)set_limits,
+            (uint32_t)fast_channels,
+            (uint32_t)extended_domain),
         .rate_limit = 0, /* Unsupported */
         .sustained_freq = opp.frequency,
         .sustained_perf_level = opp.level,
     };
 
-    /* Copy the domain name into the mailbox */
+    /* Copy the legacy domain name into the mailbox. */
     fwk_str_strncpy(
         (char *)return_values.name,
-        fwk_module_get_element_name(fwk_id_build_element_id(
-            domain_id, fwk_id_get_element_idx(domain_id))),
+        domain_name,
         sizeof(return_values.name) - 1);
 
 exit:
@@ -921,6 +952,47 @@ exit:
     }
 
     return status;
+}
+#endif
+
+#if (SCMI_PROTOCOL_VERSION_PERF > 0x20000)
+static int scmi_perf_domain_name_get_handler(
+    fwk_id_t service_id,
+    const uint32_t *payload)
+{
+    fwk_id_t domain_id;
+    const char *domain_name;
+    const struct scmi_perf_domain_name_a2p *parameters;
+    struct scmi_perf_domain_name_p2a return_values = {
+        .status = (int32_t)SCMI_GENERIC_ERROR,
+        .flags = 0U,
+    };
+
+    parameters = (const struct scmi_perf_domain_name_a2p *)payload;
+    if (parameters->domain_id >= perf_prot_ctx.scmi_perf_ctx->domain_count) {
+        return_values.status = (int32_t)SCMI_NOT_FOUND;
+
+        goto exit;
+    }
+
+    domain_id = get_dependency_id(parameters->domain_id);
+
+    domain_name = fwk_module_get_element_name(
+        fwk_id_build_element_id(domain_id, fwk_id_get_element_idx(domain_id)));
+
+    return_values.status = (int32_t)SCMI_SUCCESS;
+
+    fwk_str_strncpy(
+        (char *)return_values.domain_name,
+        domain_name,
+        sizeof(return_values.domain_name) - 1);
+
+exit:
+    return perf_prot_ctx.scmi_perf_ctx->scmi_api->respond(
+        service_id,
+        &return_values,
+        (return_values.status == SCMI_SUCCESS) ? sizeof(return_values) :
+                                                 sizeof(return_values.status));
 }
 #endif
 

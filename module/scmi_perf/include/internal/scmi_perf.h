@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2015-2024, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2015-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -155,11 +155,12 @@ struct scmi_perf_protocol_attributes_p2a {
  * PERFORMANCE_DOMAIN_ATTRIBUTES
  */
 
-#define SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LIMITS_POS 31U
-#define SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LEVEL_POS  30U
-#define SCMI_PERF_DOMAIN_ATTRIBUTES_LIMITS_NOTIFY_POS  29U
-#define SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_NOTIFY_POS   28U
-#define SCMI_PERF_DOMAIN_ATTRIBUTES_FAST_CHANNEL_POS   27U
+#define SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LIMITS_POS       31U
+#define SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LEVEL_POS        30U
+#define SCMI_PERF_DOMAIN_ATTRIBUTES_LIMITS_NOTIFY_POS        29U
+#define SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_NOTIFY_POS         28U
+#define SCMI_PERF_DOMAIN_ATTRIBUTES_FAST_CHANNEL_POS         27U
+#define SCMI_PERF_DOMAIN_ATTRIBUTES_EXTENDED_DOMAIN_NAME_POS 26U
 
 #define SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LIMITS_MASK \
     (UINT32_C(0x1) << SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LIMITS_POS)
@@ -176,29 +177,29 @@ struct scmi_perf_protocol_attributes_p2a {
 #define SCMI_PERF_DOMAIN_ATTRIBUTES_FAST_CHANNEL_MASK \
     (UINT32_C(0x1) << SCMI_PERF_DOMAIN_ATTRIBUTES_FAST_CHANNEL_POS)
 
-#define SCMI_PERF_DOMAIN_ATTRIBUTES_FAST_CHANNEL_MASK \
-    (UINT32_C(0x1) << SCMI_PERF_DOMAIN_ATTRIBUTES_FAST_CHANNEL_POS)
+#define SCMI_PERF_DOMAIN_ATTRIBUTES_EXTENDED_DOMAIN_NAME_MASK \
+    (UINT32_C(0x1) << SCMI_PERF_DOMAIN_ATTRIBUTES_EXTENDED_DOMAIN_NAME_POS)
 
-#define SCMI_PERF_DOMAIN_ATTRIBUTES(LEVEL_NOTIFY, LIMITS_NOTIFY, \
-                                    CAN_SET_LEVEL, CAN_SET_LIMITS, \
-                                    FAST_CHANNEL) \
-    ( \
-        (((LEVEL_NOTIFY) << \
-            SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_NOTIFY_POS) & \
-            SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_NOTIFY_MASK) | \
-        (((LIMITS_NOTIFY) << \
-            SCMI_PERF_DOMAIN_ATTRIBUTES_LIMITS_NOTIFY_POS) & \
-            SCMI_PERF_DOMAIN_ATTRIBUTES_LIMITS_NOTIFY_MASK) | \
-        (((CAN_SET_LEVEL) << \
-            SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LEVEL_POS) & \
-            SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LEVEL_MASK) | \
-        (((CAN_SET_LIMITS) << \
-            SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LIMITS_POS) & \
-            SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LIMITS_MASK) | \
-        (((FAST_CHANNEL) << \
-            SCMI_PERF_DOMAIN_ATTRIBUTES_FAST_CHANNEL_POS) & \
-            SCMI_PERF_DOMAIN_ATTRIBUTES_FAST_CHANNEL_MASK) \
-    )
+#define SCMI_PERF_DOMAIN_ATTRIBUTES( \
+    LEVEL_NOTIFY, \
+    LIMITS_NOTIFY, \
+    CAN_SET_LEVEL, \
+    CAN_SET_LIMITS, \
+    FAST_CHANNEL, \
+    EXTENDED_DOMAIN_NAME) \
+    ((((LEVEL_NOTIFY) << SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_NOTIFY_POS) & \
+      SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_NOTIFY_MASK) | \
+     (((LIMITS_NOTIFY) << SCMI_PERF_DOMAIN_ATTRIBUTES_LIMITS_NOTIFY_POS) & \
+      SCMI_PERF_DOMAIN_ATTRIBUTES_LIMITS_NOTIFY_MASK) | \
+     (((CAN_SET_LEVEL) << SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LEVEL_POS) & \
+      SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LEVEL_MASK) | \
+     (((CAN_SET_LIMITS) << SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LIMITS_POS) & \
+      SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LIMITS_MASK) | \
+     (((FAST_CHANNEL) << SCMI_PERF_DOMAIN_ATTRIBUTES_FAST_CHANNEL_POS) & \
+      SCMI_PERF_DOMAIN_ATTRIBUTES_FAST_CHANNEL_MASK) | \
+     (((EXTENDED_DOMAIN_NAME) \
+       << SCMI_PERF_DOMAIN_ATTRIBUTES_EXTENDED_DOMAIN_NAME_POS) & \
+      SCMI_PERF_DOMAIN_ATTRIBUTES_EXTENDED_DOMAIN_NAME_MASK))
 
 struct scmi_perf_domain_attributes_a2p {
     uint32_t domain_id;
@@ -208,13 +209,16 @@ struct scmi_perf_domain_attributes_a2p {
 #define SCMI_PERF_DOMAIN_RATE_LIMIT_MASK \
     (UINT32_C(0xFFFFF) << SCMI_PERF_DOMAIN_RATE_LIMIT_POS)
 
+#define DOMAIN_NAME_LEGACY_MAX_LENGTH   16
+#define DOMAIN_NAME_EXTENDED_MAX_LENGTH 64
+
 struct scmi_perf_domain_attributes_p2a {
     int32_t status;
     uint32_t attributes;
     uint32_t rate_limit;
     uint32_t sustained_freq;
     uint32_t sustained_perf_level;
-    uint8_t name[16];
+    uint8_t name[DOMAIN_NAME_LEGACY_MAX_LENGTH];
 };
 
 /*
@@ -391,6 +395,20 @@ struct scmi_perf_describe_fc_p2a {
     uint32_t doorbell_set_mask_high;
     uint32_t doorbell_preserve_mask_low;
     uint32_t doorbell_preserve_mask_high;
+};
+
+/*
+ * PERFORMANCE_DOMAIN_NAME_GET
+ */
+
+struct scmi_perf_domain_name_a2p {
+    uint32_t domain_id;
+};
+
+struct scmi_perf_domain_name_p2a {
+    int32_t status;
+    uint32_t flags;
+    char domain_name[DOMAIN_NAME_EXTENDED_MAX_LENGTH];
 };
 
 fwk_id_t get_dependency_id(unsigned int el_idx);
