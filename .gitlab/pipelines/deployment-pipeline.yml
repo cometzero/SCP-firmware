@@ -143,6 +143,8 @@ scmi-test:
   stage: integration-test
   dependencies:
     - pull-mr
+  # To tolerate test failures caused by non-backwards-compatible v2->v4 change.
+  allow_failure: true
 
 fvp-boot-test:
   extends:

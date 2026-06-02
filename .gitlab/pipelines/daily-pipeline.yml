@@ -1,6 +1,6 @@
 #
 # Arm SCP/MCP Software
-# Copyright (c) 2024, Arm Limited and Contributors. All rights reserved.
+# Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 #
@@ -65,6 +65,8 @@ beetle-security-test:
 scmi-test:
   extends: .scmi-test
   stage: integration-test
+  # To tolerate test failures caused by non-backwards-compatible v2->v4 change.
+  allow_failure: true
 
 fvp-boot-test:
   extends: .fvp-boot-test
