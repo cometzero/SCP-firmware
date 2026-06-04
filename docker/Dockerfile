@@ -1,6 +1,6 @@
 #
 # Arm SCP/MCP Software
-# Copyright (c) 2021-2025, Arm Limited and Contributors. All rights reserved.
+# Copyright (c) 2021-2026, Arm Limited and Contributors. All rights reserved.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 #
@@ -13,6 +13,7 @@ ARG ARM_NONE_LINUX_GNUEABI_VERSION="10.3-2021.07"
 ARG LCOV_VERSION="v1.16"
 ARG CMAKE_VERSION="3.25.2"
 ARG LLVM_VERSION="19.1.5"
+ARG ATFE_VERSION="22.1.0"
 ARG CPPCHECK_VERSION="2.8"
 ARG DOXYGEN_VERSION="1.13.2"
 
@@ -56,6 +57,11 @@ COPY docker/installer-scripts/install-gcc-aarch64-none-elf.sh \
     /tmp
 RUN bash /tmp/install-gcc-aarch64-none-elf.sh /opt/aarch64-none-elf \
     "${AARCH64_NONE_ELF_VERSION}";
+
+# Install Arm Toolchain for Embedded for rd-aspen component
+FROM common AS atfe
+COPY docker/installer-scripts/install-atfe.sh /tmp
+RUN bash /tmp/install-atfe.sh /opt/atfe "${ATFE_VERSION}";
 
 # Install GCC arm-none-linux-gnueabihf
 FROM common AS arm-none-linux-gnueabihf
@@ -109,9 +115,11 @@ ENV PATH="${PATH}:/opt/arm-compiler-6/bin"
 
 COPY --from=arm-none-eabi /opt/arm-none-eabi /opt/arm-none-eabi
 COPY --from=aarch64-none-elf /opt/aarch64-none-elf /opt/aarch64-none-elf
+COPY --from=atfe /opt/atfe /opt/atfe
 COPY --from=cmake /opt/cmake /opt/cmake
 COPY --from=cppcheck /opt/cppcheck /opt/cppcheck
 COPY --from=doxygen /opt/doxygen/source/build/bin/ /opt/doxygen/bin
+ENV PATH="/opt/atfe/bin:${PATH}"
 ENV PATH="${PATH}:/opt/arm-none-eabi/bin"
 ENV PATH="${PATH}:/opt/aarch64-none-elf/bin"
 ENV PATH="${PATH}:/opt/cmake/bin"

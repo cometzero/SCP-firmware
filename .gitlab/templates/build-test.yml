@@ -1,6 +1,6 @@
 #
 # Arm SCP/MCP Software
-# Copyright (c) 2024-2025, Arm Limited and Contributors. All rights reserved.
+# Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 #
@@ -17,10 +17,23 @@
       else
         LOG_LEVEL="--log-level=$BUILD_PRODUCTS_LOG_LEVEL"
       fi
-      if [ -z $BUILD-PRODUCT ]; then
+      if [ -z "$BUILD_PRODUCT" ]; then
         PRODUCT=""
       else
         PRODUCT="-p $BUILD_PRODUCT"
+      fi
+      if [ "$BUILD_PRODUCT" = "rdaspen" ]; then
+        ATFE_VERSION="${ATFE_VERSION:-22.1.0}"
+        ATFE_INSTALL_DIR="${CI_PROJECT_DIR}/.atfe"
+        if [ ! -x "${ATFE_INSTALL_DIR}/bin/clang" ]; then
+          bash docker/installer-scripts/install-atfe.sh \
+            "${ATFE_INSTALL_DIR}" \
+            "${ATFE_VERSION}"
+        fi
+        export PATH="${ATFE_INSTALL_DIR}/bin:${PATH}"
+        clang --config=llvmlibc.cfg --version
+        llvm-ar --version
+        llvm-objcopy --version
       fi
   script:
     - |
