@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1450" height="920" viewBox="0 0 1450 920" content='&lt;mxfile host=&quot;app.diagrams.net&quot; version=&quot;28.2.5&quot;&gt;&lt;diagram name=&quot;Page-1&quot;&gt;&lt;mxGraphModel dx=&quot;1600&quot; dy=&quot;1000&quot; grid=&quot;1&quot; gridSize=&quot;10&quot; guides=&quot;1&quot; tooltips=&quot;1&quot; connect=&quot;1&quot; arrows=&quot;1&quot; fold=&quot;1&quot; page=&quot;1&quot; pageScale=&quot;1&quot; pageWidth=&quot;1450&quot; pageHeight=&quot;920&quot; math=&quot;0&quot; shadow=&quot;0&quot;&gt;&lt;root&gt;&lt;mxCell id=&quot;0&quot;/&gt;&lt;mxCell id=&quot;1&quot; parent=&quot;0&quot;/&gt;&lt;mxCell id=&quot;ap&quot; value=&quot;Clients&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;strokeWidth=2;verticalAlign=top;fontStyle=1;fillColor=#fff2cc;strokeColor=#d6b656;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;40&quot; y=&quot;30&quot; width=&quot;350&quot; height=&quot;90&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;tel&quot; value=&quot;Client layer&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;strokeWidth=2;verticalAlign=top;fontStyle=1;fillColor=#dae8fc;strokeColor=#6c8ebf;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;440&quot; y=&quot;30&quot; width=&quot;960&quot; height=&quot;90&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;smcfb&quot; value=&quot;SMCF&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;strokeWidth=2;verticalAlign=top;fontStyle=1;fillColor=#d5e8d4;strokeColor=#82b366;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;40&quot; y=&quot;150&quot; width=&quot;1360&quot; height=&quot;730&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;dma_ctx&quot; value=&quot;DMA context&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;strokeWidth=2;dashed=1;verticalAlign=top;fontStyle=1;fontSize=13;fillColor=#bbf7d0;strokeColor=#16a34a;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;650&quot; y=&quot;205&quot; width=&quot;280&quot; height=&quot;115&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;irq_ctx&quot; value=&quot;IRQ context&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;strokeWidth=2;dashed=1;verticalAlign=top;fontStyle=1;fontSize=13;fillColor=#bbf7d0;strokeColor=#16a34a;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;1010&quot; y=&quot;205&quot; width=&quot;280&quot; height=&quot;115&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;event_ctx&quot; value=&quot;SMCF event and notification context&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;strokeWidth=2;dashed=1;verticalAlign=top;fontStyle=1;fontSize=13;fillColor=#bbf7d0;strokeColor=#16a34a;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;150&quot; y=&quot;350&quot; width=&quot;1180&quot; height=&quot;500&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;refresh_ctx&quot; value=&quot;smcf_service refresh path&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;strokeWidth=2;dashed=1;verticalAlign=top;fontStyle=1;fontSize=13;fillColor=#dcfce7;strokeColor=#22c55e;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;170&quot; y=&quot;470&quot; width=&quot;940&quot; height=&quot;360&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;period&quot; value=&quot;&amp;lt;b&amp;gt;smcf:&amp;lt;/b&amp;gt; Run MGI&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;90&quot; y=&quot;230&quot; width=&quot;180&quot; height=&quot;55&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;sample&quot; value=&quot;&amp;lt;b&amp;gt;SMCF hardware:&amp;lt;/b&amp;gt; Capture MLI data&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;360&quot; y=&quot;230&quot; width=&quot;230&quot; height=&quot;55&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;dma&quot; value=&quot;&amp;lt;b&amp;gt;DMA engine:&amp;lt;/b&amp;gt; Write sample to SRAM&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;680&quot; y=&quot;230&quot; width=&quot;240&quot; height=&quot;55&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;irq&quot; value=&quot;&amp;lt;b&amp;gt;smcf:&amp;lt;/b&amp;gt; Handle sample IRQ&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;1040&quot; y=&quot;230&quot; width=&quot;230&quot; height=&quot;55&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;event&quot; value=&quot;&amp;lt;b&amp;gt;smcf:&amp;lt;/b&amp;gt; Process event&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;1040&quot; y=&quot;380&quot; width=&quot;230&quot; height=&quot;55&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;notify&quot; value=&quot;&amp;lt;b&amp;gt;smcf:&amp;lt;/b&amp;gt; Notify users&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;680&quot; y=&quot;380&quot; width=&quot;240&quot; height=&quot;55&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;refresh&quot; value=&quot;&amp;lt;b&amp;gt;smcf_service:&amp;lt;/b&amp;gt; Refresh cache&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;320&quot; y=&quot;500&quot; width=&quot;240&quot; height=&quot;55&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;amu&quot; value=&quot;&amp;lt;b&amp;gt;amu_smcf_drv:&amp;lt;/b&amp;gt; Normalize counters&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;190&quot; y=&quot;620&quot; width=&quot;320&quot; height=&quot;60&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;sensor&quot; value=&quot;&amp;lt;b&amp;gt;sensor_smcf_drv:&amp;lt;/b&amp;gt; Copy sensor words&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;760&quot; y=&quot;620&quot; width=&quot;320&quot; height=&quot;60&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;cache&quot; value=&quot;smcf_service cache: payload bytes, sequence, timestamp&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;500&quot; y=&quot;760&quot; width=&quot;450&quot; height=&quot;55&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e1&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;period&quot; target=&quot;sample&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e2&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;sample&quot; target=&quot;dma&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e3&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;dma&quot; target=&quot;irq&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e4&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;irq&quot; target=&quot;event&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e5&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;event&quot; target=&quot;notify&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e6&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;notify&quot; target=&quot;refresh&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e7&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;refresh&quot; target=&quot;amu&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e8&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;refresh&quot; target=&quot;sensor&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e9&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;amu&quot; target=&quot;cache&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e10&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;sensor&quot; target=&quot;cache&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;&lt;/diagram&gt;&lt;/mxfile&gt;'>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L8,3 z" fill="#333333"/>
+    </marker>
+    <style>
+      .boundary { fill-opacity: 0.5; stroke-width: 2; }
+      .context { fill-opacity: 0.16; stroke-width: 2; stroke-dasharray: 7 4; }
+      .box { fill: #ffffff; stroke: #4b5563; stroke-width: 1.5; rx: 8; }
+      .label { font-family: Arial, sans-serif; font-size: 14px; fill: #111827; }
+      .title { font-family: Arial, sans-serif; font-size: 18px; font-weight: bold; fill: #111827; }
+      .contextTitle { font-family: Arial, sans-serif; font-size: 13px; font-weight: bold; fill: #374151; }
+      .small { font-family: Arial, sans-serif; font-size: 12px; fill: #374151; }
+      .arrow { stroke: #333333; stroke-width: 1.6; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect x="40" y="30" width="350" height="90" rx="14" class="boundary" fill="#fff2cc" stroke="#d6b656"/>
+  <text x="60" y="58" class="title">Clients</text>
+  <text x="60" y="88" class="small">Read cached samples through the source API</text>
+
+  <rect x="440" y="30" width="960" height="90" rx="14" class="boundary" fill="#dae8fc" stroke="#6c8ebf"/>
+  <text x="460" y="58" class="title">Client layer</text>
+  <text x="460" y="88" class="small">Consumes source snapshots when needed</text>
+
+  <rect x="40" y="150" width="1360" height="730" rx="14" class="boundary" fill="#d5e8d4" stroke="#82b366"/>
+  <text x="60" y="178" class="title">SMCF</text>
+
+  <rect x="650" y="205" width="280" height="115" rx="12" class="context" fill="#bbf7d0" stroke="#16a34a"/>
+  <text x="662" y="223" class="contextTitle">DMA context</text>
+  <rect x="1010" y="205" width="280" height="115" rx="12" class="context" fill="#bbf7d0" stroke="#16a34a"/>
+  <text x="1022" y="223" class="contextTitle">IRQ context</text>
+  <rect x="150" y="350" width="1180" height="500" rx="12" class="context" fill="#bbf7d0" stroke="#16a34a"/>
+  <text x="162" y="368" class="contextTitle">SMCF event and notification context</text>
+  <rect x="170" y="470" width="940" height="360" rx="12" class="context" fill="#dcfce7" stroke="#22c55e"/>
+  <text x="182" y="488" class="contextTitle">smcf_service refresh path</text>
+
+  <rect x="90" y="230" width="180" height="55" class="box"/>
+  <text x="180" y="252" text-anchor="middle" class="label"><tspan font-weight="bold">smcf:</tspan> Run MGI</text>
+  <text x="180" y="270" text-anchor="middle" class="small">MGI_PERIOD_IN_CYCLES</text>
+  <rect x="360" y="230" width="230" height="55" class="box"/>
+  <text x="475" y="252" text-anchor="middle" class="label"><tspan font-weight="bold">SMCF hardware:</tspan> Capture</text>
+  <text x="475" y="270" text-anchor="middle" class="small">configured MLI data</text>
+  <rect x="680" y="230" width="240" height="55" class="box"/>
+  <text x="800" y="252" text-anchor="middle" class="label"><tspan font-weight="bold">DMA engine:</tspan> Write sample</text>
+  <text x="800" y="270" text-anchor="middle" class="small">Raw SMCF words to SRAM</text>
+  <rect x="1040" y="230" width="230" height="55" class="box"/>
+  <text x="1155" y="252" text-anchor="middle" class="label"><tspan font-weight="bold">smcf:</tspan> Handle IRQ</text>
+  <text x="1155" y="270" text-anchor="middle" class="small">Queue internal event</text>
+
+  <rect x="1040" y="380" width="230" height="55" class="box"/>
+  <text x="1155" y="402" text-anchor="middle" class="label"><tspan font-weight="bold">smcf:</tspan> Process event</text>
+  <text x="1155" y="420" text-anchor="middle" class="small">New data sample event</text>
+  <rect x="680" y="380" width="240" height="55" class="box"/>
+  <text x="800" y="402" text-anchor="middle" class="label"><tspan font-weight="bold">smcf:</tspan> Notify users</text>
+  <text x="800" y="420" text-anchor="middle" class="small">New sample ready</text>
+  <rect x="320" y="500" width="240" height="55" class="box"/>
+  <text x="440" y="522" text-anchor="middle" class="label"><tspan font-weight="bold">smcf_service:</tspan> Refresh</text>
+  <text x="440" y="540" text-anchor="middle" class="small">Affected MLI sources</text>
+
+  <rect x="190" y="620" width="320" height="60" class="box"/>
+  <text x="350" y="644" text-anchor="middle" class="label"><tspan font-weight="bold">amu_smcf_drv:</tspan> Normalize</text>
+  <text x="350" y="664" text-anchor="middle" class="small">Raw words to uint64 counters</text>
+  <rect x="760" y="620" width="320" height="60" class="box"/>
+  <text x="920" y="644" text-anchor="middle" class="label"><tspan font-weight="bold">sensor_smcf_drv:</tspan> Copy</text>
+  <text x="920" y="664" text-anchor="middle" class="small">Raw words to sensor sample words</text>
+  <rect x="500" y="760" width="450" height="55" class="box"/>
+  <text x="725" y="782" text-anchor="middle" class="label"><tspan font-weight="bold">smcf_service:</tspan> Store cache entry</text>
+  <text x="725" y="801" text-anchor="middle" class="small">Payload, sequence, timestamp, valid state</text>
+
+  <line x1="270" y1="257" x2="360" y2="257" class="arrow"/>
+  <text x="315" y="242" text-anchor="middle" class="small">sample trigger</text>
+  <line x1="590" y1="257" x2="680" y2="257" class="arrow"/>
+  <text x="635" y="242" text-anchor="middle" class="small">raw MLI data</text>
+  <line x1="920" y1="257" x2="1040" y2="257" class="arrow"/>
+  <text x="980" y="242" text-anchor="middle" class="small">sample done</text>
+  <line x1="1155" y1="285" x2="1155" y2="380" class="arrow"/>
+  <text x="1180" y="335" class="small">event</text>
+  <line x1="1040" y1="407" x2="920" y2="407" class="arrow"/>
+  <text x="980" y="392" text-anchor="middle" class="small">notification</text>
+  <path d="M 680 407 L 610 407 L 610 528 L 560 528" class="arrow"/>
+  <text x="630" y="465" text-anchor="middle" class="small">callback</text>
+  <path d="M 430 555 L 350 620" class="arrow"/>
+  <text x="370" y="595" text-anchor="middle" class="small">refresh AMU</text>
+  <path d="M 450 555 L 920 620" class="arrow"/>
+  <text x="650" y="595" text-anchor="middle" class="small">refresh Sensor</text>
+  <path d="M 350 680 L 570 760" class="arrow"/>
+  <text x="440" y="730" text-anchor="middle" class="small">counter payload</text>
+  <path d="M 920 680 L 880 760" class="arrow"/>
+  <text x="965" y="730" text-anchor="middle" class="small">sensor payload</text>
+</svg>

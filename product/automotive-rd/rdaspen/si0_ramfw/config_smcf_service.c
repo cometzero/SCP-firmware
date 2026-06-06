@@ -20,8 +20,11 @@
 #include <fwk_module.h>
 #include <fwk_module_idx.h>
 
-#include <stdio.h>
-
+/*
+ * The service exports one source per Aspen MGI/MLI pair. The source inventory
+ * is intentionally static in product configuration so every consumer sees the
+ * same Aspen topology, source names, and payload sizes for a firmware runtime.
+ */
 static const struct fwk_element element_table[SI0_SMCF_MGI_IDX_COUNT+1] = {
     [SI0_SMCF_MGI_IDX_SMD_SMCF_EXPANSION_MGI] = {
         .name = "SMD_MGI",
@@ -32,7 +35,14 @@ static const struct fwk_element element_table[SI0_SMCF_MGI_IDX_COUNT+1] = {
                 SI0_SMCF_MGI_IDX_SMD_SMCF_EXPANSION_MGI),
             .mlis = (struct mod_smcf_service_mli_conf[]) {
                 [SI0_SMCF_SMD_SMCF_EXPANSION_MGI_MLI_IDX_0] =
-                    { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_SENSOR },
+                    {
+                        .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_SENSOR,
+                        .name = "smd-sensor",
+                        .payload_size_bytes =
+                            NUM_OF_SENSOR_VALUES *
+                            MOD_SMCF_SERVICE_SENSOR_VALUE_SIZE,
+                        .supports_timestamp = true,
+                    },
             },
         }),
     },
@@ -45,7 +55,14 @@ static const struct fwk_element element_table[SI0_SMCF_MGI_IDX_COUNT+1] = {
                 SI0_SMCF_MGI_IDX_AP_CLUSTER_MGI_0),
             .mlis = (struct mod_smcf_service_mli_conf[]) {
                 [SI0_SMCF_AP_CLUSTER_MGI_MLI_IDX_0] =
-                    { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_AMU },
+                    {
+                        .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_AMU,
+                        .name = "cluster0-amu",
+                        .payload_size_bytes =
+                            NUM_OF_AMU_COUNTERS *
+                            MOD_SMCF_SERVICE_AMU_COUNTER_VALUE_SIZE,
+                        .supports_timestamp = true,
+                    },
             },
         }),
     },
@@ -58,7 +75,14 @@ static const struct fwk_element element_table[SI0_SMCF_MGI_IDX_COUNT+1] = {
                 SI0_SMCF_MGI_IDX_AP_CLUSTER_MGI_1),
             .mlis = (struct mod_smcf_service_mli_conf[]) {
                 [SI0_SMCF_AP_CLUSTER_MGI_MLI_IDX_0] =
-                    { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_AMU },
+                    {
+                        .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_AMU,
+                        .name = "cluster1-amu",
+                        .payload_size_bytes =
+                            NUM_OF_AMU_COUNTERS *
+                            MOD_SMCF_SERVICE_AMU_COUNTER_VALUE_SIZE,
+                        .supports_timestamp = true,
+                    },
             },
         }),
     },
@@ -71,7 +95,14 @@ static const struct fwk_element element_table[SI0_SMCF_MGI_IDX_COUNT+1] = {
                 SI0_SMCF_MGI_IDX_AP_CLUSTER_MGI_2),
             .mlis = (struct mod_smcf_service_mli_conf[]) {
                 [SI0_SMCF_AP_CLUSTER_MGI_MLI_IDX_0] =
-                    { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_AMU },
+                    {
+                        .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_AMU,
+                        .name = "cluster2-amu",
+                        .payload_size_bytes =
+                            NUM_OF_AMU_COUNTERS *
+                            MOD_SMCF_SERVICE_AMU_COUNTER_VALUE_SIZE,
+                        .supports_timestamp = true,
+                    },
             },
         }),
     },
@@ -84,7 +115,14 @@ static const struct fwk_element element_table[SI0_SMCF_MGI_IDX_COUNT+1] = {
                 SI0_SMCF_MGI_IDX_AP_CLUSTER_MGI_3),
             .mlis = (struct mod_smcf_service_mli_conf[]) {
                 [SI0_SMCF_AP_CLUSTER_MGI_MLI_IDX_0] =
-                    { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_AMU },
+                    {
+                        .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_AMU,
+                        .name = "cluster3-amu",
+                        .payload_size_bytes =
+                            NUM_OF_AMU_COUNTERS *
+                            MOD_SMCF_SERVICE_AMU_COUNTER_VALUE_SIZE,
+                        .supports_timestamp = true,
+                    },
             },
         }),
     },

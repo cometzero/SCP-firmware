@@ -178,7 +178,7 @@ void test_smcf_service_element_init(void)
     size_t smcf_elem_count;
 
     static struct mod_smcf_service_mli_conf mlis[1] = {
-        [0] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_AMU },
+        [0] = { .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_AMU },
     };
 
     static struct mod_smcf_service_mgi_conf mgi_conf0 = {
@@ -213,6 +213,54 @@ void test_smcf_service_element_init(void)
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL_PTR(&mgi_conf0, ctx.mgi_conf[0]);
+}
+
+/**
+ * @brief Verify per-element initialization rejects mismatched SMCF MGI config.
+ *
+ * Expects:
+ * - `smcf_service` element 0 config for SMCF element 1 is rejected.
+ * - Function returns `FWK_E_PARAM`.
+ */
+void test_smcf_service_element_init_fail_mgi_id_mismatch(void)
+{
+    int status;
+    unsigned int element_count = 1;
+    size_t smcf_elem_count;
+
+    static struct mod_smcf_service_mli_conf mlis[1] = {
+        [0] = { .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_AMU },
+    };
+
+    static struct mod_smcf_service_mgi_conf mgi_conf0 = {
+        .smcf_mgi_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 1),
+        .mlis = mlis,
+    };
+
+    static const struct mod_smcf_service_mgi_conf *mgi_conf_ptrs[1];
+
+    ctx.mgi_count = 0;
+    smcf_elem_count = element_count;
+
+    fwk_module_get_element_count_ExpectAndReturn(
+        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF), &(ctx.mgi_count), FWK_SUCCESS);
+    fwk_module_get_element_count_ReturnThruPtr_mod_elem_count(&smcf_elem_count);
+
+    fwk_mm_calloc_ExpectAndReturn(
+        element_count,
+        sizeof(struct mod_smcf_service_mgi_conf *),
+        (void *)mgi_conf_ptrs);
+
+    status = smcf_service_init(fwk_module_id_smcf_service, element_count, NULL);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+
+    fwk_id_get_element_idx_ExpectAndReturn(
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0);
+
+    status = smcf_service_element_init(
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0, &mgi_conf0);
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
 
 /* Return success only on first call, record last seen element_id */
@@ -412,12 +460,30 @@ void test_smcf_platform_bind_round1(void)
 }
 
 /**
+ * @brief Verify element bind in round 0 is a no-op.
+ *
+ * Expects:
+ * - No source catalog build or provider API bind is attempted.
+ * - Function returns `FWK_SUCCESS`.
+ */
+void test_smcf_service_bind_element_round0_success(void)
+{
+    int status;
+    fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0);
+
+    fwk_id_is_type_ExpectAndReturn(id, FWK_ID_TYPE_ELEMENT, true);
+
+    status = smcf_service_bind(id, 0);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+}
+
+/**
  * @brief Verify bind in round 0 succeeds when all required module API binds
  *        succeed.
  *
  * Expects:
  * - Bind to platform sampling API to succeed.
- * - Bind to SMCF control API to succeed.
  * - Bind to AMU SMCF driver data API to succeed.
  * - Bind to sensor SMCF driver data API to succeed.
  * - Function returns `FWK_SUCCESS`.
@@ -426,17 +492,15 @@ void test_smcf_service_bind_round0_success(void)
 {
     int status;
 
+    fwk_id_is_type_ExpectAndReturn(
+        fwk_module_id_smcf_service, FWK_ID_TYPE_ELEMENT, false);
+
     fwk_module_bind_ExpectAndReturn(
         FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_PLATFORM),
         FWK_ID_API(
             FWK_MODULE_IDX_SMCF_PLATFORM,
             MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API),
         &ctx.platform_sampling_api,
-        FWK_SUCCESS);
-    fwk_module_bind_ExpectAndReturn(
-        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF),
-        FWK_ID_API(FWK_MODULE_IDX_SMCF, MOD_SMCF_API_IDX_CONTROL),
-        &ctx.control_api,
         FWK_SUCCESS);
     fwk_module_bind_ExpectAndReturn(
         FWK_ID_MODULE(FWK_MODULE_IDX_AMU_SMCF_DRV),
@@ -457,7 +521,7 @@ void test_smcf_service_bind_round0_success(void)
 }
 
 /**
- * @brief Verify bind in round 0 fails when binding to the SMCF platform
+ * @brief Verify bind in round 0 fails when binding to the platform SMCF
  * sampling API fails.
  *
  * Expects:
@@ -468,31 +532,8 @@ void test_smcf_service_bind_fail_bind_to_smcf_platform(void)
 {
     int status;
 
-    fwk_module_bind_ExpectAndReturn(
-        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_PLATFORM),
-        FWK_ID_API(
-            FWK_MODULE_IDX_SMCF_PLATFORM,
-            MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API),
-        &ctx.platform_sampling_api,
-        FWK_E_PARAM);
-
-    status = smcf_service_bind(fwk_module_id_smcf_service, 0);
-
-    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
-}
-
-/**
- * @brief Verify bind in round 0 fails when binding to the SMCF control API
- *        fails.
- *
- * Expects:
- * - Platform sampling API bind to succeed.
- * - SMCF control API bind to fail.
- * - Function returns the same error code.
- */
-void test_smcf_service_bind_fail_bind_to_smcf(void)
-{
-    int status;
+    fwk_id_is_type_ExpectAndReturn(
+        fwk_module_id_smcf_service, FWK_ID_TYPE_ELEMENT, false);
 
     fwk_module_bind_ExpectAndReturn(
         FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_PLATFORM),
@@ -500,11 +541,6 @@ void test_smcf_service_bind_fail_bind_to_smcf(void)
             FWK_MODULE_IDX_SMCF_PLATFORM,
             MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API),
         &ctx.platform_sampling_api,
-        FWK_SUCCESS);
-    fwk_module_bind_ExpectAndReturn(
-        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF),
-        FWK_ID_API(FWK_MODULE_IDX_SMCF, MOD_SMCF_API_IDX_CONTROL),
-        &ctx.control_api,
         FWK_E_PARAM);
 
     status = smcf_service_bind(fwk_module_id_smcf_service, 0);
@@ -514,11 +550,10 @@ void test_smcf_service_bind_fail_bind_to_smcf(void)
 
 /**
  * @brief Verify bind in round 0 fails when binding to the AMU SMCF driver data
- *        API fails.
+ *        API fails after the platform sampling API bind succeeds.
  *
  * Expects:
  * - Platform sampling API bind to succeed.
- * - SMCF control API bind to succeed.
  * - AMU data API bind to fail.
  * - Function returns the same error code.
  */
@@ -526,17 +561,15 @@ void test_smcf_service_bind_fail_bind_to_amu_smcf_drv(void)
 {
     int status;
 
+    fwk_id_is_type_ExpectAndReturn(
+        fwk_module_id_smcf_service, FWK_ID_TYPE_ELEMENT, false);
+
     fwk_module_bind_ExpectAndReturn(
         FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_PLATFORM),
         FWK_ID_API(
             FWK_MODULE_IDX_SMCF_PLATFORM,
             MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API),
         &ctx.platform_sampling_api,
-        FWK_SUCCESS);
-    fwk_module_bind_ExpectAndReturn(
-        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF),
-        FWK_ID_API(FWK_MODULE_IDX_SMCF, MOD_SMCF_API_IDX_CONTROL),
-        &ctx.control_api,
         FWK_SUCCESS);
     fwk_module_bind_ExpectAndReturn(
         FWK_ID_MODULE(FWK_MODULE_IDX_AMU_SMCF_DRV),
@@ -555,7 +588,6 @@ void test_smcf_service_bind_fail_bind_to_amu_smcf_drv(void)
  *
  * Expects:
  * - Platform sampling API bind to succeed.
- * - SMCF control API bind to succeed.
  * - AMU data API bind to succeed.
  * - Sensor data API bind to fail.
  * - Function returns the same error code.
@@ -564,17 +596,15 @@ void test_smcf_service_bind_fail_bind_to_sensor_smcf_drv(void)
 {
     int status;
 
+    fwk_id_is_type_ExpectAndReturn(
+        fwk_module_id_smcf_service, FWK_ID_TYPE_ELEMENT, false);
+
     fwk_module_bind_ExpectAndReturn(
         FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_PLATFORM),
         FWK_ID_API(
             FWK_MODULE_IDX_SMCF_PLATFORM,
             MOD_SMCF_PLATFORM_API_IDX_SAMPLING_API),
         &ctx.platform_sampling_api,
-        FWK_SUCCESS);
-    fwk_module_bind_ExpectAndReturn(
-        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF),
-        FWK_ID_API(FWK_MODULE_IDX_SMCF, MOD_SMCF_API_IDX_CONTROL),
-        &ctx.control_api,
         FWK_SUCCESS);
     fwk_module_bind_ExpectAndReturn(
         FWK_ID_MODULE(FWK_MODULE_IDX_AMU_SMCF_DRV),
@@ -588,6 +618,205 @@ void test_smcf_service_bind_fail_bind_to_sensor_smcf_drv(void)
             MOD_SENSOR_SMCF_DRV_API_IDX_GET_MULTIPLE_SAMPLES),
         &ctx.sensor_data_api,
         FWK_E_PARAM);
+
+    status = smcf_service_bind(fwk_module_id_smcf_service, 0);
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+}
+
+/* Verify bind fails when SMCF reports MLIs but no MLI config is provided. */
+void test_smcf_service_bind_fail_null_mli_config(void)
+{
+    int status;
+    size_t mli_count = 1;
+    static struct smcf_service_source_ctx source_ctx[1];
+
+    static struct mod_smcf_service_mgi_conf mgi_conf0 = {
+        .smcf_mgi_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
+        .mlis = NULL,
+    };
+
+    static const struct mod_smcf_service_mgi_conf *mgi_conf_ptrs[1];
+
+    ctx.mgi_count = 1;
+    ctx.mgi_conf = mgi_conf_ptrs;
+    ctx.mgi_conf[0] = &mgi_conf0;
+
+    fwk_id_is_type_ExpectAndReturn(
+        fwk_module_id_smcf_service, FWK_ID_TYPE_ELEMENT, false);
+
+    fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    fwk_module_get_sub_element_count_ReturnThruPtr_mod_sub_elem_cnt(&mli_count);
+
+    fwk_mm_calloc_ExpectAndReturn(
+        1, sizeof(struct smcf_service_source_ctx), source_ctx);
+
+    fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    fwk_module_get_sub_element_count_ReturnThruPtr_mod_sub_elem_cnt(&mli_count);
+
+    status = smcf_service_bind(fwk_module_id_smcf_service, 0);
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+}
+
+/* Verify bind rejects an MLI config with an unsupported source type. */
+void test_smcf_service_bind_fail_invalid_mli_type(void)
+{
+    int status;
+    size_t mli_count = 1;
+    static struct smcf_service_source_ctx source_ctx[1];
+    static struct mod_smcf_service_mli_conf mlis[1] = {
+        {
+            .type = MOD_SMCF_SERVICE_SOURCE_TYPE_COUNT,
+            .payload_size_bytes = MOD_SMCF_SERVICE_SENSOR_VALUE_SIZE,
+        },
+    };
+
+    static struct mod_smcf_service_mgi_conf mgi_conf0 = {
+        .smcf_mgi_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
+        .mlis = mlis,
+    };
+
+    static const struct mod_smcf_service_mgi_conf *mgi_conf_ptrs[1];
+
+    ctx.mgi_count = 1;
+    ctx.mgi_conf = mgi_conf_ptrs;
+    ctx.mgi_conf[0] = &mgi_conf0;
+
+    fwk_id_is_type_ExpectAndReturn(
+        fwk_module_id_smcf_service, FWK_ID_TYPE_ELEMENT, false);
+
+    fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    fwk_module_get_sub_element_count_ReturnThruPtr_mod_sub_elem_cnt(&mli_count);
+
+    fwk_mm_calloc_ExpectAndReturn(
+        1, sizeof(struct smcf_service_source_ctx), source_ctx);
+
+    fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    fwk_module_get_sub_element_count_ReturnThruPtr_mod_sub_elem_cnt(&mli_count);
+
+    status = smcf_service_bind(fwk_module_id_smcf_service, 0);
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+}
+
+/* Verify bind rejects an MLI config with a zero-byte source payload. */
+void test_smcf_service_bind_fail_zero_payload_size(void)
+{
+    int status;
+    size_t mli_count = 1;
+    static struct smcf_service_source_ctx source_ctx[1];
+    static struct mod_smcf_service_mli_conf mlis[1] = {
+        {
+            .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_SENSOR,
+            .payload_size_bytes = 0,
+        },
+    };
+
+    static struct mod_smcf_service_mgi_conf mgi_conf0 = {
+        .smcf_mgi_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
+        .mlis = mlis,
+    };
+
+    static const struct mod_smcf_service_mgi_conf *mgi_conf_ptrs[1];
+
+    ctx.mgi_count = 1;
+    ctx.mgi_conf = mgi_conf_ptrs;
+    ctx.mgi_conf[0] = &mgi_conf0;
+
+    fwk_id_is_type_ExpectAndReturn(
+        fwk_module_id_smcf_service, FWK_ID_TYPE_ELEMENT, false);
+
+    fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    fwk_module_get_sub_element_count_ReturnThruPtr_mod_sub_elem_cnt(&mli_count);
+
+    fwk_mm_calloc_ExpectAndReturn(
+        1, sizeof(struct smcf_service_source_ctx), source_ctx);
+
+    fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    fwk_module_get_sub_element_count_ReturnThruPtr_mod_sub_elem_cnt(&mli_count);
+
+    status = smcf_service_bind(fwk_module_id_smcf_service, 0);
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+}
+
+/* Verify bind rejects a Sensor source configured with AMU payload size. */
+void test_smcf_service_bind_fail_sensor_with_amu_payload_size(void)
+{
+    int status;
+    size_t mli_count = 1;
+    static struct smcf_service_source_ctx source_ctx[1];
+    static struct mod_smcf_service_mli_conf mlis[1] = {
+        {
+            .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_SENSOR,
+            .payload_size_bytes = SMCF_SERVICE_AMU_PAYLOAD_BYTES,
+        },
+    };
+
+    static struct mod_smcf_service_mgi_conf mgi_conf0 = {
+        .smcf_mgi_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
+        .mlis = mlis,
+    };
+
+    static const struct mod_smcf_service_mgi_conf *mgi_conf_ptrs[1];
+
+    ctx.mgi_count = 1;
+    ctx.mgi_conf = mgi_conf_ptrs;
+    ctx.mgi_conf[0] = &mgi_conf0;
+
+    fwk_id_is_type_ExpectAndReturn(
+        fwk_module_id_smcf_service, FWK_ID_TYPE_ELEMENT, false);
+
+    fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    fwk_module_get_sub_element_count_ReturnThruPtr_mod_sub_elem_cnt(&mli_count);
+
+    fwk_mm_calloc_ExpectAndReturn(
+        1, sizeof(struct smcf_service_source_ctx), source_ctx);
+
+    fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    fwk_module_get_sub_element_count_ReturnThruPtr_mod_sub_elem_cnt(&mli_count);
+
+    status = smcf_service_bind(fwk_module_id_smcf_service, 0);
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+}
+
+/* Verify bind rejects an AMU source configured with Sensor payload size. */
+void test_smcf_service_bind_fail_amu_with_sensor_payload_size(void)
+{
+    int status;
+    size_t mli_count = 1;
+    static struct smcf_service_source_ctx source_ctx[1];
+    static struct mod_smcf_service_mli_conf mlis[1] = {
+        {
+            .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_AMU,
+            .payload_size_bytes = SMCF_SERVICE_SENSOR_PAYLOAD_BYTES,
+        },
+    };
+
+    static struct mod_smcf_service_mgi_conf mgi_conf0 = {
+        .smcf_mgi_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
+        .mlis = mlis,
+    };
+
+    static const struct mod_smcf_service_mgi_conf *mgi_conf_ptrs[1];
+
+    ctx.mgi_count = 1;
+    ctx.mgi_conf = mgi_conf_ptrs;
+    ctx.mgi_conf[0] = &mgi_conf0;
+
+    fwk_id_is_type_ExpectAndReturn(
+        fwk_module_id_smcf_service, FWK_ID_TYPE_ELEMENT, false);
+
+    fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    fwk_module_get_sub_element_count_ReturnThruPtr_mod_sub_elem_cnt(&mli_count);
+
+    fwk_mm_calloc_ExpectAndReturn(
+        1, sizeof(struct smcf_service_source_ctx), source_ctx);
+
+    fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    fwk_module_get_sub_element_count_ReturnThruPtr_mod_sub_elem_cnt(&mli_count);
 
     status = smcf_service_bind(fwk_module_id_smcf_service, 0);
 
@@ -609,9 +838,7 @@ void test_smcf_service_process_new_sample_fail_get_sub_element_count(void)
 {
     int status;
     const struct fwk_event event = { .source_id = FWK_ID_MODULE(0) };
-    const char *mgi_name = "\0";
 
-    fwk_module_get_element_name_ExpectAndReturn(event.source_id, mgi_name);
     fwk_id_get_element_idx_ExpectAndReturn(event.source_id, 0);
     fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_E_PARAM);
 
@@ -634,10 +861,8 @@ void test_smcf_service_process_new_sample_fail_mgi_idx_out_of_range(void)
 {
     int status;
     const struct fwk_event event = { .source_id = FWK_ID_MODULE(0) };
-    const char *mgi_name = "\0";
     ctx.mgi_count = 0;
 
-    fwk_module_get_element_name_ExpectAndReturn(event.source_id, mgi_name);
     fwk_id_get_element_idx_ExpectAndReturn(event.source_id, 1);
     fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
 
@@ -660,19 +885,18 @@ void test_smcf_service_process_new_sample_fail_unsupported_mli_type(void)
     int status;
     size_t smcf_elem_count;
     size_t mli_count;
+    static struct smcf_service_source_ctx source_ctx[1];
 
     const struct fwk_event event = {
         .source_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
     };
-
-    const char *mgi_name = "\0";
 
     /*
      * One MGI with one MLI of unsupported type -> should hit default: and
      * return FWK_E_SUPPORT without calling AMU/SENSOR APIs.
      */
     static struct mod_smcf_service_mli_conf mlis[1] = {
-        [0] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_COUNT },
+        [0] = { .type = MOD_SMCF_SERVICE_SOURCE_TYPE_COUNT },
     };
 
     static struct mod_smcf_service_mgi_conf mgi_conf0 = {
@@ -706,10 +930,22 @@ void test_smcf_service_process_new_sample_fail_unsupported_mli_type(void)
         FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0, &mgi_conf0);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
+    /*
+     * process_new_sample() now walks the pre-built source catalog rather than
+     * the raw MGI/MLI config alone. Seed the minimal one-source catalog needed
+     * for this unsupported-type path.
+     */
+    memset(&source_ctx[0], 0, sizeof(source_ctx[0]));
+    source_ctx[0].desc.type = MOD_SMCF_SERVICE_SOURCE_TYPE_COUNT;
+    source_ctx[0].desc.smcf_mgi_id = event.source_id;
+    source_ctx[0].desc.smcf_mli_id =
+        FWK_ID_SUB_ELEMENT(FWK_MODULE_IDX_SMCF, 0, 0);
+    ctx.source_ctx = source_ctx;
+    ctx.source_count = 1;
+
     /* Setup for smcf_service_process_new_sample() */
     print_is_on_flag = 0;
 
-    fwk_module_get_element_name_ExpectAndReturn(event.source_id, mgi_name);
     fwk_id_get_element_idx_ExpectAndReturn(event.source_id, 0);
 
     mli_count = 1;
@@ -763,15 +999,13 @@ void test_smcf_service_process_new_sample_amu(void)
         .source_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
     };
 
-    const char *mgi_name = "\0";
-
     /*
      * One MGI with two MLIs (both AMU) so get_counters() is called twice.
      * fake_amu_get_counters() succeeds once and then returns FWK_E_RANGE.
      */
     static struct mod_smcf_service_mli_conf mlis[2] = {
-        [0] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_AMU },
-        [1] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_AMU },
+        [0] = { .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_AMU },
+        [1] = { .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_AMU },
     };
 
     static struct mod_smcf_service_mgi_conf mgi_conf0 = {
@@ -813,7 +1047,6 @@ void test_smcf_service_process_new_sample_amu(void)
     /* Reset fake call counter so the first call returns FWK_SUCCESS */
     fake_amu_get_counter_count = 0;
 
-    fwk_module_get_element_name_ExpectAndReturn(event.source_id, mgi_name);
     fwk_id_get_element_idx_ExpectAndReturn(event.source_id, 0);
 
     mli_count = 2;
@@ -839,6 +1072,7 @@ void test_smcf_service_process_new_sample_amu_success_print_on(void)
     int status;
     size_t smcf_elem_count;
     size_t mli_count;
+    static struct smcf_service_source_ctx source_ctx[1];
 
     const struct fwk_event event = {
         .source_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
@@ -848,7 +1082,7 @@ void test_smcf_service_process_new_sample_amu_success_print_on(void)
 
     /* One MGI with one MLI (AMU) -> fake_amu_get_counters() succeeds */
     static struct mod_smcf_service_mli_conf mlis[1] = {
-        [0] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_AMU },
+        [0] = { .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_AMU },
     };
 
     static struct mod_smcf_service_mgi_conf mgi_conf0 = {
@@ -882,6 +1116,16 @@ void test_smcf_service_process_new_sample_amu_success_print_on(void)
         FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0, &mgi_conf0);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
+    memset(&source_ctx[0], 0, sizeof(source_ctx[0]));
+    source_ctx[0].desc.type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_AMU;
+    source_ctx[0].desc.smcf_mgi_id = event.source_id;
+    source_ctx[0].desc.payload_size_bytes =
+        NUM_OF_AMU_COUNTERS * MOD_SMCF_SERVICE_AMU_COUNTER_VALUE_SIZE;
+    source_ctx[0].desc.smcf_mli_id =
+        FWK_ID_SUB_ELEMENT(FWK_MODULE_IDX_SMCF, 0, 0);
+    ctx.source_ctx = source_ctx;
+    ctx.source_count = 1;
+
     /* Setup for smcf_service_process_new_sample() */
     ctx.amu_data_api = &fake_amu_api;
 
@@ -891,8 +1135,8 @@ void test_smcf_service_process_new_sample_amu_success_print_on(void)
     /* Ensure the single AMU call returns FWK_SUCCESS */
     fake_amu_get_counter_count = 0;
 
-    fwk_module_get_element_name_ExpectAndReturn(event.source_id, mgi_name);
     fwk_id_get_element_idx_ExpectAndReturn(event.source_id, 0);
+    fwk_module_get_element_name_ExpectAndReturn(event.source_id, mgi_name);
 
     mli_count = 1;
     fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
@@ -945,15 +1189,13 @@ void test_smcf_service_process_new_sample_sensor(void)
         .source_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
     };
 
-    const char *mgi_name = "\0";
-
     /*
      * One MGI with two MLIs (both SENSOR) so get_samples() is called twice.
      * fake_sensor_get_samples() succeeds once and then returns FWK_E_RANGE.
      */
     static struct mod_smcf_service_mli_conf mlis[2] = {
-        [0] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_SENSOR },
-        [1] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_SENSOR },
+        [0] = { .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_SENSOR },
+        [1] = { .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_SENSOR },
     };
 
     static struct mod_smcf_service_mgi_conf mgi_conf0 = {
@@ -995,7 +1237,6 @@ void test_smcf_service_process_new_sample_sensor(void)
     /* Reset fake call counter so the first call returns FWK_SUCCESS */
     fake_sensor_get_samples_call_count = 0;
 
-    fwk_module_get_element_name_ExpectAndReturn(event.source_id, mgi_name);
     fwk_id_get_element_idx_ExpectAndReturn(event.source_id, 0);
 
     mli_count = 2;
@@ -1021,6 +1262,7 @@ void test_smcf_service_process_new_sample_sensor_success_print_on(void)
     int status;
     size_t smcf_elem_count;
     size_t mli_count;
+    static struct smcf_service_source_ctx source_ctx[1];
 
     const struct fwk_event event = {
         .source_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0),
@@ -1030,7 +1272,7 @@ void test_smcf_service_process_new_sample_sensor_success_print_on(void)
 
     /* One MGI with one MLI (SENSOR) -> fake_sensor_get_samples() succeeds */
     static struct mod_smcf_service_mli_conf mlis[1] = {
-        [0] = { .type = MOD_SMCF_SERVICE_MONITOR_TYPE_IDX_SENSOR },
+        [0] = { .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_SENSOR },
     };
 
     static struct mod_smcf_service_mgi_conf mgi_conf0 = {
@@ -1064,6 +1306,16 @@ void test_smcf_service_process_new_sample_sensor_success_print_on(void)
         FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF_SERVICE, 0), 0, &mgi_conf0);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
+    memset(&source_ctx[0], 0, sizeof(source_ctx[0]));
+    source_ctx[0].desc.type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_SENSOR;
+    source_ctx[0].desc.smcf_mgi_id = event.source_id;
+    source_ctx[0].desc.payload_size_bytes =
+        NUM_OF_SENSOR_VALUES * MOD_SMCF_SERVICE_SENSOR_VALUE_SIZE;
+    source_ctx[0].desc.smcf_mli_id =
+        FWK_ID_SUB_ELEMENT(FWK_MODULE_IDX_SMCF, 0, 0);
+    ctx.source_ctx = source_ctx;
+    ctx.source_count = 1;
+
     /* Setup for smcf_service_process_new_sample() */
     ctx.sensor_data_api = &fake_sensor_api;
 
@@ -1073,8 +1325,8 @@ void test_smcf_service_process_new_sample_sensor_success_print_on(void)
     /* Ensure the single SENSOR call returns FWK_SUCCESS */
     fake_sensor_get_samples_call_count = 0;
 
-    fwk_module_get_element_name_ExpectAndReturn(event.source_id, mgi_name);
     fwk_id_get_element_idx_ExpectAndReturn(event.source_id, 0);
+    fwk_module_get_element_name_ExpectAndReturn(event.source_id, mgi_name);
 
     mli_count = 1;
     fwk_module_get_sub_element_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
@@ -1294,7 +1546,6 @@ void test_smcf_service_process_notification_new_sample_dispatch_and_propagate(
     event.source_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0);
 
     /* Expectations inside smcf_service_process_new_sample() */
-    fwk_module_get_element_name_ExpectAndReturn(event.source_id, "\0");
     fwk_id_get_element_idx_ExpectAndReturn(event.source_id, 0);
 
     /* Force early failure before any ctx.mgi_conf dereference */
@@ -1352,7 +1603,8 @@ void test_smcf_service_process_notification_pd_transition_dispatch_and_success(
  * - Notification ID to be matched to the PD transition notification.
  * - A start-sampling failure (via PD transition handling) to be propagated.
  */
-void test_smcf_service_process_notification_pd_transition_dispatch_and_fail(void)
+void test_smcf_service_process_notification_pd_transition_dispatch_and_fail(
+    void)
 {
     int status;
 
@@ -1400,7 +1652,7 @@ void test_smcf_service_process_notification_unknown_notification(void)
 
     /*
      * Any ID that isn't one of the two supported notification IDs.
-     * Using a service-module notification with an arbitrary idx is fine.
+     * Using a client-module notification with an arbitrary idx is fine.
      */
     event.id =
         FWK_ID_NOTIFICATION(FWK_MODULE_IDX_SMCF_SERVICE, (unsigned char)42);
@@ -1413,6 +1665,204 @@ void test_smcf_service_process_notification_unknown_notification(void)
     TEST_ASSERT_EQUAL(FWK_E_SUPPORT, status);
     TEST_ASSERT_EQUAL(0u, fake_start_sampling_count);
     TEST_ASSERT_EQUAL(0u, fake_stop_sampling_count);
+}
+
+static void seed_source_sample(
+    struct smcf_service_source_ctx *source,
+    const uint8_t *payload,
+    size_t payload_size)
+{
+    memset(source, 0, sizeof(*source));
+    memcpy(source->cache.payload, payload, payload_size);
+
+    source->desc.payload_size_bytes = payload_size;
+    source->desc.supports_timestamp = true;
+    source->cache.enabled = true;
+    source->cache.valid = true;
+    source->cache.sequence = 7;
+    source->cache.timestamp = 1234;
+
+    ctx.source_ctx = source;
+    ctx.source_count = 1;
+}
+
+/* Verify get_source_sample() copies cached payload and runtime status. */
+void test_smcf_service_get_source_sample_copies_payload_and_status(void)
+{
+    int status;
+    static struct smcf_service_source_ctx source_ctx[1];
+    const uint8_t expected[] = { 0x11, 0x22, 0x33, 0x44 };
+    uint8_t payload[sizeof(expected)] = { 0 };
+    struct mod_smcf_service_source_sample sample = {
+        .payload = payload,
+        .payload_size_bytes = sizeof(payload),
+    };
+
+    seed_source_sample(&source_ctx[0], expected, sizeof(expected));
+
+    status = smcf_service_get_source_sample(0, &sample);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, payload, sizeof(expected));
+    TEST_ASSERT_EQUAL(sizeof(expected), sample.payload_size_bytes);
+    TEST_ASSERT_EQUAL(1234, sample.timestamp);
+    TEST_ASSERT_EQUAL(7, sample.sequence);
+    TEST_ASSERT_TRUE(sample.valid);
+    TEST_ASSERT_TRUE(sample.enabled);
+    TEST_ASSERT_TRUE(sample.timestamp_enabled);
+}
+
+/*
+ * Verify PD OFF sampling stop makes the source readable but unavailable:
+ * disabled, invalid, timestamp cleared, and payload cleared.
+ */
+void test_smcf_service_get_source_sample_after_pd_off_returns_invalid_sample(
+    void)
+{
+    int status;
+    static struct smcf_service_source_ctx source_ctx[1];
+    const uint8_t cached[] = { 0x11, 0x22, 0x33, 0x44 };
+    uint8_t payload[sizeof(cached)] = { 0xAA, 0xAA, 0xAA, 0xAA };
+    const uint8_t zero_payload[sizeof(cached)] = { 0 };
+    struct mod_smcf_service_source_sample sample = {
+        .payload = payload,
+        .payload_size_bytes = sizeof(payload),
+    };
+
+    seed_source_sample(&source_ctx[0], cached, sizeof(cached));
+    source_ctx[0].desc.smcf_mgi_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, 0);
+    ctx.mgi_count = 1;
+    ctx.platform_sampling_api = &fake_sampling_api;
+
+    status = stop_sampling_all_mgis();
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(1u, fake_stop_sampling_count);
+
+    status = smcf_service_get_source_sample(0, &sample);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(zero_payload, payload, sizeof(payload));
+    TEST_ASSERT_EQUAL(sizeof(cached), sample.payload_size_bytes);
+    TEST_ASSERT_EQUAL(0, sample.timestamp);
+    TEST_ASSERT_EQUAL(0, sample.sequence);
+    TEST_ASSERT_FALSE(sample.valid);
+    TEST_ASSERT_FALSE(sample.enabled);
+    TEST_ASSERT_FALSE(sample.timestamp_enabled);
+}
+
+/*
+ * Verify timestamp_enabled is true only when the source is valid, enabled, and
+ * declares timestamp support.
+ */
+void test_smcf_service_get_source_sample_timestamp_enabled_matrix(void)
+{
+    struct timestamp_case {
+        bool valid;
+        bool enabled;
+        bool supports_timestamp;
+        bool expected_timestamp_enabled;
+    };
+    static const struct timestamp_case cases[] = {
+        { true, true, true, true },    { false, true, true, false },
+        { true, false, true, false },  { true, true, false, false },
+        { false, false, true, false },
+    };
+    int status;
+    size_t idx;
+    static struct smcf_service_source_ctx source_ctx[1];
+    const uint8_t cached[] = { 0x11, 0x22 };
+    uint8_t payload[sizeof(cached)] = { 0 };
+    struct mod_smcf_service_source_sample sample = {
+        .payload = payload,
+        .payload_size_bytes = sizeof(payload),
+    };
+
+    for (idx = 0; idx < FWK_ARRAY_SIZE(cases); idx++) {
+        seed_source_sample(&source_ctx[0], cached, sizeof(cached));
+        source_ctx[0].cache.valid = cases[idx].valid;
+        source_ctx[0].cache.enabled = cases[idx].enabled;
+        source_ctx[0].desc.supports_timestamp = cases[idx].supports_timestamp;
+        sample.payload_size_bytes = sizeof(payload);
+
+        status = smcf_service_get_source_sample(0, &sample);
+
+        TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+        TEST_ASSERT_EQUAL(
+            cases[idx].expected_timestamp_enabled, sample.timestamp_enabled);
+    }
+}
+
+/* Verify get_source_sample() rejects a caller sample with no payload buffer. */
+void test_smcf_service_get_source_sample_rejects_null_payload(void)
+{
+    int status;
+    static struct smcf_service_source_ctx source_ctx[1];
+    const uint8_t expected[] = { 0x11, 0x22, 0x33, 0x44 };
+    struct mod_smcf_service_source_sample sample = {
+        .payload = NULL,
+        .payload_size_bytes = sizeof(expected),
+    };
+
+    seed_source_sample(&source_ctx[0], expected, sizeof(expected));
+
+    status = smcf_service_get_source_sample(0, &sample);
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+}
+
+/* Verify get_source_sample() rejects an out-of-range source index. */
+void test_smcf_service_get_source_sample_rejects_invalid_source_idx(void)
+{
+    int status;
+    static struct smcf_service_source_ctx source_ctx[1];
+    const uint8_t expected[] = { 0x11, 0x22 };
+    uint8_t payload[sizeof(expected)] = { 0 };
+    struct mod_smcf_service_source_sample sample = {
+        .payload = payload,
+        .payload_size_bytes = sizeof(payload),
+    };
+
+    seed_source_sample(&source_ctx[0], expected, sizeof(expected));
+
+    status = smcf_service_get_source_sample(1, &sample);
+
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
+}
+
+/* Verify get_source_sample() rejects a caller payload buffer that is too small.
+ */
+void test_smcf_service_get_source_sample_rejects_short_payload(void)
+{
+    int status;
+    static struct smcf_service_source_ctx source_ctx[1];
+    const uint8_t expected[] = { 0x11, 0x22, 0x33, 0x44 };
+    uint8_t payload[sizeof(expected) - 1] = { 0 };
+    struct mod_smcf_service_source_sample sample = {
+        .payload = payload,
+        .payload_size_bytes = sizeof(payload),
+    };
+
+    seed_source_sample(&source_ctx[0], expected, sizeof(expected));
+
+    status = smcf_service_get_source_sample(0, &sample);
+
+    TEST_ASSERT_EQUAL(FWK_E_SIZE, status);
+}
+
+/* Verify get_source_desc() rejects an out-of-range source index. */
+void test_smcf_service_get_source_desc_rejects_invalid_source_idx(void)
+{
+    int status;
+    static struct smcf_service_source_ctx source_ctx[1];
+    struct mod_smcf_service_source_desc desc;
+    const uint8_t expected[] = { 0x11 };
+
+    seed_source_sample(&source_ctx[0], expected, sizeof(expected));
+
+    status = smcf_service_get_source_desc(1, &desc);
+
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
 }
 
 /**
@@ -1442,6 +1892,34 @@ void test_smcf_service_process_bind_request_control_api_success(void)
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL_PTR(&smcf_service_ctrl_api, api);
+}
+
+/**
+ * @brief Verify bind request processing returns the module source API when the
+ *        requested API index is the source API.
+ *
+ * Expects:
+ * - API index decode to identify the source API.
+ * - Returned API pointer to be `&smcf_service_source_api`.
+ * - Function returns `FWK_SUCCESS`.
+ */
+void test_smcf_service_process_bind_request_source_api_success(void)
+{
+    int status;
+    const void *api = NULL;
+
+    fwk_id_t requester_id = FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_SERVICE);
+    fwk_id_t pd_id = FWK_ID_NONE;
+    fwk_id_t api_id = FWK_ID_API(FWK_MODULE_IDX_SMCF_SERVICE, 0);
+
+    fwk_id_get_api_idx_ExpectAndReturn(
+        api_id, (unsigned int)MOD_SMCF_SERVICE_API_IDX_SOURCE);
+
+    status =
+        smcf_service_process_bind_request(requester_id, pd_id, api_id, &api);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_PTR(&smcf_service_source_api, api);
 }
 
 /**
@@ -1684,6 +2162,7 @@ int smcf_service_test_main(void)
     RUN_TEST(test_smcf_service_init_success_zero_elements);
     RUN_TEST(test_smcf_service_init_fail_invalid_element_count);
     RUN_TEST(test_smcf_service_element_init);
+    RUN_TEST(test_smcf_service_element_init_fail_mgi_id_mismatch);
     RUN_TEST(test_smcf_service_start_sampling_all_mgis_success);
     RUN_TEST(test_smcf_service_start_sampling_all_mgis_fail);
     RUN_TEST(test_smcf_service_start_sampling_all_mgis_zero_mgis);
@@ -1692,11 +2171,16 @@ int smcf_service_test_main(void)
     RUN_TEST(test_smcf_service_stop_sampling_all_mgis_zero_mgis);
     RUN_TEST(test_smcf_service_toggle_print);
     RUN_TEST(test_smcf_platform_bind_round1);
+    RUN_TEST(test_smcf_service_bind_element_round0_success);
     RUN_TEST(test_smcf_service_bind_round0_success);
     RUN_TEST(test_smcf_service_bind_fail_bind_to_smcf_platform);
-    RUN_TEST(test_smcf_service_bind_fail_bind_to_smcf);
     RUN_TEST(test_smcf_service_bind_fail_bind_to_amu_smcf_drv);
     RUN_TEST(test_smcf_service_bind_fail_bind_to_sensor_smcf_drv);
+    RUN_TEST(test_smcf_service_bind_fail_null_mli_config);
+    RUN_TEST(test_smcf_service_bind_fail_invalid_mli_type);
+    RUN_TEST(test_smcf_service_bind_fail_zero_payload_size);
+    RUN_TEST(test_smcf_service_bind_fail_sensor_with_amu_payload_size);
+    RUN_TEST(test_smcf_service_bind_fail_amu_with_sensor_payload_size);
     RUN_TEST(test_smcf_service_process_new_sample_fail_get_sub_element_count);
     RUN_TEST(test_smcf_service_process_new_sample_fail_mgi_idx_out_of_range);
     RUN_TEST(test_smcf_service_process_new_sample_fail_unsupported_mli_type);
@@ -1716,7 +2200,16 @@ int smcf_service_test_main(void)
     RUN_TEST(
         test_smcf_service_process_notification_pd_transition_dispatch_and_fail);
     RUN_TEST(test_smcf_service_process_notification_unknown_notification);
+    RUN_TEST(test_smcf_service_get_source_sample_copies_payload_and_status);
+    RUN_TEST(
+        test_smcf_service_get_source_sample_after_pd_off_returns_invalid_sample);
+    RUN_TEST(test_smcf_service_get_source_sample_timestamp_enabled_matrix);
+    RUN_TEST(test_smcf_service_get_source_sample_rejects_null_payload);
+    RUN_TEST(test_smcf_service_get_source_sample_rejects_invalid_source_idx);
+    RUN_TEST(test_smcf_service_get_source_sample_rejects_short_payload);
+    RUN_TEST(test_smcf_service_get_source_desc_rejects_invalid_source_idx);
     RUN_TEST(test_smcf_service_process_bind_request_control_api_success);
+    RUN_TEST(test_smcf_service_process_bind_request_source_api_success);
     RUN_TEST(test_smcf_service_process_bind_request_invalid_api_fails);
     RUN_TEST(test_smcf_service_start_element_id_returns_success);
     RUN_TEST(test_smcf_service_start_get_element_count_fail);
