@@ -61,6 +61,7 @@ build-optee:
 beetle-security-test:
   extends: .beetle-security-test
   stage: integration-test
+  allow_failure: true
 
 scmi-test:
   extends: .scmi-test

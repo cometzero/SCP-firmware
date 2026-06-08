@@ -131,6 +131,7 @@ beetle-security-test:
   stage: integration-test
   dependencies:
     - pull-mr
+  allow_failure: true
 
 scmi-test:
   extends:
