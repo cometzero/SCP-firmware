@@ -27,17 +27,24 @@ required:
 [Python 3]: https://www.python.org/downloads/release/python-31016/
 [CMake]: https://cmake.org/
 
-Additionally, the firmware may be built using one of three compilers:
+Additionally, the firmware may be built using the toolchains supported by the
+selected firmware. The commonly supported toolchains are:
 
 - [GNU Arm Embedded Toolchain] (*10.3-2021.10* or later)
 - [Arm Compiler 6] (*6.20* or later)
 - [LLVM Toolchain] (*19.1.5*)
+
+ATfE support is currently provided for the RD-Aspen SCP-firmware component:
+
+- [Arm Toolchain for Embedded (ATfE)] (*22.1.0*)
 
 [GNU Arm Embedded Toolchain]:
 https://developer.arm.com/open-source/gnu-toolchain/gnu-rm
 [Arm Compiler 6]:
 https://developer.arm.com/tools-and-software/embedded/arm-compiler/downloads/version-6
 [LLVM Toolchain]: https://releases.llvm.org/download.html
+[Arm Toolchain for Embedded (ATfE)]:
+https://github.com/arm/arm-toolchain/releases/tag/release-22.1.0-ATfE
 
 
 If building using the LLVM toolchain, the [GNU Arm Embedded Toolchain] is also
@@ -239,6 +246,23 @@ which acts as a proxy for the necessary toolchain components.
 
 ```sh
 LLVM_SYSROOT_CC=arm-none-eabi-gcc
+```
+
+<a name="building-with-atfe"></a>
+### Building with ATfE
+
+ATfE support is component-scoped. In this repository, ATfE is currently
+selected for the RD-Aspen SCP-firmware component. Other firmware components
+continue to use their existing supported toolchain paths.
+
+ATfE builds require the ATfE `bin` directory to be available in `PATH`.
+Firmware support requires a `Toolchain-ATfE.cmake` file in the firmware
+directory.
+
+For the RD-Aspen SCP-firmware component, select ATfE with:
+
+```sh
+make -f Makefile.cmake PRODUCT=automotive-rd/rdaspen TOOLCHAIN=ATfE firmware-si0_ramfw
 ```
 
 ## Running the SCP firmware on SGI and Neoverse Reference Design platforms

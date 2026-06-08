@@ -406,6 +406,10 @@ basis, and the toolchains supported by the firmware are given by
 `Toolchain-${SCP_TOOLCHAIN}.cmake` files found in the firmware.
 
 When `SCP_TOOLCHAIN` is set as `Clang` `SCP_LLVM_SYSROOT_CC` must be defined.
+When `SCP_TOOLCHAIN` is set to `ATfE`, the ATfE tools must be discoverable
+through `PATH`. ATfE support is firmware-specific and requires a
+`Toolchain-ATfE.cmake` file in the firmware directory. In this repository,
+ATfE is currently selected for the RD-Aspen SCP-firmware component.
 
 For example, a firmware supporting both GCC and Arm Compiler 6 may offer a `GNU`
 toolchain and an `ArmClang` toolchain (`Toolchain-GNU.cmake` and
@@ -422,6 +426,14 @@ Or for Arm Compiler 6:
 ```sh
 $ cmake "${SCP_SOURCE_DIR}" -B "${SCP_BUILD_DIR}" \
   -DSCP_TOOLCHAIN:STRING="ArmClang"
+  ...
+```
+
+For firmware that supports ATfE:
+
+```sh
+$ cmake "${SCP_SOURCE_DIR}" -B "${SCP_BUILD_DIR}" \
+  -DSCP_TOOLCHAIN:STRING="ATfE"
   ...
 ```
 
@@ -448,11 +460,15 @@ of the root directory.
 
 ### Change toolchain files
 
-First, the `Toolchain-(GNU/Clang/ArmClang).cmake` file for the product needs to be
+First, the `Toolchain-(GNU/Clang/ArmClang/ATfE).cmake` file for the product needs to be
 changed. The variable `${CMAKE_CURRENT_LIST_DIR}` used in the Toolchain file will
 point to a directory in the external product directory as opposed to the
-SCP-firmware root directory. So, the `Toolchain-(GNU/Clang/ArmClang).cmake` 
+SCP-firmware root directory. So, the `Toolchain-(GNU/Clang/ArmClang/ATfE).cmake`
 file should be changed to something similar to the following:
+
+Only add `Toolchain-ATfE.cmake` for a firmware that explicitly supports ATfE.
+The presence of ATfE support for one firmware does not enable ATfE for all
+products.
 
 ```
 include_guard()

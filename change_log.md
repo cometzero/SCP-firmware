@@ -23,6 +23,10 @@ New features
 - Interface:
     - address_remapper: Move to the common interface.
 
+- Tools:
+    - Add Arm Toolchain for Embedded (ATfE) support for the RD-Aspen
+        SCP-firmware component.
+
 - Modules:
     - mpmm_v2.
     - power_capping.

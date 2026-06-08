@@ -274,10 +274,13 @@ the firmware runs exclusively at secure EL2, while for Armv8-A, the firmware can
 transition from EL3 to EL2 as needed. The EL1/0 environment is not initialized
 by default.
 
-Newlib is required to use certain SCP-firmware features on AArch64 that require
-early initialization, such as notifications.
+Newlib, or ATfE's LLVM-libc when building with ATfE, is required to use certain
+SCP-firmware features on AArch64 that require early initialization, such as
+notifications.
 
-Both GCC and Clang are supported, but not Arm Clang.
+GCC and Clang are supported for AArch64. The RD-Aspen SCP-firmware component
+also supports ATfE through its `Toolchain-ATfE.cmake` file. Arm Clang is not
+supported for AArch64.
 
 ### Interrupt handling
 

@@ -44,6 +44,8 @@ Functionality
     - Voltage domain management
 - System Control and Management Interface (SCMI, platform-side)
 - Support for the GNU Arm Embedded, Arm Compiler 6 and LLVM toolchains
+- Arm Toolchain for Embedded (ATfE) support for the RD-Aspen SCP-firmware
+  component
 - Support for platforms with several control processors
 - Interactive debugging (with Command Line Interface)
 
@@ -97,4 +99,3 @@ maintainers.md).
 
 To request support please contact Arm by email at support@arm.com. Arm licensees
 may also contact Arm via their partner managers.
-

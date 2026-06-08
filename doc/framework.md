@@ -90,6 +90,10 @@ optionally choose to use standard newlib or newlib-nano (optimized for code
 size) as prebuilt C library (using set(SCP_ENABLE_NEWLIB_NANO TRUE/FALSE)) in
 the same Firmware.cmake file.
 
+Firmwares that support Arm Toolchain for Embedded (ATfE) provide a
+Toolchain-ATfE.cmake file. ATfE support is firmware-specific; in this
+repository it is currently provided for the RD-Aspen SCP-firmware component.
+
 An example of a simple firmware directory which contains configuration files for
 two modules, 3 CMake files and the header file fmw_memory.h which defines values
 consumed by the linker script.
