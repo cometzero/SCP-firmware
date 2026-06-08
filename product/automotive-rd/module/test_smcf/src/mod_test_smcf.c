@@ -21,16 +21,17 @@
 
 #define MOD_NAME "[TEST_SMCF] "
 
-static struct mod_smcf_service_control_api *ctrl_api;
+static struct mod_smcf_service_debug_api *debug_api;
 
 static int run(
     unsigned int case_idx,
     unsigned int step_idx,
     const struct fwk_event *event)
 {
-    int status = ctrl_api->toggle_print();
+    int status = debug_api->toggle_print();
     FWK_LOG_INFO(MOD_NAME "Set SMCF print to %s", status ? "on" : "off");
     (void)status; /* Avoid unused variable warning */
+
     return FWK_SUCCESS;
 }
 
@@ -91,9 +92,8 @@ static int test_smcf_bind(fwk_id_t id, unsigned int round)
 
     status = fwk_module_bind(
         FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_SERVICE),
-        FWK_ID_API(
-            FWK_MODULE_IDX_SMCF_SERVICE, MOD_SMCF_SERVICE_API_IDX_CONTROL),
-        &ctrl_api);
+        FWK_ID_API(FWK_MODULE_IDX_SMCF_SERVICE, MOD_SMCF_SERVICE_API_IDX_DEBUG),
+        &debug_api);
     if (status != FWK_SUCCESS) {
         fwk_unexpected();
         return status;

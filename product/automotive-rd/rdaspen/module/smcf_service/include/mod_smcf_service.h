@@ -24,8 +24,11 @@
  * \brief Indices of the interfaces exposed by the module.
  */
 enum mod_smcf_service_api_idx {
-    MOD_SMCF_SERVICE_API_IDX_CONTROL, /* Control API for tests/bring-up. */
+    MOD_SMCF_SERVICE_API_IDX_CONTROL, /* Sampling control API. */
     MOD_SMCF_SERVICE_API_IDX_SOURCE, /* Source API for service consumers. */
+#ifdef BUILD_HAS_DEBUGGER
+    MOD_SMCF_SERVICE_API_IDX_DEBUG, /* Debug API for test/debug flows. */
+#endif /* BUILD_HAS_DEBUGGER */
     MOD_SMCF_SERVICE_API_COUNT, /* Number of exposed APIs. */
 };
 
@@ -47,10 +50,19 @@ struct mod_smcf_service_control_api {
 
     /*! Stop sampling on all configured MGIs. */
     int (*stop_sampling_all_mgis)(void);
+};
 
-    /*! Toggle sample printing for bring-up and integration test use. */
+#ifdef BUILD_HAS_DEBUGGER
+/*!
+ *  \brief Debug API
+ */
+struct mod_smcf_service_debug_api {
+    /*!
+     * Toggle sample printing for integration-test, unit-test, and debug flows.
+     */
     int (*toggle_print)(void);
 };
+#endif /* BUILD_HAS_DEBUGGER */
 
 /*!
  * \brief Source description exported by the service.

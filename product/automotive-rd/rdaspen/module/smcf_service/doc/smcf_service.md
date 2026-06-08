@@ -15,12 +15,13 @@ The current implementation provides:
 - an RD-Aspen static source catalog built from product configuration
 - one source entry per exported MGI/MLI stream
 - a read-oriented source API for generic `<client>` modules
-- a control API retained for bring-up and integration-test use
+- a control API retained for service-wide sampling control
 - AMU and Sensor refresh paths using the existing SMCF driver APIs
 - local service-owned cache entries for payload, sequence, timestamp, and state
 - SMCF sample-ready notification handling
 - power-domain transition handling for start and stop of MGI sampling
-- optional sample printing for existing test and debug flows
+- debugger-only sample printing for integration-test, unit-test, and debug
+  flows
 
 The source API is intentionally generic. It does not expose client-specific
 identifiers, shared-memory layout, protocol formats, or setter functions.
@@ -65,6 +66,12 @@ The start and collection phases are separate:
 
 `<client>` modules are not part of the SMCF refresh loop. A `<client>` reads a
 snapshot later through the source API.
+
+The sampling control and debugger-only print path are shown separately:
+
+![SMCF service sampling control](smcf_service_sampling_control.drawio.svg)
+
+[smcf_service_sampling_control.drawio.svg](smcf_service_sampling_control.drawio.svg)
 
 ## 3. Source Model
 
@@ -196,13 +203,12 @@ When notifications are enabled, the module subscribes to:
 
 ### 6.1 Control API
 
-The control API is retained for bring-up and integration-test flows:
+The control API is retained for service-wide sampling control:
 
 ```c
 struct mod_smcf_service_control_api {
     int (*start_sampling_all_mgis)(void);
     int (*stop_sampling_all_mgis)(void);
-    int (*toggle_print)(void);
 };
 ```
 
@@ -210,7 +216,6 @@ The control API performs service-wide actions:
 
 - `start_sampling_all_mgis()` starts sampling on every configured MGI.
 - `stop_sampling_all_mgis()` stops sampling on every configured MGI.
-- `toggle_print()` toggles service-side sample printing (used by tests).
 
 This API is global to the service. A `<client>` should not use it unless that
 client owns the platform policy for starting or stopping all exposed sources.
@@ -234,7 +239,23 @@ struct mod_smcf_service_source_api {
 The source API provides read access to the source catalog and to caller-owned
 sample copies. It does not expose service-owned cache pointers.
 
-### 6.3 Source Sample
+### 6.3 Debug API
+
+The debug API is compiled only when `BUILD_HAS_DEBUGGER` is enabled. It is used
+for integration-test, unit-test, and debug flows, and is not part of the
+release-build API surface:
+
+```c
+struct mod_smcf_service_debug_api {
+    int (*toggle_print)(void);
+};
+```
+
+- `toggle_print()` toggles service-side sample printing for integration-test,
+  unit-test, and debug flows.
+- Release builds do not expose `MOD_SMCF_SERVICE_API_IDX_DEBUG`.
+
+### 6.4 Source Sample
 
 The source sample structure combines the copied payload and runtime state:
 
@@ -396,7 +417,8 @@ The returned `timestamp_enabled` field is true only when:
 
 ## 9. Debug and Validation Behavior
 
-The original print path is preserved for bring-up and integration tests.
+The original print path is preserved for integration-test, unit-test, and debug
+flows.
 Printing is now separated from capture. The service first refreshes the source
 cache and then optionally prints the cached sample.
 
@@ -499,7 +521,7 @@ configuration and any `<client>` mapping that consumes the affected sources.
 | `smcf_service_init()` | Validates element count and allocates module-level tables. |
 | `smcf_service_element_init()` | Stores per-MGI configuration. |
 | `smcf_service_bind()` | Builds the source catalog and binds low-level APIs. |
-| `smcf_service_process_bind_request()` | Provides the control or source API. |
+| `smcf_service_process_bind_request()` | Provides the control, source, or debug API. |
 | `smcf_service_start()` | Subscribes to SMCF and power-domain notifications. |
 | `smcf_service_process_new_sample()` | Refreshes cached samples for the notifying MGI. |
 | `smcf_service_process_pd_transition()` | Starts or stops MGI sampling on power transitions. |
@@ -510,6 +532,7 @@ configuration and any `<client>` mapping that consumes the affected sources.
 
 ```c
 const struct mod_smcf_service_control_api *ctrl_api;
+const struct mod_smcf_service_debug_api *debug_api;
 
 fwk_module_bind(
     FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_SERVICE),
@@ -519,7 +542,15 @@ fwk_module_bind(
     &ctrl_api);
 
 ctrl_api->start_sampling_all_mgis();
-ctrl_api->toggle_print();
+
+fwk_module_bind(
+    FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_SERVICE),
+    FWK_ID_API(
+        FWK_MODULE_IDX_SMCF_SERVICE,
+        MOD_SMCF_SERVICE_API_IDX_DEBUG),
+    &debug_api);
+
+debug_api->toggle_print();
 ```
 
 ### 12.2 Generic `<client>` Source Flow

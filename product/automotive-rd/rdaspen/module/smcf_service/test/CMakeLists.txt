@@ -33,4 +33,6 @@ list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/sensor/include)
 
 include(${SCP_ROOT}/unit_test/module_common.cmake)
 
-target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC "BUILD_HAS_NOTIFICATION")
+target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC
+    "BUILD_HAS_DEBUGGER"
+    "BUILD_HAS_NOTIFICATION")

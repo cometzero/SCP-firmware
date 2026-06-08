@@ -1923,6 +1923,34 @@ void test_smcf_service_process_bind_request_source_api_success(void)
 }
 
 /**
+ * @brief Verify bind request processing returns the debug API when the
+ *        requested API index is the debugger-only API.
+ *
+ * Expects:
+ * - API index decode to identify the debug API.
+ * - Returned API pointer to be `&smcf_service_debug_api`.
+ * - Function returns `FWK_SUCCESS`.
+ */
+void test_smcf_service_process_bind_request_debug_api_success(void)
+{
+    int status;
+    const void *api = NULL;
+
+    fwk_id_t requester_id = FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_SERVICE);
+    fwk_id_t pd_id = FWK_ID_NONE;
+    fwk_id_t api_id = FWK_ID_API(FWK_MODULE_IDX_SMCF_SERVICE, 0);
+
+    fwk_id_get_api_idx_ExpectAndReturn(
+        api_id, (unsigned int)MOD_SMCF_SERVICE_API_IDX_DEBUG);
+
+    status =
+        smcf_service_process_bind_request(requester_id, pd_id, api_id, &api);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_PTR(&smcf_service_debug_api, api);
+}
+
+/**
  * @brief Verify bind request processing rejects unsupported API indices and
  *        does not modify the provided API pointer.
  *
@@ -2210,6 +2238,7 @@ int smcf_service_test_main(void)
     RUN_TEST(test_smcf_service_get_source_desc_rejects_invalid_source_idx);
     RUN_TEST(test_smcf_service_process_bind_request_control_api_success);
     RUN_TEST(test_smcf_service_process_bind_request_source_api_success);
+    RUN_TEST(test_smcf_service_process_bind_request_debug_api_success);
     RUN_TEST(test_smcf_service_process_bind_request_invalid_api_fails);
     RUN_TEST(test_smcf_service_start_element_id_returns_success);
     RUN_TEST(test_smcf_service_start_get_element_count_fail);

@@ -50,7 +50,9 @@
          SMCF_SERVICE_SENSOR_PAYLOAD_BYTES : \
          SMCF_SERVICE_AMU_PAYLOAD_BYTES)
 
+#ifdef BUILD_HAS_DEBUGGER
 static bool print_is_on_flag;
+#endif /* BUILD_HAS_DEBUGGER */
 
 #ifdef BUILD_HAS_NOTIFICATION
 static fwk_id_t pd_transition_notification_id = FWK_ID_NOTIFICATION_INIT(
@@ -135,12 +137,6 @@ static bool smcf_service_source_matches_mli(
         FWK_ID_SUB_ELEMENT(FWK_MODULE_IDX_SMCF, mgi_idx, mli_idx);
 
     return source->desc.smcf_mli_id.value == smcf_mli_id.value;
-}
-
-static unsigned int smcf_service_source_mli_idx(
-    const struct smcf_service_source_ctx *source)
-{
-    return source->desc.smcf_mli_id.sub_element.sub_element_idx;
 }
 
 /*!
@@ -326,8 +322,15 @@ static int smcf_service_get_source_sample(
 }
 
 /*!
- * \brief Print a cached measurement payload for the SMCF bring-up debug path.
+ * \brief Print a cached measurement payload for test and debug flows.
  */
+#ifdef BUILD_HAS_DEBUGGER
+static unsigned int smcf_service_source_mli_idx(
+    const struct smcf_service_source_ctx *source)
+{
+    return source->desc.smcf_mli_id.sub_element.sub_element_idx;
+}
+
 static void smcf_service_print_cached_source(
     const struct smcf_service_source_ctx *source)
 {
@@ -384,6 +387,7 @@ static void smcf_service_print_cached_source(
         break;
     }
 }
+#endif /* BUILD_HAS_DEBUGGER */
 
 /*!
  * \brief Capture one AMU-backed source into the runtime cache.
@@ -463,9 +467,13 @@ static int smcf_service_refresh_source_internal(
         return FWK_E_SUPPORT;
     }
 
+#ifdef BUILD_HAS_DEBUGGER
     if ((status == FWK_SUCCESS) && allow_print && print_is_on_flag) {
         smcf_service_print_cached_source(source);
     }
+#else
+    (void)allow_print;
+#endif /* BUILD_HAS_DEBUGGER */
 
     return status;
 }
@@ -554,18 +562,20 @@ static int stop_sampling_all_mgis(void)
 }
 
 /*!
- * \brief Toggle sample printing for the bring-up and integration-test flow.
+ * \brief Toggle sample printing for integration-test, unit-test, and debug
+ *      flows.
  */
+#ifdef BUILD_HAS_DEBUGGER
 static int toggle_print(void)
 {
     print_is_on_flag = !print_is_on_flag;
     return print_is_on_flag;
 }
+#endif /* BUILD_HAS_DEBUGGER */
 
 static const struct mod_smcf_service_control_api smcf_service_ctrl_api = {
     .start_sampling_all_mgis = start_sampling_all_mgis,
     .stop_sampling_all_mgis = stop_sampling_all_mgis,
-    .toggle_print = toggle_print,
 };
 
 static const struct mod_smcf_service_source_api smcf_service_source_api = {
@@ -573,6 +583,12 @@ static const struct mod_smcf_service_source_api smcf_service_source_api = {
     .get_source_desc = smcf_service_get_source_desc,
     .get_source_sample = smcf_service_get_source_sample,
 };
+
+#ifdef BUILD_HAS_DEBUGGER
+static const struct mod_smcf_service_debug_api smcf_service_debug_api = {
+    .toggle_print = toggle_print,
+};
+#endif /* BUILD_HAS_DEBUGGER */
 
 static int smcf_service_init(
     fwk_id_t module_id,
@@ -797,6 +813,12 @@ static int smcf_service_process_bind_request(
     case MOD_SMCF_SERVICE_API_IDX_SOURCE:
         *api = &smcf_service_source_api;
         break;
+
+#ifdef BUILD_HAS_DEBUGGER
+    case MOD_SMCF_SERVICE_API_IDX_DEBUG:
+        *api = &smcf_service_debug_api;
+        break;
+#endif /* BUILD_HAS_DEBUGGER */
 
     default:
         return FWK_E_PARAM;
