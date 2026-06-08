@@ -30,6 +30,7 @@ static int run(
 {
     int status = ctrl_api->toggle_print();
     FWK_LOG_INFO(MOD_NAME "Set SMCF print to %s", status ? "on" : "off");
+    (void)status; /* Avoid unused variable warning */
     return FWK_SUCCESS;
 }
 
