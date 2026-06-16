@@ -9,28 +9,22 @@
  */
 
 #include "si0_cfgd_scmi.h"
+#include "si0_mmap.h"
 
 #include <mod_scmi_telemetry.h>
 
-#include <fwk_align.h>
 #include <fwk_assert.h>
 #include <fwk_module.h>
 
-#define SI0_TELEMETRY_SHMTI_ID   0U
-#define SI0_TELEMETRY_SHMTI_SIZE 256U
-
-/*!
- * \brief SHMTI backing store for protocol bring-up.
- *
- * This temporary buffer lets the SCMI telemetry protocol expose one
- * valid SHMTI region before Aspen-specific DE population and SMCF-backed data
- * flow are reintroduced.
- */
-static alignas(uint64_t) uint8_t
-    si0_telemetry_shmti_buffer[SI0_TELEMETRY_SHMTI_SIZE];
+#define SI0_TELEMETRY_SHMTI_ID 0U
 
 static_assert(
-    (SI0_TELEMETRY_SHMTI_SIZE % sizeof(uint64_t)) == 0U,
+    (SI0_AP_SCMI_TELEMETRY_SHMTI_SRAM_SHARED_NONSECURE_BASE %
+     sizeof(uint64_t)) == 0U,
+    "Telemetry SHMTI base must be 8-byte aligned");
+
+static_assert(
+    (SI0_AP_SCMI_TELEMETRY_SHMTI_SIZE % sizeof(uint64_t)) == 0U,
     "Telemetry SHMTI size must be a multiple of 8 bytes");
 
 /*!
@@ -39,20 +33,18 @@ static_assert(
 static const struct mod_telemetry_shmti_info telemetry_shmti_list[] = {
     [0] = {
         .shmti_id = SI0_TELEMETRY_SHMTI_ID,
-        .start_addr = (uintptr_t)si0_telemetry_shmti_buffer,
-        .length = sizeof(si0_telemetry_shmti_buffer),
+        .start_addr = SI0_AP_SCMI_TELEMETRY_SHMTI_SRAM_SHARED_NONSECURE_BASE,
+        .length = SI0_AP_SCMI_TELEMETRY_SHMTI_SIZE,
     },
 };
 
 /*!
  * \brief Agent-local SHMTI view used by the protocol for address reporting.
- *
- * Note: Right now, every agent sees the same SHMTI placeholder region.
  */
 static const struct mod_scmi_telemetry_agent_shmti_config telemetry_shmtis[] = {
     [0] = {
         .shmti_id = SI0_TELEMETRY_SHMTI_ID,
-        .start_addr = (uint64_t)(uintptr_t)si0_telemetry_shmti_buffer,
+        .start_addr = SI0_AP_SCMI_TELEMETRY_SHMTI_AP_VIEW_PHY_ADDR,
     },
 };
 
@@ -72,9 +64,9 @@ static const struct mod_scmi_telemetry_device no_devices[] = {
 /*!
  * \brief Per-agent protocol view for the minimal telemetry enablement.
  *
- * All current Aspen agents are wired to the same placeholder SHMTI region,
- * while the DE/device tables remain empty until a real telemetry source
- * adapter is introduced.
+ * All current Aspen agents are wired to the same SHMTI region, while the
+ * DE/device tables remain empty until a real telemetry source adapter is
+ * introduced.
  */
 static const struct mod_scmi_telemetry_agent telemetry_agent_table
     [SI0_SCMI_AGENT_IDX_COUNT] = {

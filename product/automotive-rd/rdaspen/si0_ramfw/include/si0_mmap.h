@@ -253,6 +253,8 @@ static_assert(
  * HIPC         : offset 0x00000, size 512 KiB
  * SCMI payload : offset 0x80000, size 4 KiB
  * RAS CPER     : offset 0x81000, size 64 KiB
+ * Unreserved   : offset 0x91000, size 428 KiB
+ * Telemetry    : offset 0xFC000, size 16 KiB
  */
 
 /* Non-secure Shared SRAM physical base between AP and SI0 */
@@ -281,6 +283,17 @@ static_assert(
     (SI0_AP_SCMI_PAYLOAD_AP_VIEW_PHY_ADDR + \
      SI0_AP_SCMI_PAYLOAD_SRAM_SHARED_NONSECURE_SIZE)
 
+/* Non secure shared memory between AP and SI0 SCMI Telemetry SHMTI/TDCF */
+#define SI0_AP_SCMI_TELEMETRY_SHMTI_SRAM_SHARED_NONSECURE_OFFSET (0x000FC000UL)
+#define SI0_AP_SCMI_TELEMETRY_SHMTI_SRAM_SHARED_NONSECURE_BASE \
+    (SI0_ATW7_AP_PERIPHERAL_NS_SRAM_BASE + \
+     SI0_AP_SCMI_TELEMETRY_SHMTI_SRAM_SHARED_NONSECURE_OFFSET)
+#define SI0_AP_SCMI_TELEMETRY_SHMTI_SIZE (16 * FWK_KIB)
+
+#define SI0_AP_SCMI_TELEMETRY_SHMTI_AP_VIEW_PHY_ADDR \
+    (SI0_AP_PERIPHERAL_SRAM_NS_PHYS_BASE + \
+     SI0_AP_SCMI_TELEMETRY_SHMTI_SRAM_SHARED_NONSECURE_OFFSET)
+
 #ifndef __ASSEMBLER__
 #    define SI0_AP_PERIPHERAL_NS_SRAM_END \
         (SI0_ATW7_AP_PERIPHERAL_NS_SRAM_BASE + \
@@ -294,6 +307,9 @@ static_assert(
 #    define SI0_AP_RAS_CPER_SRAM_SHARED_NONSECURE_END \
         (SI0_AP_RAS_CPER_SRAM_SHARED_NONSECURE_BASE + \
          SI0_AP_RAS_CPER_SRAM_SHARED_NONSECURE_SIZE)
+#    define SI0_AP_SCMI_TELEMETRY_SHMTI_SRAM_SHARED_NONSECURE_END \
+        (SI0_AP_SCMI_TELEMETRY_SHMTI_SRAM_SHARED_NONSECURE_BASE + \
+         SI0_AP_SCMI_TELEMETRY_SHMTI_SIZE)
 
 static_assert(
     SI0_AP_HIPC_SRAM_SHARED_NONSECURE_END <= SI0_AP_PERIPHERAL_NS_SRAM_END,
@@ -309,6 +325,11 @@ static_assert(
     "RAS CPER region must fit in AP peripheral NS SRAM");
 
 static_assert(
+    SI0_AP_SCMI_TELEMETRY_SHMTI_SRAM_SHARED_NONSECURE_END <=
+        SI0_AP_PERIPHERAL_NS_SRAM_END,
+    "SCMI TELEMETRY SHMTI region must fit in AP peripheral NS SRAM");
+
+static_assert(
     SI0_AP_HIPC_SRAM_SHARED_NONSECURE_END <=
         SI0_AP_SCMI_PAYLOAD_SRAM_SHARED_NONSECURE_BASE,
     "HIPC region must not overlap SCMI payload region");
@@ -317,6 +338,11 @@ static_assert(
     SI0_AP_SCMI_PAYLOAD_SRAM_SHARED_NONSECURE_END <=
         SI0_AP_RAS_CPER_SRAM_SHARED_NONSECURE_BASE,
     "SCMI payload region must not overlap RAS CPER region");
+
+static_assert(
+    SI0_AP_RAS_CPER_SRAM_SHARED_NONSECURE_END <=
+        SI0_AP_SCMI_TELEMETRY_SHMTI_SRAM_SHARED_NONSECURE_BASE,
+    "RAS CPER region must not overlap SCMI TELEMETRY SHMTI region");
 #endif
 
 /*
