@@ -50,6 +50,7 @@ cscope.*
 
 # Visual Studio Code IDE
 .vscode/
+*.code-workspace
 
 # Docker
 
