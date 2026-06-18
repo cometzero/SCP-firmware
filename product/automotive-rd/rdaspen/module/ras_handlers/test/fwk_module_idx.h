@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -13,6 +13,7 @@
 enum fwk_module_idx {
     FWK_MODULE_IDX_RAS_HANDLERS,
     FWK_MODULE_IDX_TEST_MODULE,
+    FWK_MODULE_IDX_PL011,
     FWK_MODULE_IDX_SSU,
     FWK_MODULE_IDX_COUNT,
 };

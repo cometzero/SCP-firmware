@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -17,6 +17,7 @@ enum fmu_device {
     SCP_FMU_2,
     SCP_FMU_COUNT,
 };
+extern struct mod_fmu_impl_api mod_fmu_system_api;
 
 static uint8_t fmu_reg[SCP_FMU_COUNT][64 * FWK_KIB] = { 0 };
 
@@ -26,6 +27,7 @@ static const struct fwk_element fmu_devices[SCP_FMU_COUNT + 1] = {
         .data = &((struct mod_fmu_dev_config) {
             .base = (uintptr_t)fmu_reg[SCP_FMU_ROOT],
             .parent = MOD_FMU_PARENT_NONE,
+            .impl_apis = &mod_fmu_system_api,
         }),
     },
     [SCP_FMU_1] = {
@@ -35,6 +37,7 @@ static const struct fwk_element fmu_devices[SCP_FMU_COUNT + 1] = {
             .parent = SCP_FMU_ROOT,
             .parent_cr_index = 0,
             .parent_ncr_index = 1,
+            .impl_apis = &mod_fmu_system_api,
         }),
     },
     [SCP_FMU_2] = {
@@ -44,6 +47,7 @@ static const struct fwk_element fmu_devices[SCP_FMU_COUNT + 1] = {
             .parent = SCP_FMU_ROOT,
             .parent_cr_index = 2,
             .parent_ncr_index = 3,
+            .impl_apis = &mod_fmu_system_api,
         }),
     },
     [SCP_FMU_COUNT] = {0},

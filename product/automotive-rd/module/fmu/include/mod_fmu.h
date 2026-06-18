@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -76,8 +76,6 @@ struct mod_fmu_api {
     /*! Configure the criticality of a safety mechanism */
     int (*set_critical)(const struct mod_fmu_fault *fault, bool critical);
 };
-
-#ifdef BUILD_HAS_NOTIFICATION
 /*!
  * \brief Parameters of an FMU module event.
  */
@@ -88,7 +86,6 @@ struct mod_fmu_fault_notification_params {
     /*! Fault details */
     struct mod_fmu_fault fault;
 };
-#endif
 
 /*!
  * \brief FMU module configuration
@@ -97,16 +94,6 @@ struct mod_fmu_config {
     uint32_t irq_critical;
     uint32_t irq_non_critical;
     fwk_id_t timer_id;
-};
-
-/*!
- * \brief FMU implementation types
- */
-enum mod_fmu_implementation {
-    MOD_FMU_SYSTEM_IMPL,
-    MOD_FMU_GIC_MHU_IMPL,
-    MOD_FMU_NI710AE_IMPL,
-    MOD_FMU_IMPL_COUNT,
 };
 
 /*!
@@ -119,13 +106,14 @@ struct mod_fmu_dev_config {
     /*! Element index of the FMU's parent */
     uint32_t parent;
 
-    enum mod_fmu_implementation implementation;
-
     /*! Node index to which the critical fault signal is connected */
     uint32_t parent_cr_index;
 
     /*! Node index to which the non-critical fault signal is connected */
     uint32_t parent_ncr_index;
+
+    /*! implementation API`s*/
+    const struct mod_fmu_impl_api *impl_apis;
 };
 
 /**

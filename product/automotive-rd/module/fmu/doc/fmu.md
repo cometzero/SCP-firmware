@@ -44,14 +44,14 @@ enum fmu_device {
     SCP_GIC_FMU,
     SCP_FMU_COUNT,
 };
-
+c
 static const struct fwk_element fmu_devices[SCP_FMU_COUNT + 1] = {
     [SCP_FMU_ROOT] = {
         .name = "fmu0",
         .data = &((struct mod_fmu_dev_config) {
             .base = SCP_FMU0_BASE,
             .parent = MOD_FMU_PARENT_NONE,
-            .implementation = MOD_FMU_IMPL_SYSTEM,
+            .impl_apis = mod_fmu_system_api,
         }),
     },
     [SCP_FMU_1] = {
@@ -61,7 +61,7 @@ static const struct fwk_element fmu_devices[SCP_FMU_COUNT + 1] = {
             .parent = SCP_FMU_ROOT,
             .parent_cr_index = 0,
             .parent_ncr_index = 1,
-            .implementation = MOD_FMU_IMPL_SYSTEM,
+            .impl_apis = mod_fmu_system_api,
         }),
     },
     [SCP_FMU_2] = {
@@ -71,7 +71,7 @@ static const struct fwk_element fmu_devices[SCP_FMU_COUNT + 1] = {
             .parent = SCP_FMU_ROOT,
             .parent_cr_index = 2,
             .parent_ncr_index = 3,
-            .implementation = MOD_FMU_IMPL_SYSTEM,
+            .impl_apis = mod_fmu_system_api,
         }),
     },
     [SCP_GIC_FMU] = {
@@ -81,7 +81,7 @@ static const struct fwk_element fmu_devices[SCP_FMU_COUNT + 1] = {
             .parent = SCP_FMU_ROOT,
             .parent_cr_index = 0,
             .parent_ncr_index = 1,
-            .implementation = MOD_FMU_IMPL_GIC,
+            .impl_apis = mod_fmu_gic_mhu_api,
         }),
     },
     [SCP_FMU_COUNT] = {0},

@@ -10,13 +10,45 @@
 #define AP_RAS_HANDLER_H
 
 #include "mod_ras_handlers.h"
+#include "si0_mmap.h"
 
 #include <stdint.h>
+
+/*
+ * These are Core Fault SPIs on SI0 that trigger
+ * with Core Fault PPI from AP
+ */
+#define CLUSTER0_ERR_INT 325
+#define CLUSTER1_ERR_INT 327
+#define CLUSTER2_ERR_INT 329
+#define CLUSTER3_ERR_INT 331
 
 /* https://developer.arm.com/documentation/109798/0000/External-registers/
  *       Registers-accessed-over-the-utility-bus/External-cluster-PPU-registers-summary/PPU-PWSR--Power-Status-Register
  *   0x008  PPU_PWSR 32-bit Power Status Register */
 #define PPU_PWSR_REG_OFFSET (sizeof(uint32_t) * 0x02)
+
+#define CPU_RAS_ERR_RECORD_REG_ADDR(cluster_idx, core_idx) \
+    (SI0_ATW1_CLUSTER_UTILITY_BASE + \
+     ((cluster_idx)*SI0_CLUSTER_UTILITY_SIZE) + \
+     ((core_idx)*SI0_CORE_REG_UTILITY_SIZE) + \
+     SI0_CLUSTER_UTILITY_CORE0_RAS_REG_OFFSET)
+
+#define CPU_PPU_REG_ADDR(cluster_idx, core_idx) \
+    (SI0_ATW1_CLUSTER_UTILITY_BASE + \
+     ((cluster_idx)*SI0_CLUSTER_UTILITY_SIZE) + \
+     SI0_CLUSTER_UTILITY_CORE_PPU0_OFFSET + \
+     ((core_idx)*SI0_CLUSTER_UTILITY_CORE_PPU_OFFSET))
+
+#define CLUSTER4(fn, cl) \
+    { \
+        fn(cl, 0), fn(cl, 1), fn(cl, 2), fn(cl, 3) \
+    }
+
+#define PE_IDS4(base) \
+    { \
+        (base), (base) + 1U, (base) + 2U, (base) + 3U \
+    }
 
 // clang-format off
 struct ext_cpu_ras_cluster_regs {
@@ -40,14 +72,24 @@ _Static_assert(offsetof(struct ext_cpu_ras_cluster_regs, ERRXMISC2) == 0x30, "ER
 _Static_assert(offsetof(struct ext_cpu_ras_cluster_regs, ERRXMISC3) == 0x38, "ERRXMISC3 offset");
 // clang-format on
 
+struct cpu_cluster_ras_data {
+    unsigned int pe_ids[4];
+    uintptr_t error_records[4];
+    uintptr_t ppu_regs[4];
+};
+
+extern const struct cpu_cluster_ras_data ap_cpu_cluster_data[4];
+
 /*!
  * \brief initialize ap cpu ras module .
  *
  * \param[in] ras_ctx provides the ras context
- * \retval FWK_SUCCESS on success
- * \retval < 0 on failure
+ * \retval handle on success
+ * \retval NULL on failure
  */
-int32_t ap_cpu_ras_init(struct ras_context *ras_ctx);
+mod_ras_handle ap_cpu_ras_init(
+    const struct mod_ras_desc *desc,
+    const struct ras_context *ras_ctx);
 
 /* \brief handle ap cpu interrupt
  *

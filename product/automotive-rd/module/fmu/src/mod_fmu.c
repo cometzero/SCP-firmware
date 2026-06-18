@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "internal/fmu_common.h"
+#include "mod_ras_handlers.h"
 
 #include <mod_fmu.h>
 
@@ -23,9 +24,17 @@
 
 static struct {
     const struct mod_fmu_dev_config **device_config;
-    const struct mod_fmu_impl_api **impl_apis;
     unsigned int num_devices;
+    const struct mod_ras_api *ras_api;
 } ctx;
+
+/*!
+ * \brief Structure to store a discovered fault entry
+ */
+struct fault_entry {
+    uint32_t dev;
+    uint32_t node;
+};
 
 static unsigned int find_next_fmu(
     unsigned int device_idx,
@@ -50,14 +59,6 @@ static unsigned int find_next_fmu(
     return MOD_FMU_PARENT_NONE;
 }
 
-/*!
- * \brief Structure to store a discovered fault entry
- */
-struct fault_entry {
-    uint32_t dev;
-    uint32_t node;
-};
-
 static bool next_fault(bool critical)
 {
     const struct mod_fmu_dev_config *cfg;
@@ -75,7 +76,9 @@ static bool next_fault(bool critical)
     struct fault_entry fault_entry_stack[FMU_MAX_TREE_DEPTH] = { 0 };
     bool fault_tracked = false;
 #ifdef BUILD_HAS_NOTIFICATION
+    bool ras_fault_processing_in_progress = false;
     struct mod_fmu_fault_notification_params *params;
+    int status;
 #endif
 
     /* Traverse through the tree root-first and push fault (device + node) onto
@@ -89,7 +92,7 @@ static bool next_fault(bool critical)
 
         /* Find fault entry in this device */
         cfg = ctx.device_config[dev];
-        peek_funct = ctx.impl_apis[dev]->fault_peek;
+        peek_funct = cfg->impl_apis->fault_peek;
         fwk_assert(peek_funct != NULL);
 
         /* Check if errors in this FMU and stop if not */
@@ -119,7 +122,7 @@ static bool next_fault(bool critical)
 
         /* Pop entry */
         cfg = ctx.device_config[fault_entry_stack[depth].dev];
-        ack_funct = ctx.impl_apis[fault_entry_stack[depth].dev]->fault_ack;
+        ack_funct = cfg->impl_apis->fault_ack;
         fwk_assert(ack_funct != NULL);
 
         /* Acknowledge fault */
@@ -140,16 +143,35 @@ static bool next_fault(bool critical)
         .id = mod_fmu_notification_id_fault,
         .source_id = FWK_ID_MODULE_INIT(FWK_MODULE_IDX_FMU),
     };
+
     params = (struct mod_fmu_fault_notification_params *)event.params;
     params->critical = critical;
     params->fault.device_idx = fault.device_idx;
     params->fault.node_idx = fault.node_idx;
     params->fault.sm_idx = fault.sm_idx;
 
+    if ((ctx.ras_api != NULL) &&
+        (ctx.ras_api->take_snapshot_and_clear_status != NULL)) {
+        status = ctx.ras_api->take_snapshot_and_clear_status(
+            params, &ras_fault_processing_in_progress);
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_WARN(
+                MOD_NAME "RAS snapshot/store failed status=%d", status);
+        }
+
+        if (ras_fault_processing_in_progress) {
+            FWK_LOG_WARN(MOD_NAME "RAS notification handling is in progress");
+        }
+    }
+
     if (fwk_notification_notify(&event, &notifications_sent) != FWK_SUCCESS) {
-        FWK_LOG_ERR(MOD_NAME "Error raising notification");
+        FWK_LOG_ERR(MOD_NAME "fwk_notification_notify failed");
         fwk_trap();
     }
+#else
+    FWK_LOG_WARN(MOD_NAME
+                 "Notification functionallity is disabled, RAS errors are not "
+                 "forwarded");
 #endif
 
     return true;
@@ -203,7 +225,7 @@ static int inject(const struct mod_fmu_fault *fault)
         return FWK_E_PARAM;
     }
 
-    func = ctx.impl_apis[fault->device_idx]->inject;
+    func = ctx.device_config[fault->device_idx]->impl_apis->inject;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -225,7 +247,7 @@ static int get_enabled(const struct mod_fmu_fault *fault, bool *enabled)
         return FWK_E_PARAM;
     }
 
-    func = ctx.impl_apis[fault->device_idx]->get_enabled;
+    func = ctx.device_config[fault->device_idx]->impl_apis->get_enabled;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -246,7 +268,7 @@ static int set_enabled(const struct mod_fmu_fault *fault, bool enabled)
         return FWK_E_PARAM;
     }
 
-    func = ctx.impl_apis[fault->device_idx]->set_enabled;
+    func = ctx.device_config[fault->device_idx]->impl_apis->set_enabled;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -269,7 +291,7 @@ static int get_count(fwk_id_t id, uint16_t node_id, uint8_t *count)
         return FWK_E_PARAM;
     }
 
-    func = ctx.impl_apis[idx]->get_count;
+    func = ctx.device_config[idx]->impl_apis->get_count;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -292,7 +314,7 @@ static int set_count(fwk_id_t id, uint16_t node_id, uint8_t count)
         return FWK_E_PARAM;
     }
 
-    func = ctx.impl_apis[idx]->set_count;
+    func = ctx.device_config[idx]->impl_apis->set_count;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -315,7 +337,7 @@ static int get_threshold(fwk_id_t id, uint16_t node_id, uint8_t *threshold)
         return FWK_E_PARAM;
     }
 
-    func = ctx.impl_apis[idx]->get_threshold;
+    func = ctx.device_config[idx]->impl_apis->get_threshold;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -338,7 +360,7 @@ static int set_threshold(fwk_id_t id, uint16_t node_id, uint8_t threshold)
         return FWK_E_PARAM;
     }
 
-    func = ctx.impl_apis[idx]->set_threshold;
+    func = ctx.device_config[idx]->impl_apis->set_threshold;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -361,7 +383,7 @@ static int get_upgrade_enabled(fwk_id_t id, uint16_t node_id, bool *enabled)
         return FWK_E_PARAM;
     }
 
-    func = ctx.impl_apis[idx]->get_upgrade_enabled;
+    func = ctx.device_config[idx]->impl_apis->get_upgrade_enabled;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -384,7 +406,7 @@ static int set_upgrade_enabled(fwk_id_t id, uint16_t node_id, bool enabled)
         return FWK_E_PARAM;
     }
 
-    func = ctx.impl_apis[idx]->set_upgrade_enabled;
+    func = ctx.device_config[idx]->impl_apis->set_upgrade_enabled;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -405,7 +427,7 @@ static int set_critical(const struct mod_fmu_fault *fault, bool critical)
         return FWK_E_PARAM;
     }
 
-    func = ctx.impl_apis[fault->device_idx]->set_critical;
+    func = ctx.device_config[fault->device_idx]->impl_apis->set_critical;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -441,21 +463,9 @@ static int fmu_init(
     ctx.num_devices = element_count;
     ctx.device_config =
         fwk_mm_calloc(element_count, sizeof(struct mod_fmu_dev_config *));
-    ctx.impl_apis =
-        fwk_mm_calloc(element_count, sizeof(struct mod_fmu_impl_api *));
 
     return FWK_SUCCESS;
 }
-
-extern struct mod_fmu_impl_api mod_fmu_system_api;
-extern struct mod_fmu_impl_api mod_fmu_gic_mhu_api;
-extern struct mod_fmu_impl_api mod_ni710ae_fmu_api;
-
-struct mod_fmu_impl_api *implementation_apis[MOD_FMU_IMPL_COUNT] = {
-    [MOD_FMU_SYSTEM_IMPL] = &mod_fmu_system_api,
-    [MOD_FMU_GIC_MHU_IMPL] = &mod_fmu_gic_mhu_api,
-    [MOD_FMU_NI710AE_IMPL] = &mod_ni710ae_fmu_api,
-};
 
 static int fmu_device_init(
     fwk_id_t device_id,
@@ -470,12 +480,11 @@ static int fmu_device_init(
     fwk_assert(element_idx < ctx.num_devices);
 
     ctx.device_config[element_idx] = data;
-    ctx.impl_apis[element_idx] =
-        implementation_apis[ctx.device_config[element_idx]->implementation];
-    fwk_assert(ctx.impl_apis[element_idx]->fault_peek != NULL);
-    fwk_assert(ctx.impl_apis[element_idx]->fault_ack != NULL);
 
-    configure = ctx.impl_apis[element_idx]->configure;
+    fwk_assert(ctx.device_config[element_idx]->impl_apis->fault_peek != NULL);
+    fwk_assert(ctx.device_config[element_idx]->impl_apis->fault_ack != NULL);
+
+    configure = ctx.device_config[element_idx]->impl_apis->configure;
 
     if (configure == NULL) {
         return FWK_SUCCESS;
@@ -528,13 +537,22 @@ static int fmu_bind(fwk_id_t id, unsigned int round)
 {
     unsigned int element_idx;
     int (*func)(fwk_id_t id);
+    int status;
 
-    if ((round != 0) || (fwk_id_is_type(id, FWK_ID_TYPE_MODULE))) {
+    if (round != 0) {
         return FWK_SUCCESS;
     }
 
+    if (fwk_id_is_type(id, FWK_ID_TYPE_MODULE)) {
+        status = fwk_module_bind(
+            FWK_ID_MODULE(FWK_MODULE_IDX_RAS_HANDLERS),
+            FWK_ID_API(FWK_MODULE_IDX_RAS_HANDLERS, MOD_RAS_API_IDX_SNAPSHOT),
+            &ctx.ras_api);
+        return status;
+    }
+
     element_idx = fwk_id_get_element_idx(id);
-    func = ctx.impl_apis[element_idx]->bind;
+    func = ctx.device_config[element_idx]->impl_apis->bind;
 
     if (func == NULL) {
         return FWK_SUCCESS;

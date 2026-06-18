@@ -12,7 +12,10 @@
 #include "internal/ras_defines.h"
 #include "internal/sram_handler.h"
 
+#include <mod_ssu.h>
+
 #include <fwk_log.h>
+#include <fwk_status.h>
 
 #define TFP_ERROR_SERR          (0x1AUL)
 #define TFP_ERROR_STRING_OFFSET (0x4UL)
@@ -28,7 +31,30 @@
 /* RAS Error status register SERR value */
 #define ERX_STATUS_SERR(err_status) ((err_status)&0x1FUL)
 
-static struct ras_context *ras_ctx;
+static const struct ras_context *ras_ctx;
+
+const struct cpu_cluster_ras_data ap_cpu_cluster_data[4] = {
+    {
+        .pe_ids = PE_IDS4(0U),
+        .error_records = CLUSTER4(CPU_RAS_ERR_RECORD_REG_ADDR, 0),
+        .ppu_regs = CLUSTER4(CPU_PPU_REG_ADDR, 0),
+    },
+    {
+        .pe_ids = PE_IDS4(4U),
+        .error_records = CLUSTER4(CPU_RAS_ERR_RECORD_REG_ADDR, 1),
+        .ppu_regs = CLUSTER4(CPU_PPU_REG_ADDR, 1),
+    },
+    {
+        .pe_ids = PE_IDS4(8U),
+        .error_records = CLUSTER4(CPU_RAS_ERR_RECORD_REG_ADDR, 2),
+        .ppu_regs = CLUSTER4(CPU_PPU_REG_ADDR, 2),
+    },
+    {
+        .pe_ids = PE_IDS4(12U),
+        .error_records = CLUSTER4(CPU_RAS_ERR_RECORD_REG_ADDR, 3),
+        .ppu_regs = CLUSTER4(CPU_PPU_REG_ADDR, 3),
+    },
+};
 
 /* Flop parity Error strings */
 static const char *tfp_error_strings[TFP_ERROR_SOURCES_COUNT] = {
@@ -63,16 +89,26 @@ static void check_tfp_error(uint64_t err_status)
     }
 }
 
-int32_t ap_cpu_ras_init(struct ras_context *ctx_in)
+mod_ras_handle ap_cpu_ras_init(
+    const struct mod_ras_desc *desc,
+    const struct ras_context *ctx_in)
 {
+    (void)desc;
+
     if (ctx_in == NULL) {
         FWK_LOG_WARN("ctx_in is NULL");
-        return FWK_E_PARAM;
+        return NULL;
     }
 
     ras_ctx = ctx_in;
 
-    return sram_handler_init(SRAM_BASE, SRAM_SIZE, sizeof(cper_record_t));
+    if (FWK_SUCCESS !=
+        sram_handler_init(SRAM_BASE, SRAM_SIZE, sizeof(cper_record_t))) {
+        FWK_LOG_INFO(MOD_NAME "sram_handler_init failed");
+        return NULL;
+    }
+
+    return (mod_ras_handle)ctx_in;
 }
 
 int32_t ap_cpu_intr_handler(const struct mod_ras_isr_desc *desc)
@@ -89,9 +125,9 @@ int32_t ap_cpu_intr_handler(const struct mod_ras_isr_desc *desc)
         return -1;
     }
 
-    for (; cpu_idx < desc->err_record_count; cpu_idx++) {
-        ras_cluster_regs =
-            (struct ext_cpu_ras_cluster_regs *)desc->err_records_base[cpu_idx];
+    for (; cpu_idx < desc->cpu.err_record_count; cpu_idx++) {
+        ras_cluster_regs = (struct ext_cpu_ras_cluster_regs *)
+                               desc->cpu.err_records_base[cpu_idx];
 
         if (ras_cluster_regs == NULL) {
             FWK_LOG_WARN(
@@ -106,14 +142,14 @@ int32_t ap_cpu_intr_handler(const struct mod_ras_isr_desc *desc)
             /* get the correct ppu power status register */
             ppu_cluster_pwsr_reg =
                 (const volatile uint32_t
-                     *)(desc->ppu_base[cpu_idx] + PPU_PWSR_REG_OFFSET);
+                     *)(desc->cpu.ppu_base[cpu_idx] + PPU_PWSR_REG_OFFSET);
             power_status = (uint8_t)(*ppu_cluster_pwsr_reg & 0x0f);
             break;
         }
     }
 
     /* Spurious Interrupt - Ignore */
-    if ((cpu_idx >= desc->err_record_count) || (ras_cluster_regs == NULL)) {
+    if ((cpu_idx >= desc->cpu.err_record_count) || (ras_cluster_regs == NULL)) {
         FWK_LOG_INFO("%s spurious fwk_int ", CPU_HANDLE_MOD_NAME);
         return FWK_SUCCESS;
     }

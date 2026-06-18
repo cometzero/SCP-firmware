@@ -6,14 +6,15 @@
  */
 
 #include "internal/ap_ras_handler.h"
-#include "internal/gic_ras_handler.h"
 #include "internal/ras_defines.h"
 
 #include <mod_fmu.h>
 #include <mod_ras_handlers.h>
+#include <mod_ssu.h>
 
 #include <fwk_arch.h>
 #include <fwk_id.h>
+#include <fwk_list.h>
 #include <fwk_log.h>
 #include <fwk_math.h>
 #include <fwk_mm.h>
@@ -23,100 +24,70 @@
 #include <fwk_notification.h>
 #include <fwk_status.h>
 
-typedef int32_t (*intr_handler_func)(const struct mod_ras_isr_desc *desc);
-
-static intr_handler_func handler_array[] = {
-    ap_cpu_intr_handler,
-    ap_cpu_intr_handler,
-    ap_cpu_intr_handler,
-    ap_cpu_intr_handler,
-};
-
-enum ras_fmu_fault_type {
-    RAS_FMU_FAULT_UNKNOWN = 0,
-    RAS_FMU_FAULT_GIC,
-};
-
 static struct ras_context ras_ctx;
 
 static int32_t ras_set_interrupt_configuration(
     const struct mod_ras_isr_desc *desc);
 
-static enum ras_fmu_fault_type get_fmu_fault_type(
-    const struct mod_fmu_fault_notification_params *params);
+static int32_t find_isr_descriptor_idx(uint32_t intr);
 
-static bool is_gict_fmu_fault(
-    const struct mod_fmu_fault_notification_params *params);
+static int32_t ras_process_bind_request(
+    fwk_id_t requester_id,
+    fwk_id_t target_id,
+    fwk_id_t api_id,
+    const void **api);
 
-/* Do a linear search to see if the RAS desc matches the arrived interrupt */
-static int32_t find_descriptor_idx(uint32_t intr)
-{
-    uint32_t idx = 0;
-    for (; idx < ras_ctx.desc_count; idx++) {
-        if (ras_ctx.descriptors[idx].interrupt_no == intr) {
-            return idx;
-        }
-    }
-    return FWK_E_PARAM;
-}
+static int32_t ras_take_snapshot_and_clear_status(
+    struct mod_fmu_fault_notification_params *params,
+    bool *proc_in_progress);
+
+static const struct mod_ras_api ras_api = {
+    .take_snapshot_and_clear_status = ras_take_snapshot_and_clear_status,
+};
 
 static int32_t mod_ras_handler_init(
     fwk_id_t module_id,
     uint32_t element_count,
     const void *data)
 {
-    int32_t status = FWK_E_PARAM;
-
     (void)module_id;
 
     if (element_count == 0) {
-        FWK_LOG_WARN("%s element_count is 0", MOD_NAME);
-        return FWK_E_PARAM;
-    }
-
-    if (element_count > FWK_ARRAY_SIZE(handler_array)) {
-        FWK_LOG_WARN(
-            "%s element_count %u exceeds handler count",
-            MOD_NAME,
-            element_count);
+        FWK_LOG_WARN(MOD_NAME "element_count is 0");
         return FWK_E_PARAM;
     }
 
     if (data == NULL) {
-        FWK_LOG_WARN("%s data is NULL", MOD_NAME);
+        FWK_LOG_WARN(MOD_NAME "data is NULL");
         return FWK_E_PARAM;
     }
 
-    FWK_LOG_INFO("%s Initializing", MOD_NAME);
+    FWK_LOG_INFO(MOD_NAME "Initializing");
 
     /* Initialise space for descriptors */
     ras_ctx.descriptors =
-        fwk_mm_calloc(element_count, sizeof(struct mod_ras_isr_desc));
+        fwk_mm_calloc(element_count, sizeof(struct mod_ras_desc));
+    if (ras_ctx.descriptors == NULL) {
+        FWK_LOG_WARN(MOD_NAME "failed to allocate descriptors");
+        return FWK_E_NOMEM;
+    }
+
     ras_ctx.desc_count = element_count;
     ras_ctx.ras_config = data;
 
-    status = ap_cpu_ras_init(&ras_ctx);
-    if (status != FWK_SUCCESS) {
-        FWK_LOG_INFO("%s ap_cpu_ras_init failed status = %d", MOD_NAME, status);
-        return status;
-    }
-
-    status = gic_ras_init(&ras_ctx);
-    if (status != FWK_SUCCESS) {
-        FWK_LOG_INFO("%s gic_ras_init failed status = %d", MOD_NAME, status);
-        return status;
-    }
-
-    return status;
+    return FWK_SUCCESS;
 }
-
 static int32_t mod_ras_handler_start(fwk_id_t id)
 {
-    int32_t status = FWK_E_PARAM;
-    const struct mod_ras_isr_desc *desc;
+    int32_t status = FWK_SUCCESS;
+    struct mod_ras_desc *desc;
+
+    if (!fwk_id_is_type(id, FWK_ID_TYPE_MODULE)) {
+        return FWK_SUCCESS;
+    }
 
     if (ras_ctx.descriptors == NULL) {
-        FWK_LOG_WARN("%s ras_ctx.descriptorsis NULL", MOD_NAME);
+        FWK_LOG_WARN(MOD_NAME "ras_ctx.descriptors is NULL");
         return FWK_E_HANDLER;
     }
 
@@ -124,13 +95,35 @@ static int32_t mod_ras_handler_start(fwk_id_t id)
     for (uint32_t idx = 0; idx < ras_ctx.desc_count; idx++) {
         desc = &ras_ctx.descriptors[idx];
 
-        status = ras_set_interrupt_configuration(desc);
-        if (status != FWK_SUCCESS) {
-            FWK_LOG_WARN(
-                "%s ras_set_interrupt_configuration failed error=%d",
-                MOD_NAME,
-                status);
-            return status;
+        if (desc->type == MOD_RAS_DESC_TYPE_ISR) {
+            if (desc->isr_desc.init_func != NULL) {
+                desc->isr_desc.ras_handle =
+                    desc->isr_desc.init_func(desc, &ras_ctx);
+                if (desc->isr_desc.ras_handle == NULL) {
+                    FWK_LOG_WARN(MOD_NAME "ISR init func failed");
+                    return FWK_E_HANDLER;
+                }
+            }
+
+            status = ras_set_interrupt_configuration(&desc->isr_desc);
+            if (status != FWK_SUCCESS) {
+                FWK_LOG_WARN(
+                    MOD_NAME "ras_set_interrupt_configuration failed error=%d",
+                    status);
+                return status;
+            }
+        } else if (desc->type == MOD_RAS_DESC_TYPE_NOTIFICATION) {
+            if (desc->notify_desc.init_func != NULL) {
+                desc->notify_desc.ras_handle =
+                    desc->notify_desc.init_func(desc, &ras_ctx);
+                if (desc->notify_desc.ras_handle == NULL) {
+                    FWK_LOG_WARN(MOD_NAME "notification init func failed");
+                    return FWK_E_HANDLER;
+                }
+            }
+        } else {
+            FWK_LOG_WARN(MOD_NAME "unsupported descriptor type %u", desc->type);
+            return FWK_E_PARAM;
         }
     }
 
@@ -142,9 +135,7 @@ static int32_t mod_ras_handler_start(fwk_id_t id)
             id);
         if (status != FWK_SUCCESS) {
             FWK_LOG_WARN(
-                "%s fwk_notification_subscribe failed error=%d",
-                MOD_NAME,
-                status);
+                MOD_NAME "fwk_notification_subscribe failed error=%d", status);
             return status;
         }
     }
@@ -158,33 +149,64 @@ static void ras_intr_handler()
 {
     uint32_t intr;
     int32_t desc_idx;
-    intr_handler_func intr_handler_ptr;
     const struct mod_ras_isr_desc *desc;
 
     /* Retrieve  Interrupt Number */
     fwk_interrupt_get_current(&intr);
-    /* Find the descriptor from the Interrupt number */
-    desc_idx = find_descriptor_idx(intr);
-
-    if (desc_idx < 0) {
-        FWK_LOG_WARN("%s interrupt %u has no descriptor", MOD_NAME, intr);
-        fwk_interrupt_clear_pending(intr);
-        return;
-    }
-
-    desc = &ras_ctx.descriptors[desc_idx];
-
-    if ((desc->err_records_base == NULL) || (desc->err_record_count == 0U)) {
-        FWK_LOG_WARN("%s interrupt %u missing error records", MOD_NAME, intr);
-        fwk_interrupt_clear_pending(intr);
-        return;
-    }
-
-    intr_handler_ptr = handler_array[desc_idx];
-
-    intr_handler_ptr(desc);
 
     fwk_interrupt_clear_pending(intr);
+
+    /* Find the descriptor from the Interrupt number */
+    desc_idx = find_isr_descriptor_idx(intr);
+
+    if (desc_idx < 0) {
+        FWK_LOG_WARN(MOD_NAME "interrupt %u has no descriptor", intr);
+        return;
+    }
+
+    if (ras_ctx.descriptors[desc_idx].type != MOD_RAS_DESC_TYPE_ISR) {
+        FWK_LOG_WARN(MOD_NAME "interrupt %u matched non-ISR descriptor", intr);
+        return;
+    }
+
+    desc = &ras_ctx.descriptors[desc_idx].isr_desc;
+
+    desc->intr_func(desc);
+}
+
+static int32_t ras_take_snapshot_and_clear_status(
+    struct mod_fmu_fault_notification_params *params,
+    bool *proc_in_progress)
+{
+    if ((params == NULL) || (proc_in_progress == NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    *proc_in_progress = false;
+
+    for (uint32_t idx = 0; idx < ras_ctx.desc_count; idx++) {
+        const struct mod_fmu_ras_notification_desc *desc;
+
+        if (ras_ctx.descriptors[idx].type != MOD_RAS_DESC_TYPE_NOTIFICATION) {
+            continue;
+        }
+
+        desc = &ras_ctx.descriptors[idx].notify_desc;
+        if ((desc->device_idx != params->fault.device_idx) ||
+            ((desc->node_ce_idx != params->fault.node_idx) &&
+             (desc->node_nce_idx != params->fault.node_idx)) ||
+            (desc->sm_idx != params->fault.sm_idx)) {
+            continue;
+        }
+
+        if (desc->snapshot_func == NULL) {
+            return FWK_SUCCESS;
+        }
+
+        return desc->snapshot_func(desc->ras_handle, proc_in_progress);
+    }
+
+    return FWK_SUCCESS;
 }
 
 /* Generic RAS notification handler  */
@@ -193,11 +215,12 @@ static int32_t ras_notification_handler(
     struct fwk_event *resp_event)
 {
     const struct mod_fmu_fault_notification_params *params;
+    const struct mod_fmu_ras_notification_desc *desc;
 
     (void)resp_event;
 
     if (event == NULL) {
-        FWK_LOG_WARN("%s event is NULL", MOD_NAME);
+        FWK_LOG_WARN(MOD_NAME "event is NULL");
         return FWK_E_PARAM;
     }
 
@@ -206,13 +229,29 @@ static int32_t ras_notification_handler(
     }
 
     params = (const struct mod_fmu_fault_notification_params *)event->params;
-    switch (get_fmu_fault_type(params)) {
-    case RAS_FMU_FAULT_GIC:
-        return gic_ras_process_fmu_notification();
+    if (params == NULL) {
+        FWK_LOG_WARN(MOD_NAME "notification params are NULL");
+        return FWK_E_PARAM;
+    }
 
-    case RAS_FMU_FAULT_UNKNOWN:
-    default:
-        return FWK_SUCCESS;
+    for (uint32_t idx = 0; idx < ras_ctx.desc_count; idx++) {
+        if (ras_ctx.descriptors[idx].type != MOD_RAS_DESC_TYPE_NOTIFICATION) {
+            continue;
+        }
+
+        desc = &ras_ctx.descriptors[idx].notify_desc;
+        if ((desc->device_idx != params->fault.device_idx) ||
+            ((desc->node_ce_idx != params->fault.node_idx) &&
+             (desc->node_nce_idx != params->fault.node_idx)) ||
+            (desc->sm_idx != params->fault.sm_idx)) {
+            continue;
+        }
+
+        if (desc->notify_func == NULL) {
+            return FWK_SUCCESS;
+        }
+
+        return desc->notify_func(desc->ras_handle);
     }
 
     return FWK_SUCCESS;
@@ -224,7 +263,7 @@ static int32_t ras_set_interrupt_configuration(
     int32_t status = FWK_E_PARAM;
 
     if (desc == NULL) {
-        FWK_LOG_WARN("%s desc is NULL", MOD_NAME);
+        FWK_LOG_WARN(MOD_NAME "desc is NULL");
         return status;
     }
 
@@ -233,9 +272,7 @@ static int32_t ras_set_interrupt_configuration(
         desc->interrupt_no, desc->interrupt_trigger_type);
     if (status != FWK_SUCCESS) {
         FWK_LOG_WARN(
-            "%s fwk_interrupt_configure failed with status %d",
-            MOD_NAME,
-            status);
+            MOD_NAME "fwk_interrupt_configure failed with status %d", status);
         return status;
     }
 
@@ -243,24 +280,15 @@ static int32_t ras_set_interrupt_configuration(
         desc->interrupt_no, desc->interrupt_priority);
     if (status != FWK_SUCCESS) {
         FWK_LOG_WARN(
-            "%s fwk_interrupt_set_priority failed with status %d",
-            MOD_NAME,
+            MOD_NAME "fwk_interrupt_set_priority failed with status %d",
             status);
         return status;
     }
 
-    switch (desc->ip_type) {
-    case TYPE_CPU_IP:
-        status = fwk_interrupt_set_isr(desc->interrupt_no, &ras_intr_handler);
-        if (status != FWK_SUCCESS) {
-            FWK_LOG_WARN(
-                "%s fwk_interrupt_set_isr failed with status %d",
-                MOD_NAME,
-                status);
-            return status;
-        }
-        break;
-    default:
+    status = fwk_interrupt_set_isr(desc->interrupt_no, &ras_intr_handler);
+    if (status != FWK_SUCCESS) {
+        FWK_LOG_WARN(
+            MOD_NAME "fwk_interrupt_set_isr failed with status %d", status);
         return status;
     }
 
@@ -277,47 +305,20 @@ static int32_t mod_ras_handler_elements_init(
     (void)sub_element_count;
 
     if (data == NULL) {
-        FWK_LOG_WARN("%s data is NULL", MOD_NAME);
+        FWK_LOG_WARN(MOD_NAME "data is NULL");
         return FWK_E_PARAM;
     }
 
     desc_idx = fwk_id_get_element_idx(element_id);
 
     if (desc_idx >= ras_ctx.desc_count) {
-        FWK_LOG_WARN("%s invalid descriptor index %u", MOD_NAME, desc_idx);
+        FWK_LOG_WARN(MOD_NAME "invalid descriptor index %u", desc_idx);
         return FWK_E_PARAM;
     }
 
-    ras_ctx.descriptors[desc_idx] = *(struct mod_ras_isr_desc *)data;
+    ras_ctx.descriptors[desc_idx] = *(struct mod_ras_desc *)data;
 
     return FWK_SUCCESS;
-}
-
-static bool is_gict_fmu_fault(
-    const struct mod_fmu_fault_notification_params *params)
-{
-    const struct mod_ras_config *config = ras_ctx.ras_config;
-
-    if ((config == NULL) || (params == NULL) || (config->gict.base == 0U)) {
-        return false;
-    }
-
-    if (params->fault.device_idx != config->gict.fmu_device_idx) {
-        return false;
-    }
-
-    return (params->fault.node_idx == config->gict.fault_node_idx) ||
-        (params->fault.node_idx == config->gict.err_node_idx);
-}
-
-static enum ras_fmu_fault_type get_fmu_fault_type(
-    const struct mod_fmu_fault_notification_params *params)
-{
-    if (is_gict_fmu_fault(params)) {
-        return RAS_FMU_FAULT_GIC;
-    }
-
-    return RAS_FMU_FAULT_UNKNOWN;
 }
 
 static int32_t ras_handler_bind(fwk_id_t id, uint32_t round)
@@ -325,12 +326,12 @@ static int32_t ras_handler_bind(fwk_id_t id, uint32_t round)
     int32_t status = FWK_E_PARAM;
 
     if (round > 0) {
-        FWK_LOG_WARN("%s round is larger then 0", MOD_NAME);
+        FWK_LOG_WARN(MOD_NAME "round is larger then 0");
         return FWK_SUCCESS;
     }
 
     if (ras_ctx.ras_config == NULL) {
-        FWK_LOG_WARN("%s ras_ctx.ras_config is NULL", MOD_NAME);
+        FWK_LOG_WARN(MOD_NAME "ras_ctx.ras_config is NULL");
         return FWK_E_HANDLER;
     }
 
@@ -343,18 +344,60 @@ static int32_t ras_handler_bind(fwk_id_t id, uint32_t round)
         &ras_ctx.ssu_sys_reg_api_ctx);
     if (status != FWK_SUCCESS) {
         FWK_LOG_WARN(
-            "%s fwk_module_bind failed with status = %d", MOD_NAME, status);
+            MOD_NAME "fwk_module_bind failed with status = %d", status);
     }
 
     return status;
 }
 
+/* Do a linear search to see if the RAS desc matches the arrived interrupt */
+static int32_t find_isr_descriptor_idx(uint32_t intr)
+{
+    uint32_t idx = 0;
+
+    for (; idx < ras_ctx.desc_count; idx++) {
+        if (ras_ctx.descriptors[idx].type != MOD_RAS_DESC_TYPE_ISR) {
+            continue;
+        }
+
+        if (ras_ctx.descriptors[idx].isr_desc.interrupt_no == intr) {
+            return idx;
+        }
+    }
+
+    return FWK_E_PARAM;
+}
+
+static int32_t ras_process_bind_request(
+    fwk_id_t requester_id,
+    fwk_id_t target_id,
+    fwk_id_t api_id,
+    const void **api)
+{
+    (void)requester_id;
+    (void)target_id;
+
+    if (api == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    switch (fwk_id_get_api_idx(api_id)) {
+    case MOD_RAS_API_IDX_SNAPSHOT:
+        *api = &ras_api;
+        return FWK_SUCCESS;
+    default:
+        return FWK_E_PARAM;
+    }
+}
+
 const struct fwk_module module_ras_handlers = {
     .type = FWK_MODULE_TYPE_SERVICE,
+    .api_count = MOD_RAS_API_IDX_COUNT,
     .init = mod_ras_handler_init,
     .start = mod_ras_handler_start,
     .element_init = mod_ras_handler_elements_init,
     .bind = ras_handler_bind,
+    .process_bind_request = ras_process_bind_request,
 #ifdef BUILD_HAS_NOTIFICATION
     .process_notification = ras_notification_handler,
 #endif

@@ -20,7 +20,9 @@ target_sources(
 
 target_link_libraries(
     ${SCP_MODULE_TARGET}
-    PRIVATE module-timer)
+    PRIVATE
+        module-timer
+        module-ras-handlers)
 
 include(${CMAKE_CURRENT_LIST_DIR}/../../rdaspen/rdaspen_variant.cmake)
 rdaspen_apply_platform_variant(${SCP_MODULE_TARGET})

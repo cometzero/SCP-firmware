@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -43,13 +43,6 @@ static const uintptr_t error_records_clx[] = {
     CLUSTER_ERR_REG_MOCK(3),
 };
 
-static const uintptr_t error_records_ip[] = {
-    0x0,
-    0xCDCDCDCD,
-    0xCDCDCDC5,
-    0xCDCDCDBD,
-};
-
 static const unsigned int cpu_clx_pe_ids[] = { 0, 1, 2, 3 };
 
 static const struct mod_ras_isr_desc valid_intr_desc[] = {
@@ -57,10 +50,12 @@ static const struct mod_ras_isr_desc valid_intr_desc[] = {
         .interrupt_no = TEST_RAS_CLUSTERX_INTR_IDX,
         .ip_type = TYPE_CPU_IP,
         .interrupt_trigger_type = GIC_LEVEL,
-        .pe_ids = cpu_clx_pe_ids,
-        .pe_count = FWK_ARRAY_SIZE(cpu_clx_pe_ids),
-        .err_records_base = error_records_clx,
-        .err_record_count = FWK_ARRAY_SIZE(error_records_clx),
+        .cpu = {
+            .pe_ids = cpu_clx_pe_ids,
+            .pe_count = FWK_ARRAY_SIZE(cpu_clx_pe_ids),
+            .err_records_base = error_records_clx,
+            .err_record_count = FWK_ARRAY_SIZE(error_records_clx),
+        },
     },
 };
 

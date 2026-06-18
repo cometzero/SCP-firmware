@@ -52,8 +52,6 @@ int32_t sram_handler_init(
         }
 
         sram_ctx.is_initialized = true;
-    } else {
-        FWK_LOG_INFO("SRAM already initialized");
     }
 
     return FWK_SUCCESS;

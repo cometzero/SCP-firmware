@@ -8,12 +8,13 @@
 #ifndef MOD_RAS_HANDLER_H
 #define MOD_RAS_HANDLER_H
 
-#include <mod_ssu.h>
+#include <mod_fmu.h>
 
 #include <fwk_id.h>
 #include <fwk_interrupt.h>
 #include <fwk_module_idx.h>
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -37,6 +38,61 @@ enum ras_ip_type {
     TYPE_CPU_IP = 1,
 };
 
+enum mod_ras_desc_type {
+    MOD_RAS_DESC_TYPE_ISR = 0,
+    MOD_RAS_DESC_TYPE_NOTIFICATION,
+};
+
+enum mod_ras_api_idx {
+    MOD_RAS_API_IDX_SNAPSHOT = 0,
+    MOD_RAS_API_IDX_COUNT,
+};
+
+/* forward type declarations */
+struct ras_context;
+struct mod_ras_desc;
+struct mod_ras_isr_desc;
+struct mod_fmu_ras_notification_desc;
+struct mod_fmu_fault_notification_params;
+struct mod_ssu_sys_register_api;
+
+typedef void *mod_ras_handle;
+
+/* type definition for the ISR descriptor init function */
+typedef mod_ras_handle (*init_handler_func)(
+    const struct mod_ras_desc *desc,
+    const struct ras_context *ras_ctx);
+
+/* type definition for the interrupt handler function */
+typedef int32_t (*intr_handler_func)(const struct mod_ras_isr_desc *desc);
+
+/* type definition for fmu fault notification function */
+typedef int32_t (*fmu_notification_handler_func)(mod_ras_handle handle);
+
+/* type definition for fmu fault snapshot function */
+typedef int32_t (*fmu_notification_snapshot_func)(
+    mod_ras_handle handle,
+    bool *proc_in_progress);
+
+struct mod_ras_config {
+    fwk_id_t ssu_sys_elem_id;
+};
+
+struct mod_ras_cpu_isr_config {
+    /*! PE Numbers for CPU based RAS, default should be NULL */
+    const unsigned int *pe_ids;
+    /*! Number of PEs */
+    unsigned int pe_count;
+    /*! Error record base addresses */
+    const uintptr_t *err_records_base;
+    /*! Number of error records */
+    unsigned int err_record_count;
+    /*! PPU base addresses */
+    const uintptr_t *ppu_base;
+    /*! Number of PPUs */
+    unsigned int ppu_count;
+};
+
 /*!
  * \brief Platform interupts descriptions acts as a dictionary to classify RAS
  *  interrupts to various IPs, and assign interrupt handlers.
@@ -50,49 +106,54 @@ struct mod_ras_isr_desc {
     unsigned int interrupt_priority;
     /*! RAS IP type */
     enum ras_ip_type ip_type;
-    /*! PE Numbers for CPU based RAS, Default should be NULL */
-    const unsigned int *pe_ids;
-    /*! Number of PEs */
-    unsigned int pe_count;
-    /*! Error Record Base Address */
-    const uintptr_t *err_records_base;
-    /*! Number of Error Records */
-    unsigned int err_record_count;
-    /* ! PPU base address */
-    const uintptr_t *ppu_base;
-    /*! Number of PPU */
-    unsigned int ppu_count;
+    /*! Interrupt handler function */
+    intr_handler_func intr_func;
+    /*! Init function */
+    init_handler_func init_func;
+    /*! Handle */
+    mod_ras_handle ras_handle;
+    /*! IP-specific ISR configuration */
+    union {
+        struct mod_ras_cpu_isr_config cpu;
+    };
 };
 
-/*!
- * \brief SCP platform configuration data.
- */
-struct mod_ras_config {
-    /*! SSU system API ID to be used */
-    fwk_id_t ssu_sys_elem_id;
+struct mod_fmu_ras_notification_desc {
+    /*! Device index, an index into the element array */
+    uint8_t device_idx;
+    /*! Sub-node index, the meaning of which is FMU-specific - Critical */
+    uint16_t node_ce_idx;
+    /*! Sub-node index, the meaning of which is FMU-specific - Non Critical*/
+    uint16_t node_nce_idx;
+    /*! Safety mechanism index, the possible values of which are FMU-specific */
+    uint8_t sm_idx;
+    /*! Notification handler function */
+    fmu_notification_handler_func notify_func;
+    /*! Snapshot and status clear function */
+    fmu_notification_snapshot_func snapshot_func;
+    /*! Init function */
+    init_handler_func init_func;
+    /*! Handle */
+    mod_ras_handle ras_handle;
+    /*! Base address of the GICT registers (AP/SI) */
+    uintptr_t base;
+};
 
-    struct {
-        /*! GICT register base. Set to 0 when GIC RAS handling is unused. */
-        uintptr_t base;
-
-        /*! FMU device index that surfaces aggregate GIC RAS notifications. */
-        uint8_t fmu_device_idx;
-
-        /*! FMU node index connected to the GIC fault interrupt. */
-        uint16_t fault_node_idx;
-
-        /*! FMU node index connected to the GIC error interrupt. */
-        uint16_t err_node_idx;
-    } gict;
+struct mod_ras_desc {
+    enum mod_ras_desc_type type;
+    union {
+        struct mod_ras_isr_desc isr_desc;
+        struct mod_fmu_ras_notification_desc notify_desc;
+    };
 };
 
 /*!
  * \brief RAS context configuration.
  */
 struct ras_context {
-    /*! ISR based RAS descriptors for RAS IPs */
-    struct mod_ras_isr_desc *descriptors;
-    /*! Number of ISR Descriptors */
+    /*! RAS descriptors for interrupt and notification based sources */
+    struct mod_ras_desc *descriptors;
+    /*! Number of descriptors */
     unsigned int desc_count;
     /*! RAS module configuration */
     const struct mod_ras_config *ras_config;
@@ -100,9 +161,14 @@ struct ras_context {
     struct mod_ssu_sys_register_api *ssu_sys_reg_api_ctx;
 };
 
-/*!
- * \}
- */
+typedef int32_t (*fmu_fault_notify_func)(
+    const struct mod_fmu_ras_notification_desc *desc);
+
+struct mod_ras_api {
+    int32_t (*take_snapshot_and_clear_status)(
+        struct mod_fmu_fault_notification_params *params,
+        bool *proc_in_progress);
+};
 
 /*!
  * \}

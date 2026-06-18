@@ -17,7 +17,7 @@ list(APPEND OTHER_MODULE_INC
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/transport/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/timer/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_INC}/cper)
-
+list(APPEND OTHER_MODULE_INC ${PRODUCT_ROOT}/automotive-rd/rdaspen/si0_ramfw/include)
 # Target 1: mod_ras_handlers unit test
 set(TEST_SRC mod_ras_handlers)
 set(TEST_FILE mod_ras_handlers)
@@ -37,13 +37,11 @@ target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC
                            "FWK_MODULE_IDX_FMU=1")
 
 target_sources(${UNIT_TEST_TARGET}
-               PRIVATE "${MODULE_SRC}/ap_ras_handler.c"
-                       "${MODULE_SRC}/gic_ras_handler.c"
-                       "${MODULE_SRC}/sram_handler.c"
-                       "${MODULE_SRC}/cper/cper.c"
-                       "${MODULE_SRC}/cper/cper_arm_processor.c"
-                       "${MODULE_SRC}/cper/cper_arm_ras_node.c")
-
+        PRIVATE "${MODULE_SRC}/ap_ras_handler.c"
+                "${MODULE_SRC}/sram_handler.c"
+                "${MODULE_SRC}/cper/cper.c"
+                "${MODULE_SRC}/cper/cper_arm_processor.c"
+                "${MODULE_SRC}/cper/cper_arm_ras_node.c")
 
 # Target 2: cper unit test
 set(TEST_SRC cper/cper)
