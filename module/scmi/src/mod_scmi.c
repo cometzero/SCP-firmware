@@ -98,6 +98,23 @@ struct scmi_notification_subscribers {
 
 static struct mod_scmi_ctx scmi_ctx;
 
+/* notification data structures */
+struct scmi_notification_payload {
+    const void *payload_p2a;
+    size_t payload_size;
+};
+
+struct scmi_notification_per_agent_payload {
+    const void *payloads_p2a;
+    size_t payload_count;
+    size_t payload_size;
+};
+
+typedef const void *(*scmi_notification_get_payload_t)(
+    unsigned int agent_idx,
+    const void *payload_ctx,
+    size_t *payload_size);
+
 /*
  * Utility functions
  */
@@ -766,18 +783,51 @@ static int scmi_notification_remove_subscriber(
     return FWK_SUCCESS;
 }
 
-static int scmi_notification_notify(
+static const void *scmi_notification_get_payload(
+    unsigned int agent_idx,
+    const void *payload_ctx,
+    size_t *payload_size)
+{
+    const struct scmi_notification_payload *payload = payload_ctx;
+
+    (void)agent_idx;
+
+    *payload_size = payload->payload_size;
+
+    return payload->payload_p2a;
+}
+
+static const void *scmi_notification_get_per_agent_payload(
+    unsigned int agent_idx,
+    const void *payload_ctx,
+    size_t *payload_size)
+{
+    const struct scmi_notification_per_agent_payload *payload = payload_ctx;
+
+    if (agent_idx >= payload->payload_count) {
+        return NULL;
+    }
+
+    *payload_size = payload->payload_size;
+
+    return (const char *)payload->payloads_p2a +
+        (agent_idx * payload->payload_size);
+}
+
+static int scmi_notification_notify_subscribers(
     unsigned int protocol_id,
     unsigned int operation_id,
     unsigned int resource_id,
     unsigned int scmi_response_id,
-    void *payload_p2a,
-    size_t payload_size)
+    scmi_notification_get_payload_t get_payload,
+    const void *payload_ctx)
 {
     unsigned int i;
     unsigned int operation_idx;
     fwk_id_t service_id;
     unsigned int service_id_idx;
+    const void *payload_p2a;
+    size_t payload_size;
 
     struct scmi_notification_subscribers *subscribers =
         notification_subscribers(protocol_id);
@@ -811,11 +861,16 @@ static int scmi_notification_notify(
         service_id = subscribers->agent_service_ids[service_id_idx];
 
         if (!fwk_id_is_equal(service_id, FWK_ID_NONE)) {
+            payload_p2a = get_payload(i, payload_ctx, &payload_size);
+            if (payload_p2a == NULL) {
+                return FWK_E_PARAM;
+            }
+
             scmi_notify(
                 service_id,
                 (int)protocol_id,
                 (int)scmi_response_id,
-                payload_p2a,
+                (void *)payload_p2a,
                 payload_size);
         }
     }
@@ -823,11 +878,68 @@ static int scmi_notification_notify(
     return FWK_SUCCESS;
 }
 
+static int scmi_notification_notify(
+    unsigned int protocol_id,
+    unsigned int operation_id,
+    unsigned int resource_id,
+    unsigned int scmi_response_id,
+    void *payload_p2a,
+    size_t payload_size)
+{
+    struct scmi_notification_payload payload = {
+        .payload_p2a = payload_p2a,
+        .payload_size = payload_size,
+    };
+
+    if ((payload_p2a == NULL) || (payload_size == 0x00)) {
+        return FWK_E_PARAM;
+    }
+
+    return scmi_notification_notify_subscribers(
+        protocol_id,
+        operation_id,
+        resource_id,
+        scmi_response_id,
+        scmi_notification_get_payload,
+        &payload);
+}
+
+static int scmi_notification_notify_per_agent_payload(
+    unsigned int protocol_id,
+    unsigned int operation_id,
+    unsigned int resource_id,
+    unsigned int scmi_response_id,
+    const void *payloads_p2a,
+    size_t payload_count,
+    size_t payload_size)
+{
+    struct scmi_notification_per_agent_payload payload = {
+        .payloads_p2a = payloads_p2a,
+        .payload_count = payload_count,
+        .payload_size = payload_size,
+    };
+
+    if ((payloads_p2a == NULL) || (payload_count == 0x00) ||
+        (payload_size == 0x00)) {
+        return FWK_E_PARAM;
+    }
+
+    return scmi_notification_notify_subscribers(
+        protocol_id,
+        operation_id,
+        resource_id,
+        scmi_response_id,
+        scmi_notification_get_per_agent_payload,
+        &payload);
+}
+
 static struct mod_scmi_notification_api mod_scmi_notif_api = {
     .scmi_notification_init = scmi_notification_init,
     .scmi_notification_add_subscriber = scmi_notification_add_subscriber,
     .scmi_notification_remove_subscriber = scmi_notification_remove_subscriber,
     .scmi_notification_notify = scmi_notification_notify,
+    .scmi_notification_notify_per_agent_payload =
+        scmi_notification_notify_per_agent_payload,
 };
 #endif
 

@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2015-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2015-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -528,7 +528,7 @@ struct mod_scmi_notification_api {
         unsigned int operation_id);
 
     /*!
-     * \brief Notifiy all agents which requested a specific notification.
+     * \brief Notify all agents which requested a specific notification.
      *
      * \param protocol_id Identifier of the protocol.
      * \param operation_id Identifier of the operation.
@@ -549,6 +549,35 @@ struct mod_scmi_notification_api {
         unsigned int resource_id,
         unsigned int scmi_response_message_id,
         void *payload_p2a,
+        size_t payload_size);
+
+    /*!
+     * \brief Notify all subscribed agents using per-agent payloads.
+     *
+     * \details The payload array is indexed by agent identifier. Entry 0 is
+     *     reserved for the platform agent and is not sent.
+     *
+     * \param protocol_id Identifier of the protocol.
+     * \param operation_id Identifier of the operation.
+     * \param resource_id Identifier of the resource.
+     * \param scmi_response_message_id SCMI message identifier that is sent as
+     *     as a part of the notification.
+     * \param payloads_p2a Array of notification payloads from platform to
+     *     agent, indexed by agent identifier.
+     * \param payload_count Number of entries in the payload array.
+     * \param payload_size Size of each payload entry.
+     *
+     * \retval ::FWK_SUCCESS Notification to agents is successful.
+     * \retval One of the standard error codes for implementation-defined
+     *      errors.
+     */
+    int (*scmi_notification_notify_per_agent_payload)(
+        unsigned int protocol_id,
+        unsigned int operation_id,
+        unsigned int resource_id,
+        unsigned int scmi_response_message_id,
+        const void *payloads_p2a,
+        size_t payload_count,
         size_t payload_size);
 };
 #endif

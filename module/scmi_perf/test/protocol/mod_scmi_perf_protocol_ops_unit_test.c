@@ -30,6 +30,8 @@
 #include <fwk_element.h>
 #include <fwk_macros.h>
 
+#include <string.h>
+
 #ifdef BUILD_HAS_SCMI_PERF_FAST_CHANNELS
 #    include <scmi_perf_fastchannels.c>
 #endif
@@ -41,8 +43,19 @@
 #endif
 
 static int return_status;
+static uint32_t expected_range_min;
+static uint32_t expected_range_max;
+static uint32_t expected_level;
+static uint32_t expected_sustained_perf_level;
+static bool expected_level_indexing;
+static unsigned int test_agent_id_value;
+static size_t level_id_return_values[8];
+static size_t level_id_return_count;
 
 static struct mod_scmi_perf_ctx scmi_perf_ctx;
+static struct scmi_perf_domain_ctx
+    domain_ctx_table[SCMI_PERF_ELEMENT_IDX_COUNT];
+static struct perf_operations perf_ops_table[SCMI_PERF_ELEMENT_IDX_COUNT];
 
 struct mod_scmi_to_protocol_api *to_protocol_api = NULL;
 
@@ -72,6 +85,8 @@ char *extended_name = "Test Domain Name Greater Than Sixteen Bytes";
 
 void setUp(void)
 {
+    size_t i;
+
     scmi_perf_ctx.scmi_api = &from_protocol_api;
 
     perf_prot_ctx.scmi_perf_ctx = &scmi_perf_ctx;
@@ -79,6 +94,20 @@ void setUp(void)
 
     scmi_perf_ctx.config = config_scmi_perf.data;
     scmi_perf_ctx.domain_count = scmi_perf_ctx.config->perf_doms_count;
+    scmi_perf_ctx.domain_ctx_table = domain_ctx_table;
+    perf_prot_ctx.perf_ops_table = perf_ops_table;
+
+    memset(domain_ctx_table, 0, sizeof(domain_ctx_table));
+    memset(perf_ops_table, 0, sizeof(perf_ops_table));
+    test_agent_id_value = TEST_SCMI_AGENT_IDX_0;
+    level_id_return_count = 0U;
+
+    for (i = 0; i < FWK_ARRAY_SIZE(perf_ops_table); i++) {
+        perf_ops_table[i].service_id = FWK_ID_NONE;
+    }
+    for (i = 0; i < FWK_ARRAY_SIZE(perf_prot_ctx.agent_version); i++) {
+        perf_prot_ctx.agent_version[i] = SCMI_PROTOCOL_VERSION_PERF_V4;
+    }
 
 #ifdef BUILD_HAS_SCMI_PERF_FAST_CHANNELS
     perf_fch_ctx.perf_ctx = &scmi_perf_ctx;
@@ -91,6 +120,31 @@ void tearDown(void)
 {
 }
 
+static void expect_test_agent_id(void)
+{
+    test_agent_id_value = TEST_SCMI_AGENT_IDX_0;
+
+    mod_scmi_from_protocol_api_get_agent_id_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    mod_scmi_from_protocol_api_get_agent_id_ReturnThruPtr_agent_id(
+        &test_agent_id_value);
+}
+
+static void expect_level_id(fwk_id_t domain_id, uint32_t level, size_t level_id)
+{
+    size_t *return_value;
+
+    TEST_ASSERT_TRUE(
+        level_id_return_count < FWK_ARRAY_SIZE(level_id_return_values));
+
+    return_value = &level_id_return_values[level_id_return_count++];
+    *return_value = level_id;
+
+    mod_dvfs_domain_api_get_level_id_ExpectAndReturn(
+        domain_id, level, NULL, FWK_SUCCESS);
+    mod_dvfs_domain_api_get_level_id_IgnoreArg_level_id();
+    mod_dvfs_domain_api_get_level_id_ReturnThruPtr_level_id(return_value);
+}
+
 int version_handler_respond_callback(
     fwk_id_t service_id,
     const void *payload,
@@ -101,7 +155,7 @@ int version_handler_respond_callback(
     return_values = (struct scmi_protocol_version_p2a *)payload;
 
     TEST_ASSERT_EQUAL((int32_t)SCMI_SUCCESS, return_values->status);
-    TEST_ASSERT_EQUAL(SCMI_PROTOCOL_VERSION_PERF, return_values->version);
+    TEST_ASSERT_EQUAL(SCMI_PROTOCOL_VERSION_PERF_V4, return_values->version);
 
     return FWK_SUCCESS;
 }
@@ -180,7 +234,9 @@ int attributes_handler_respond_callback(
 
     TEST_ASSERT_EQUAL((int32_t)SCMI_SUCCESS, return_values->status);
     TEST_ASSERT_EQUAL(
-        SCMI_PERF_PROTOCOL_ATTRIBUTES(true, scmi_perf_ctx.domain_count),
+        SCMI_PERF_PROTOCOL_ATTRIBUTES(
+            SCMI_PERF_POWER_CONSUMPTION_UNIT_MILLIWATT,
+            scmi_perf_ctx.domain_count),
         return_values->attributes);
     TEST_ASSERT_EQUAL(0, return_values->statistics_len);
 
@@ -329,6 +385,7 @@ int domain_attributes_handler_valid_param_respond_callback(
             1U :
             0U,
         (uint32_t)fast_channels,
+        0U,
         0U);
 
     TEST_ASSERT_EQUAL(expected_attributes, return_values->attributes);
@@ -375,6 +432,112 @@ void utest_scmi_perf_domain_attributes_handler_valid_param(void)
 
     mod_scmi_from_protocol_api_respond_Stub(
         domain_attributes_handler_valid_param_respond_callback);
+    mod_scmi_from_protocol_api_scmi_frame_validation_ExpectAnyArgsAndReturn(
+        SCMI_SUCCESS);
+
+    status = to_protocol_api->message_handler(
+        (fwk_id_t)MOD_SCMI_PROTOCOL_ID_PERF,
+        service_id,
+        (const uint32_t *)&payload,
+        payload_size_table[MOD_SCMI_PERF_DOMAIN_ATTRIBUTES],
+        MOD_SCMI_PERF_DOMAIN_ATTRIBUTES);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+}
+
+int domain_attributes_handler_level_indexing_respond_callback(
+    fwk_id_t service_id,
+    const void *payload,
+    size_t size,
+    int NumCalls)
+{
+    struct scmi_perf_domain_attributes_p2a *return_values;
+    bool level_indexing;
+
+    return_values = (struct scmi_perf_domain_attributes_p2a *)payload;
+    level_indexing =
+        (return_values->attributes &
+         SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_INDEXING_MODE_MASK) != 0U;
+
+    TEST_ASSERT_EQUAL((int32_t)SCMI_SUCCESS, return_values->status);
+    TEST_ASSERT_EQUAL(expected_level_indexing, level_indexing);
+    TEST_ASSERT_EQUAL(
+        expected_sustained_perf_level, return_values->sustained_perf_level);
+
+    return FWK_SUCCESS;
+}
+
+void utest_scmi_perf_domain_attributes_handler_level_indexing_v4(void)
+{
+    int status;
+    fwk_id_t service_id =
+        FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_SCMI_AGENT_IDX_0);
+    fwk_id_t domain_id =
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_DVFS, SCMI_PERF_ELEMENT_IDX_0);
+    struct scmi_perf_domain_attributes_a2p payload = {
+        .domain_id = SCMI_PERF_ELEMENT_IDX_0,
+    };
+    struct mod_dvfs_opp test_opp_values = test_dvfs_config.opps[2];
+
+    domain_ctx_table[payload.domain_id].level_indexing_enabled = true;
+    expected_level_indexing = true;
+    expected_sustained_perf_level = 2U;
+
+    expect_test_agent_id();
+
+    mod_dvfs_domain_api_get_sustained_opp_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    mod_dvfs_domain_api_get_sustained_opp_ReturnThruPtr_opp(&test_opp_values);
+
+    fwk_module_get_element_name_ExpectAnyArgsAndReturn(name);
+    fwk_id_build_element_id_ExpectAnyArgsAndReturn(
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SCMI_PERF, payload.domain_id));
+    fwk_id_get_element_idx_ExpectAnyArgsAndReturn(0);
+
+    expect_level_id(domain_id, test_opp_values.level, 2U);
+
+    mod_scmi_from_protocol_api_respond_Stub(
+        domain_attributes_handler_level_indexing_respond_callback);
+    mod_scmi_from_protocol_api_scmi_frame_validation_ExpectAnyArgsAndReturn(
+        SCMI_SUCCESS);
+
+    status = to_protocol_api->message_handler(
+        (fwk_id_t)MOD_SCMI_PROTOCOL_ID_PERF,
+        service_id,
+        (const uint32_t *)&payload,
+        payload_size_table[MOD_SCMI_PERF_DOMAIN_ATTRIBUTES],
+        MOD_SCMI_PERF_DOMAIN_ATTRIBUTES);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+}
+
+void utest_scmi_perf_domain_attributes_handler_level_indexing_v3(void)
+{
+    int status;
+    fwk_id_t service_id =
+        FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_SCMI_AGENT_IDX_0);
+    struct scmi_perf_domain_attributes_a2p payload = {
+        .domain_id = SCMI_PERF_ELEMENT_IDX_0,
+    };
+    struct mod_dvfs_opp test_opp_values = test_dvfs_config.opps[2];
+
+    perf_prot_ctx.agent_version[TEST_SCMI_AGENT_IDX_0] =
+        SCMI_PROTOCOL_VERSION_PERF_V3;
+    domain_ctx_table[payload.domain_id].level_indexing_enabled = true;
+    expected_level_indexing = false;
+    expected_sustained_perf_level = test_opp_values.level;
+
+    expect_test_agent_id();
+
+    mod_dvfs_domain_api_get_sustained_opp_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    mod_dvfs_domain_api_get_sustained_opp_ReturnThruPtr_opp(&test_opp_values);
+
+    fwk_module_get_element_name_ExpectAnyArgsAndReturn(name);
+    fwk_id_build_element_id_ExpectAnyArgsAndReturn(
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_SCMI_PERF, payload.domain_id));
+    fwk_id_get_element_idx_ExpectAnyArgsAndReturn(0);
+
+    mod_scmi_from_protocol_api_respond_Stub(
+        domain_attributes_handler_level_indexing_respond_callback);
     mod_scmi_from_protocol_api_scmi_frame_validation_ExpectAnyArgsAndReturn(
         SCMI_SUCCESS);
 
@@ -458,6 +621,8 @@ void utest_scmi_perf_domain_name_get_handler_valid_param(void)
         .domain_id = 0,
     };
 
+    expect_test_agent_id();
+
     fwk_module_get_element_name_ExpectAnyArgsAndReturn(extended_name);
     fwk_id_build_element_id_ExpectAnyArgsAndReturn(
         FWK_ID_ELEMENT(FWK_MODULE_IDX_SCMI_PERF, payload.domain_id));
@@ -516,6 +681,270 @@ void utest_scmi_perf_domain_name_get_handler_invalid_param(void)
         (const uint32_t *)&payload,
         payload_size_table[MOD_SCMI_PERF_DOMAIN_NAME_GET],
         MOD_SCMI_PERF_DOMAIN_NAME_GET);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+}
+
+int limits_get_handler_respond_callback(
+    fwk_id_t service_id,
+    const void *payload,
+    size_t size,
+    int NumCalls)
+{
+    struct scmi_perf_limits_get_p2a *return_values;
+
+    return_values = (struct scmi_perf_limits_get_p2a *)payload;
+
+    TEST_ASSERT_EQUAL(sizeof(*return_values), size);
+    TEST_ASSERT_EQUAL((int32_t)SCMI_SUCCESS, return_values->status);
+    TEST_ASSERT_EQUAL(expected_range_min, return_values->range_min);
+    TEST_ASSERT_EQUAL(expected_range_max, return_values->range_max);
+
+    return FWK_SUCCESS;
+}
+
+void utest_scmi_perf_limits_get_handler_level_indexing_v4(void)
+{
+    int status;
+    fwk_id_t service_id =
+        FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_SCMI_AGENT_IDX_0);
+    fwk_id_t domain_id =
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_DVFS, SCMI_PERF_ELEMENT_IDX_2);
+    struct scmi_perf_limits_get_a2p payload = {
+        .domain_id = SCMI_PERF_ELEMENT_IDX_2,
+    };
+
+    domain_ctx_table[SCMI_PERF_ELEMENT_IDX_1].level_indexing_enabled = false;
+    domain_ctx_table[payload.domain_id].level_indexing_enabled = true;
+    domain_ctx_table[payload.domain_id].level_limits.minimum =
+        test_dvfs_config.opps[1].level;
+    domain_ctx_table[payload.domain_id].level_limits.maximum =
+        test_dvfs_config.opps[4].level;
+
+    expected_range_min = 1U;
+    expected_range_max = 4U;
+
+    expect_test_agent_id();
+    expect_level_id(
+        domain_id,
+        domain_ctx_table[payload.domain_id].level_limits.minimum,
+        1U);
+    expect_level_id(
+        domain_id,
+        domain_ctx_table[payload.domain_id].level_limits.maximum,
+        4U);
+
+    mod_scmi_from_protocol_api_respond_Stub(
+        limits_get_handler_respond_callback);
+    mod_scmi_from_protocol_api_scmi_frame_validation_ExpectAnyArgsAndReturn(
+        SCMI_SUCCESS);
+
+    status = to_protocol_api->message_handler(
+        (fwk_id_t)MOD_SCMI_PROTOCOL_ID_PERF,
+        service_id,
+        (const uint32_t *)&payload,
+        payload_size_table[MOD_SCMI_PERF_LIMITS_GET],
+        MOD_SCMI_PERF_LIMITS_GET);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+}
+
+void utest_scmi_perf_limits_get_handler_level_indexing_v3(void)
+{
+    int status;
+    fwk_id_t service_id =
+        FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_SCMI_AGENT_IDX_0);
+    struct scmi_perf_limits_get_a2p payload = {
+        .domain_id = SCMI_PERF_ELEMENT_IDX_0,
+    };
+
+    perf_prot_ctx.agent_version[TEST_SCMI_AGENT_IDX_0] =
+        SCMI_PROTOCOL_VERSION_PERF_V3;
+    domain_ctx_table[payload.domain_id].level_indexing_enabled = true;
+    domain_ctx_table[payload.domain_id].level_limits.minimum =
+        test_dvfs_config.opps[1].level;
+    domain_ctx_table[payload.domain_id].level_limits.maximum =
+        test_dvfs_config.opps[4].level;
+
+    expected_range_min =
+        domain_ctx_table[payload.domain_id].level_limits.minimum;
+    expected_range_max =
+        domain_ctx_table[payload.domain_id].level_limits.maximum;
+
+    expect_test_agent_id();
+
+    mod_scmi_from_protocol_api_respond_Stub(
+        limits_get_handler_respond_callback);
+    mod_scmi_from_protocol_api_scmi_frame_validation_ExpectAnyArgsAndReturn(
+        SCMI_SUCCESS);
+
+    status = to_protocol_api->message_handler(
+        (fwk_id_t)MOD_SCMI_PROTOCOL_ID_PERF,
+        service_id,
+        (const uint32_t *)&payload,
+        payload_size_table[MOD_SCMI_PERF_LIMITS_GET],
+        MOD_SCMI_PERF_LIMITS_GET);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+}
+
+int level_get_handler_respond_callback(
+    fwk_id_t service_id,
+    const void *payload,
+    size_t size,
+    int NumCalls)
+{
+    struct scmi_perf_level_get_p2a *return_values;
+
+    return_values = (struct scmi_perf_level_get_p2a *)payload;
+
+    TEST_ASSERT_EQUAL(sizeof(*return_values), size);
+    TEST_ASSERT_EQUAL((int32_t)SCMI_SUCCESS, return_values->status);
+    TEST_ASSERT_EQUAL(expected_level, return_values->performance_level);
+
+    return FWK_SUCCESS;
+}
+
+static void setup_pending_level_get(
+    fwk_id_t service_id,
+    unsigned int dvfs_idx,
+    uint32_t scmi_domain_id)
+{
+    perf_prot_ctx.perf_ops_table[dvfs_idx].service_id = service_id;
+    perf_prot_ctx.perf_ops_table[dvfs_idx].scmi_domain_id = scmi_domain_id;
+}
+
+void utest_scmi_perf_level_get_sync_level_indexing_v4(void)
+{
+    int status;
+    fwk_id_t service_id =
+        FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_SCMI_AGENT_IDX_0);
+    fwk_id_t domain_id =
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_DVFS, SCMI_PERF_ELEMENT_IDX_0);
+    struct mod_dvfs_opp opp = test_dvfs_config.opps[2];
+    struct fwk_event event = {
+        .id = scmi_perf_get_level,
+    };
+    struct scmi_perf_event_parameters *params =
+        (struct scmi_perf_event_parameters *)event.params;
+
+    params->domain_id = domain_id;
+    params->service_id = service_id;
+    params->scmi_domain_id = SCMI_PERF_ELEMENT_IDX_0;
+
+    domain_ctx_table[params->scmi_domain_id].level_indexing_enabled = true;
+    expected_level = 2U;
+
+    setup_pending_level_get(
+        service_id, SCMI_PERF_ELEMENT_IDX_0, params->scmi_domain_id);
+
+    fwk_id_is_equal_ExpectAnyArgsAndReturn(true);
+    mod_dvfs_domain_api_get_current_opp_ExpectAndReturn(
+        domain_id, NULL, FWK_SUCCESS);
+    mod_dvfs_domain_api_get_current_opp_IgnoreArg_opp();
+    mod_dvfs_domain_api_get_current_opp_ReturnThruPtr_opp(&opp);
+    expect_test_agent_id();
+    expect_level_id(domain_id, opp.level, expected_level);
+
+    fwk_id_get_element_idx_ExpectAnyArgsAndReturn(SCMI_PERF_ELEMENT_IDX_0);
+    mod_scmi_from_protocol_api_respond_Stub(level_get_handler_respond_callback);
+
+    status = process_request_event(&event);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+}
+
+void utest_scmi_perf_level_get_sync_level_indexing_v3(void)
+{
+    int status;
+    fwk_id_t service_id =
+        FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_SCMI_AGENT_IDX_0);
+    fwk_id_t domain_id =
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_DVFS, SCMI_PERF_ELEMENT_IDX_0);
+    struct mod_dvfs_opp opp = test_dvfs_config.opps[2];
+    struct fwk_event event = {
+        .id = scmi_perf_get_level,
+    };
+    struct scmi_perf_event_parameters *params =
+        (struct scmi_perf_event_parameters *)event.params;
+
+    perf_prot_ctx.agent_version[TEST_SCMI_AGENT_IDX_0] =
+        SCMI_PROTOCOL_VERSION_PERF_V3;
+    params->domain_id = domain_id;
+    params->service_id = service_id;
+    params->scmi_domain_id = SCMI_PERF_ELEMENT_IDX_0;
+
+    domain_ctx_table[params->scmi_domain_id].level_indexing_enabled = true;
+    expected_level = opp.level;
+
+    setup_pending_level_get(
+        service_id, SCMI_PERF_ELEMENT_IDX_0, params->scmi_domain_id);
+
+    fwk_id_is_equal_ExpectAnyArgsAndReturn(true);
+    mod_dvfs_domain_api_get_current_opp_ExpectAndReturn(
+        domain_id, NULL, FWK_SUCCESS);
+    mod_dvfs_domain_api_get_current_opp_IgnoreArg_opp();
+    mod_dvfs_domain_api_get_current_opp_ReturnThruPtr_opp(&opp);
+    expect_test_agent_id();
+
+    fwk_id_get_element_idx_ExpectAnyArgsAndReturn(SCMI_PERF_ELEMENT_IDX_0);
+    mod_scmi_from_protocol_api_respond_Stub(level_get_handler_respond_callback);
+
+    status = process_request_event(&event);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+}
+
+void utest_scmi_perf_level_get_pending_level_indexing_v4(void)
+{
+    int status;
+    fwk_id_t service_id =
+        FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_SCMI_AGENT_IDX_0);
+    fwk_id_t domain_id =
+        FWK_ID_ELEMENT(FWK_MODULE_IDX_DVFS, SCMI_PERF_ELEMENT_IDX_0);
+    struct fwk_event request_event = {
+        .id = scmi_perf_get_level,
+    };
+    struct fwk_event response_event = {
+        .id = mod_dvfs_event_id_get_opp,
+        .source_id = domain_id,
+    };
+    struct scmi_perf_event_parameters *request_params =
+        (struct scmi_perf_event_parameters *)request_event.params;
+    struct mod_dvfs_params_response *response_params =
+        (struct mod_dvfs_params_response *)response_event.params;
+
+    request_params->domain_id = domain_id;
+    request_params->service_id = service_id;
+    request_params->scmi_domain_id = SCMI_PERF_ELEMENT_IDX_0;
+
+    response_params->status = SCMI_SUCCESS;
+    response_params->performance_level = test_dvfs_config.opps[2].level;
+
+    domain_ctx_table[request_params->scmi_domain_id].level_indexing_enabled =
+        true;
+    expected_level = 2U;
+
+    setup_pending_level_get(
+        service_id, SCMI_PERF_ELEMENT_IDX_0, request_params->scmi_domain_id);
+
+    fwk_id_is_equal_ExpectAnyArgsAndReturn(true);
+    mod_dvfs_domain_api_get_current_opp_ExpectAndReturn(
+        domain_id, NULL, FWK_PENDING);
+    mod_dvfs_domain_api_get_current_opp_IgnoreArg_opp();
+
+    status = process_request_event(&request_event);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+
+    fwk_id_is_equal_ExpectAnyArgsAndReturn(true);
+    fwk_id_get_element_idx_ExpectAnyArgsAndReturn(SCMI_PERF_ELEMENT_IDX_0);
+    expect_test_agent_id();
+    expect_level_id(
+        domain_id, response_params->performance_level, expected_level);
+    fwk_id_get_element_idx_ExpectAnyArgsAndReturn(SCMI_PERF_ELEMENT_IDX_0);
+    mod_scmi_from_protocol_api_respond_Stub(level_get_handler_respond_callback);
+
+    status = process_response_event(&response_event);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
@@ -597,6 +1026,8 @@ void utest_scmi_perf_describe_levels_handler_valid_param(void)
 
     mod_dvfs_domain_api_get_opp_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
     mod_dvfs_domain_api_get_opp_count_ReturnThruPtr_opp_count(&opp_count);
+
+    expect_test_agent_id();
 
     mod_dvfs_domain_api_get_latency_ExpectAnyArgsAndReturn(FWK_SUCCESS);
     mod_dvfs_domain_api_get_latency_ReturnThruPtr_latency(&latency);
@@ -702,6 +1133,8 @@ void utest_scmi_perf_describe_levels_handler_invalid_level_index(void)
 
     mod_dvfs_domain_api_get_opp_count_ExpectAnyArgsAndReturn(FWK_SUCCESS);
     mod_dvfs_domain_api_get_opp_count_ReturnThruPtr_opp_count(&opp_count);
+
+    expect_test_agent_id();
 
     mod_scmi_from_protocol_api_respond_Stub(
         describe_levels_handler_invalid_level_index_respond_callback);
@@ -1128,11 +1561,19 @@ int scmi_perf_protocol_ops_test_main(void)
     RUN_TEST(utest_scmi_perf_protocol_message_attributes_handler_invalid_param);
 
     RUN_TEST(utest_scmi_perf_domain_attributes_handler_valid_param);
+    RUN_TEST(utest_scmi_perf_domain_attributes_handler_level_indexing_v4);
+    RUN_TEST(utest_scmi_perf_domain_attributes_handler_level_indexing_v3);
     RUN_TEST(utest_scmi_perf_domain_attributes_handler_invalid_param);
-#if (SCMI_PROTOCOL_VERSION_PERF > 0x20000)
+#if (SCMI_PROTOCOL_VERSION_PERF_V4 > 0x20000)
     RUN_TEST(utest_scmi_perf_domain_name_get_handler_valid_param);
     RUN_TEST(utest_scmi_perf_domain_name_get_handler_invalid_param);
 #endif
+
+    RUN_TEST(utest_scmi_perf_limits_get_handler_level_indexing_v4);
+    RUN_TEST(utest_scmi_perf_limits_get_handler_level_indexing_v3);
+    RUN_TEST(utest_scmi_perf_level_get_sync_level_indexing_v4);
+    RUN_TEST(utest_scmi_perf_level_get_sync_level_indexing_v3);
+    RUN_TEST(utest_scmi_perf_level_get_pending_level_indexing_v4);
 
     RUN_TEST(utest_scmi_perf_describe_levels_handler_valid_param);
     RUN_TEST(utest_scmi_perf_describe_levels_handler_invalid_domain_id);

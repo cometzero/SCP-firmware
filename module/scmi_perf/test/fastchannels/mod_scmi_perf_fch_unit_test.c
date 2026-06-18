@@ -94,7 +94,7 @@ int version_handler_respond_callback(
     return_values = (struct scmi_protocol_version_p2a *)payload;
 
     TEST_ASSERT_EQUAL((int32_t)SCMI_SUCCESS, return_values->status);
-    TEST_ASSERT_EQUAL(SCMI_PROTOCOL_VERSION_PERF, return_values->version);
+    TEST_ASSERT_EQUAL(SCMI_PROTOCOL_VERSION_PERF_V4, return_values->version);
 
     return FWK_SUCCESS;
 }
@@ -129,7 +129,9 @@ int attributes_handler_respond_callback(
 
     TEST_ASSERT_EQUAL((int32_t)SCMI_SUCCESS, return_values->status);
     TEST_ASSERT_EQUAL(
-        SCMI_PERF_PROTOCOL_ATTRIBUTES(true, scmi_perf_ctx.domain_count),
+        SCMI_PERF_PROTOCOL_ATTRIBUTES(
+            SCMI_PERF_POWER_CONSUMPTION_UNIT_MILLIWATT,
+            scmi_perf_ctx.domain_count),
         return_values->attributes);
     TEST_ASSERT_EQUAL(0, return_values->statistics_len);
 
@@ -248,6 +250,7 @@ int domain_attributes_handler_valid_param_respond_callback(
             1U :
             0U,
         (uint32_t)fast_channels,
+        0U,
         0U);
 
     TEST_ASSERT_EQUAL(expected_attributes, return_values->attributes);

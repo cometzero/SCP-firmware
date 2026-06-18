@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2015-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2015-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -566,7 +566,7 @@ static int scmi_perf_start(fwk_id_t id)
         }
 
         domain_ctx = &scmi_perf_ctx.domain_ctx_table[dom_idx];
-
+        domain_ctx->level_indexing_enabled = domain_cfg->level_indexing_enabled;
         /*
          * Search the corresponding physical domain for this performance domain
          * and assign the correct opp_table.

@@ -25,7 +25,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define SCMI_PROTOCOL_VERSION_PERF UINT32_C(0x20000)
+#define SCMI_PROTOCOL_VERSION_PERF_V2 UINT32_C(0x20000)
+#define SCMI_PROTOCOL_VERSION_PERF_V3 UINT32_C(0x30000)
+#define SCMI_PROTOCOL_VERSION_PERF_V4 UINT32_C(0x40000)
 
 #define SCMI_PERF_SUPPORTS_STATS_SHARED_MEM_REGION  0
 #define SCMI_PERF_STATS_SHARED_MEM_REGION_ADDR_LOW  0
@@ -46,12 +48,23 @@ enum scmi_perf_event_idx {
     SCMI_PERF_EVENT_IDX_COUNT,
 };
 
+/* power consumption */
+enum scmi_perf_power_consumption_unit {
+    SCMI_PERF_POWER_CONSUMPTION_UNIT_ABSTRACT = 0x00,
+    SCMI_PERF_POWER_CONSUMPTION_UNIT_MILLIWATT,
+    SCMI_PERF_POWER_CONSUMPTION_UNIT_MICROWATT,
+    SCMI_PERF_POWER_CONSUMPTION_UNIT_COUNT,
+};
+
 struct perf_operations {
     /*
      * Service identifier currently requesting operation.
      * A 'none' value means that there is no pending request.
      */
     fwk_id_t service_id;
+
+    /* SCMI domain identifier for the pending request. */
+    uint32_t scmi_domain_id;
 };
 
 struct perf_opp_table {
@@ -96,6 +109,8 @@ struct scmi_perf_domain_ctx {
     struct fast_channel_ctx fch_ctx[MOD_SCMI_PERF_FAST_CHANNEL_COUNT];
 
 #endif
+    /* level indexing enabled */
+    bool level_indexing_enabled;
 };
 
 struct mod_scmi_perf_ctx {
@@ -127,21 +142,19 @@ struct mod_scmi_perf_ctx {
  * PROTOCOL_ATTRIBUTES
  */
 
-#define SCMI_PERF_PROTOCOL_ATTRIBUTES_POWER_MW_POS     16
-#define SCMI_PERF_PROTOCOL_ATTRIBUTES_NUM_DOMAINS_POS   0
+#define SCMI_PERF_PROTOCOL_ATTRIBUTES_POWER_UNIT_POS  16
+#define SCMI_PERF_PROTOCOL_ATTRIBUTES_NUM_DOMAINS_POS 0
 
-#define SCMI_PERF_PROTOCOL_ATTRIBUTES_POWER_MW_MASK \
-    (UINT32_C(0x1) << SCMI_PERF_PROTOCOL_ATTRIBUTES_POWER_MW_POS)
+#define SCMI_PERF_PROTOCOL_ATTRIBUTES_POWER_UNIT_MASK \
+    (UINT32_C(0x3) << SCMI_PERF_PROTOCOL_ATTRIBUTES_POWER_UNIT_POS)
 #define SCMI_PERF_PROTOCOL_ATTRIBUTES_NUM_DOMAINS_MASK   \
     (UINT32_C(0xFFFF) << SCMI_PERF_PROTOCOL_ATTRIBUTES_NUM_DOMAINS_POS)
 
-#define SCMI_PERF_PROTOCOL_ATTRIBUTES(POWER_MW, NUM_DOMAINS) \
-    ( \
-        (((POWER_MW) << SCMI_PERF_PROTOCOL_ATTRIBUTES_POWER_MW_POS) & \
-            SCMI_PERF_PROTOCOL_ATTRIBUTES_POWER_MW_MASK) | \
-        (((NUM_DOMAINS) << SCMI_PERF_PROTOCOL_ATTRIBUTES_NUM_DOMAINS_POS) & \
-            SCMI_PERF_PROTOCOL_ATTRIBUTES_NUM_DOMAINS_MASK) \
-    )
+#define SCMI_PERF_PROTOCOL_ATTRIBUTES(POWER_UNIT, NUM_DOMAINS) \
+    ((((POWER_UNIT) << SCMI_PERF_PROTOCOL_ATTRIBUTES_POWER_UNIT_POS) & \
+      SCMI_PERF_PROTOCOL_ATTRIBUTES_POWER_UNIT_MASK) | \
+     (((NUM_DOMAINS) << SCMI_PERF_PROTOCOL_ATTRIBUTES_NUM_DOMAINS_POS) & \
+      SCMI_PERF_PROTOCOL_ATTRIBUTES_NUM_DOMAINS_MASK))
 
 struct scmi_perf_protocol_attributes_p2a {
     int32_t status;
@@ -161,6 +174,7 @@ struct scmi_perf_protocol_attributes_p2a {
 #define SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_NOTIFY_POS         28U
 #define SCMI_PERF_DOMAIN_ATTRIBUTES_FAST_CHANNEL_POS         27U
 #define SCMI_PERF_DOMAIN_ATTRIBUTES_EXTENDED_DOMAIN_NAME_POS 26U
+#define SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_INDEXING_MODE_POS  25U
 
 #define SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LIMITS_MASK \
     (UINT32_C(0x1) << SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LIMITS_POS)
@@ -180,13 +194,17 @@ struct scmi_perf_protocol_attributes_p2a {
 #define SCMI_PERF_DOMAIN_ATTRIBUTES_EXTENDED_DOMAIN_NAME_MASK \
     (UINT32_C(0x1) << SCMI_PERF_DOMAIN_ATTRIBUTES_EXTENDED_DOMAIN_NAME_POS)
 
+#define SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_INDEXING_MODE_MASK \
+    (UINT32_C(0x1) << SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_INDEXING_MODE_POS)
+
 #define SCMI_PERF_DOMAIN_ATTRIBUTES( \
     LEVEL_NOTIFY, \
     LIMITS_NOTIFY, \
     CAN_SET_LEVEL, \
     CAN_SET_LIMITS, \
     FAST_CHANNEL, \
-    EXTENDED_DOMAIN_NAME) \
+    EXTENDED_DOMAIN_NAME, \
+    LEVEL_INDEXING_MODE) \
     ((((LEVEL_NOTIFY) << SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_NOTIFY_POS) & \
       SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_NOTIFY_MASK) | \
      (((LIMITS_NOTIFY) << SCMI_PERF_DOMAIN_ATTRIBUTES_LIMITS_NOTIFY_POS) & \
@@ -199,7 +217,10 @@ struct scmi_perf_protocol_attributes_p2a {
       SCMI_PERF_DOMAIN_ATTRIBUTES_FAST_CHANNEL_MASK) | \
      (((EXTENDED_DOMAIN_NAME) \
        << SCMI_PERF_DOMAIN_ATTRIBUTES_EXTENDED_DOMAIN_NAME_POS) & \
-      SCMI_PERF_DOMAIN_ATTRIBUTES_EXTENDED_DOMAIN_NAME_MASK))
+      SCMI_PERF_DOMAIN_ATTRIBUTES_EXTENDED_DOMAIN_NAME_MASK) | \
+     (((LEVEL_INDEXING_MODE) \
+       << SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_INDEXING_MODE_POS) & \
+      SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_INDEXING_MODE_MASK))
 
 struct scmi_perf_domain_attributes_a2p {
     uint32_t domain_id;
@@ -409,6 +430,18 @@ struct scmi_perf_domain_name_p2a {
     int32_t status;
     uint32_t flags;
     char domain_name[DOMAIN_NAME_EXTENDED_MAX_LENGTH];
+};
+
+/*
+ * MOD_SCMI_NEGOTIATE_PROTOCOL_VERSION
+ */
+
+struct scmi_perf_negotiate_version_a2p {
+    uint32_t version;
+};
+
+struct scmi_perf_negotiate_version_p2a {
+    int32_t status;
 };
 
 fwk_id_t get_dependency_id(unsigned int el_idx);

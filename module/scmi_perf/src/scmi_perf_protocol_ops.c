@@ -44,6 +44,8 @@ static const fwk_id_t scmi_perf_get_level = FWK_ID_EVENT_INIT(
 
 struct scmi_perf_event_parameters {
     fwk_id_t domain_id;
+    fwk_id_t service_id;
+    uint32_t scmi_domain_id;
 };
 
 #define MOD_SCMI_PERF_NOTIFICATION_COUNT 2
@@ -87,11 +89,13 @@ static int scmi_perf_limits_notify(
 static int scmi_perf_level_notify(fwk_id_t service_id, const uint32_t *payload);
 #endif
 
-#if (SCMI_PROTOCOL_VERSION_PERF > 0x20000)
 static int scmi_perf_domain_name_get_handler(
     fwk_id_t service_id,
     const uint32_t *payload);
-#endif
+
+static int scmi_perf_negotiate_protocol_version_handler(
+    fwk_id_t service_id,
+    const uint32_t *payload);
 
 static handler_table_t handler_table[MOD_SCMI_PERF_COMMAND_COUNT] = {
     [MOD_SCMI_PROTOCOL_VERSION] = scmi_perf_protocol_version_handler,
@@ -111,9 +115,9 @@ static handler_table_t handler_table[MOD_SCMI_PERF_COMMAND_COUNT] = {
     [MOD_SCMI_PERF_NOTIFY_LIMITS] = scmi_perf_limits_notify,
     [MOD_SCMI_PERF_NOTIFY_LEVEL] = scmi_perf_level_notify,
 #endif
-#if (SCMI_PROTOCOL_VERSION_PERF > 0x20000)
     [MOD_SCMI_PERF_DOMAIN_NAME_GET] = scmi_perf_domain_name_get_handler,
-#endif
+    [MOD_SCMI_NEGOTIATE_PROTOCOL_VERSION] =
+        scmi_perf_negotiate_protocol_version_handler,
 };
 
 static size_t payload_size_table[MOD_SCMI_PERF_COMMAND_COUNT] = {
@@ -142,6 +146,8 @@ static size_t payload_size_table[MOD_SCMI_PERF_COMMAND_COUNT] = {
     [MOD_SCMI_PERF_NOTIFY_LEVEL] = sizeof(struct scmi_perf_notify_level_a2p),
 #endif
     [MOD_SCMI_PERF_DOMAIN_NAME_GET] = sizeof(struct scmi_perf_domain_name_a2p),
+    [MOD_SCMI_NEGOTIATE_PROTOCOL_VERSION] =
+        sizeof(struct scmi_perf_negotiate_version_a2p),
 };
 
 static struct scmi_perf_protocol_ctx {
@@ -169,6 +175,8 @@ static struct scmi_perf_protocol_ctx {
     /* Statistics module API */
     const struct mod_stats_api *stats_api;
 #endif
+
+    uint32_t agent_version[MOD_SCMI_AGENT_ID_MAX + 1];
 
 } perf_prot_ctx;
 
@@ -256,7 +264,7 @@ static int scmi_perf_protocol_version_handler(
 {
     struct scmi_protocol_version_p2a return_values = {
         .status = (int32_t)SCMI_SUCCESS,
-        .version = SCMI_PROTOCOL_VERSION_PERF,
+        .version = SCMI_PROTOCOL_VERSION_PERF_V4,
     };
 
     return perf_prot_ctx.scmi_perf_ctx->scmi_api->respond(
@@ -274,8 +282,9 @@ static int scmi_perf_protocol_attributes_handler(
 #endif
     struct scmi_perf_protocol_attributes_p2a return_values = {
         .status = (int32_t)SCMI_SUCCESS,
-        .attributes =
-            SCMI_PERF_PROTOCOL_ATTRIBUTES(true, scmi_perf_ctx->domain_count),
+        .attributes = SCMI_PERF_PROTOCOL_ATTRIBUTES(
+            SCMI_PERF_POWER_CONSUMPTION_UNIT_MILLIWATT,
+            scmi_perf_ctx->domain_count),
     };
     uint32_t addr_low = 0, addr_high = 0, len = 0;
 
@@ -338,14 +347,18 @@ static int scmi_perf_domain_attributes_handler(
     fwk_id_t domain_id;
     const char *domain_name;
     struct mod_dvfs_opp opp;
+    struct scmi_perf_domain_ctx *domain_ctx;
     struct scmi_perf_domain_attributes_p2a return_values = {
         .status = (int32_t)SCMI_GENERIC_ERROR,
     };
+
     bool notifications = false;
     bool fast_channels = false;
     bool extended_domain = false;
     bool set_levels = false;
     bool set_limits = false;
+    bool level_indexing = false;
+    size_t sustained_perf_level;
 
     struct mod_scmi_perf_ctx *scmi_perf_ctx = perf_prot_ctx.scmi_perf_ctx;
 
@@ -358,6 +371,8 @@ static int scmi_perf_domain_attributes_handler(
 
         goto exit;
     }
+
+    domain_ctx = &scmi_perf_ctx->domain_ctx_table[parameters->domain_id];
 
     status = scmi_perf_ctx->scmi_api->get_agent_id(service_id, &agent_id);
     if (status != FWK_SUCCESS) {
@@ -405,12 +420,29 @@ static int scmi_perf_domain_attributes_handler(
     domain_name = fwk_module_get_element_name(
         fwk_id_build_element_id(domain_id, fwk_id_get_element_idx(domain_id)));
 
-#if (SCMI_PROTOCOL_VERSION_PERF > 0x20000)
-    extended_domain =
-        (strlen(domain_name) >= DOMAIN_NAME_LEGACY_MAX_LENGTH) ? 1U : 0U;
-#else
-    extended_domain = false;
-#endif
+    if (perf_prot_ctx.agent_version[agent_id] < SCMI_PROTOCOL_VERSION_PERF_V3) {
+        extended_domain = false;
+    } else {
+        extended_domain =
+            (strlen(domain_name) >= DOMAIN_NAME_LEGACY_MAX_LENGTH) ? 1U : 0U;
+    }
+
+    if (perf_prot_ctx.agent_version[agent_id] < SCMI_PROTOCOL_VERSION_PERF_V4) {
+        level_indexing = false;
+        sustained_perf_level = opp.level;
+    } else {
+        level_indexing = domain_ctx->level_indexing_enabled;
+
+        if (level_indexing == true) {
+            status = perf_prot_ctx.scmi_perf_ctx->dvfs_api->get_level_id(
+                domain_id, opp.level, &sustained_perf_level);
+            if (status != FWK_SUCCESS) {
+                goto exit;
+            }
+        } else {
+            sustained_perf_level = opp.level;
+        }
+    }
 
     return_values = (struct scmi_perf_domain_attributes_p2a){
         .status = SCMI_SUCCESS,
@@ -420,10 +452,11 @@ static int scmi_perf_domain_attributes_handler(
             (uint32_t)set_levels,
             (uint32_t)set_limits,
             (uint32_t)fast_channels,
-            (uint32_t)extended_domain),
+            (uint32_t)extended_domain,
+            (uint32_t)level_indexing),
         .rate_limit = 0, /* Unsupported */
         .sustained_freq = opp.frequency,
-        .sustained_perf_level = opp.level,
+        .sustained_perf_level = (uint32_t)sustained_perf_level,
     };
 
     /* Copy the legacy domain name into the mailbox. */
@@ -456,6 +489,7 @@ static int scmi_perf_describe_levels_handler(
     fwk_id_t domain_id;
     struct scmi_perf_level perf_level;
     unsigned int num_levels, level_index, level_index_max;
+    unsigned int agent_id;
     size_t payload_size;
     size_t opp_count;
     struct mod_dvfs_opp opp;
@@ -464,6 +498,7 @@ static int scmi_perf_describe_levels_handler(
         .status = (int32_t)SCMI_GENERIC_ERROR,
     };
     struct mod_scmi_perf_ctx *scmi_perf_ctx = perf_prot_ctx.scmi_perf_ctx;
+    struct scmi_perf_domain_ctx *domain_ctx;
 
     payload_size = sizeof(return_values);
 
@@ -491,6 +526,11 @@ static int scmi_perf_describe_levels_handler(
     /* Get the number of operating points for the domain */
     domain_id = get_dependency_id(parameters->domain_id);
     status = scmi_perf_ctx->dvfs_api->get_opp_count(domain_id, &opp_count);
+    if (status != FWK_SUCCESS) {
+        goto exit;
+    }
+
+    status = scmi_perf_ctx->scmi_api->get_agent_id(service_id, &agent_id);
     if (status != FWK_SUCCESS) {
         goto exit;
     }
@@ -527,7 +567,17 @@ static int scmi_perf_describe_levels_handler(
         }
 
         perf_level.power_cost = opp.power;
-        perf_level.performance_level = opp.level;
+
+        domain_ctx = &scmi_perf_ctx->domain_ctx_table[parameters->domain_id];
+
+        if ((domain_ctx->level_indexing_enabled == true) &&
+            (perf_prot_ctx.agent_version[agent_id] >=
+             SCMI_PROTOCOL_VERSION_PERF_V4)) {
+            perf_level.performance_level = level_index;
+        } else {
+            perf_level.performance_level = opp.level;
+        }
+
         perf_level.attributes = latency;
 
         status = scmi_perf_ctx->scmi_api->write_payload(
@@ -568,11 +618,13 @@ static int scmi_perf_limits_set_handler(
     const struct scmi_perf_limits_set_a2p *parameters;
     uint32_t range_min, range_max;
     fwk_id_t domain_id;
+    struct mod_dvfs_opp opp;
     struct scmi_perf_limits_set_p2a return_values = {
         .status = (int32_t)SCMI_GENERIC_ERROR,
     };
     enum mod_scmi_perf_policy_status policy_status;
     struct mod_scmi_perf_ctx *scmi_perf_ctx = perf_prot_ctx.scmi_perf_ctx;
+    struct scmi_perf_domain_ctx *domain_ctx;
 
     parameters = (const struct scmi_perf_limits_set_a2p *)payload;
 
@@ -593,19 +645,49 @@ static int scmi_perf_limits_set_handler(
         goto exit;
     }
 
-    if (parameters->range_min > parameters->range_max) {
-        return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
-        goto exit;
-    }
-
     domain_id = get_dependency_id(parameters->domain_id);
 
-    if (parameters->range_min != 0) {
-        range_min = parameters->range_min;
+    domain_ctx = &scmi_perf_ctx->domain_ctx_table[parameters->domain_id];
+    range_min = domain_ctx->level_limits.minimum;
+    range_max = domain_ctx->level_limits.maximum;
+
+    if ((domain_ctx->level_indexing_enabled == true) &&
+        (perf_prot_ctx.agent_version[agent_id] >=
+         SCMI_PROTOCOL_VERSION_PERF_V4)) {
+        if (parameters->range_min != 0) {
+            status = scmi_perf_ctx->dvfs_api->get_nth_opp(
+                domain_id, parameters->range_min, &opp);
+            if (status != FWK_SUCCESS) {
+                return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
+                goto exit;
+            }
+
+            range_min = opp.level;
+        }
+
+        if (parameters->range_max != 0) {
+            status = scmi_perf_ctx->dvfs_api->get_nth_opp(
+                domain_id, parameters->range_max, &opp);
+            if (status != FWK_SUCCESS) {
+                return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
+                goto exit;
+            }
+
+            range_max = opp.level;
+        }
+    } else {
+        if (parameters->range_min != 0) {
+            range_min = parameters->range_min;
+        }
+
+        if (parameters->range_max != 0) {
+            range_max = parameters->range_max;
+        }
     }
 
-    if (parameters->range_max != 0) {
-        range_max = parameters->range_max;
+    if (range_min > range_max) {
+        return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
+        goto exit;
     }
 
     status = scmi_perf_limits_set_policy(
@@ -656,21 +738,53 @@ static int scmi_perf_limits_get_handler(
     const struct scmi_perf_limits_get_a2p *parameters;
     struct scmi_perf_limits_get_p2a return_values;
     struct scmi_perf_domain_ctx *domain_ctx;
+    unsigned int agent_id;
+    int status;
+    size_t value;
 
     parameters = (const struct scmi_perf_limits_get_a2p *)payload;
     if (parameters->domain_id >= perf_prot_ctx.scmi_perf_ctx->domain_count) {
         return_values.status = (int32_t)SCMI_NOT_FOUND;
-
         goto exit;
     }
 
     domain_id = get_dependency_id(parameters->domain_id);
-    domain_ctx = &perf_prot_ctx.scmi_perf_ctx
-                      ->domain_ctx_table[fwk_id_get_element_idx(domain_id)];
+
+    domain_ctx =
+        &perf_prot_ctx.scmi_perf_ctx->domain_ctx_table[parameters->domain_id];
+
+    status = perf_prot_ctx.scmi_perf_ctx->scmi_api->get_agent_id(
+        service_id, &agent_id);
+    if (status != FWK_SUCCESS) {
+        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
+        goto exit;
+    }
 
     return_values.status = (int32_t)SCMI_SUCCESS;
-    return_values.range_min = domain_ctx->level_limits.minimum;
-    return_values.range_max = domain_ctx->level_limits.maximum;
+
+    if ((domain_ctx->level_indexing_enabled == true) &&
+        (perf_prot_ctx.agent_version[agent_id] >=
+         SCMI_PROTOCOL_VERSION_PERF_V4)) {
+        status = perf_prot_ctx.scmi_perf_ctx->dvfs_api->get_level_id(
+            domain_id, domain_ctx->level_limits.minimum, &value);
+        if (status != FWK_SUCCESS) {
+            return_values.status = (int32_t)SCMI_HARDWARE_ERROR;
+            goto exit;
+        }
+        return_values.range_min = value;
+
+        status = perf_prot_ctx.scmi_perf_ctx->dvfs_api->get_level_id(
+            domain_id, domain_ctx->level_limits.maximum, &value);
+        if (status != FWK_SUCCESS) {
+            return_values.status = (int32_t)SCMI_HARDWARE_ERROR;
+            goto exit;
+        }
+
+        return_values.range_max = value;
+    } else {
+        return_values.range_min = domain_ctx->level_limits.minimum;
+        return_values.range_max = domain_ctx->level_limits.maximum;
+    }
 
 exit:
     return perf_prot_ctx.scmi_perf_ctx->scmi_api->respond(
@@ -692,6 +806,8 @@ static int scmi_perf_level_set_handler(
         .status = (int32_t)SCMI_GENERIC_ERROR,
     };
     uint32_t perf_level;
+    struct mod_dvfs_opp opp;
+    struct scmi_perf_domain_ctx *domain_ctx;
     enum mod_scmi_perf_policy_status policy_status;
     parameters = (const struct scmi_perf_level_set_a2p *)payload;
     struct mod_scmi_perf_ctx *scmi_perf_ctx = perf_prot_ctx.scmi_perf_ctx;
@@ -713,6 +829,20 @@ static int scmi_perf_level_set_handler(
      */
     domain_id = get_dependency_id(parameters->domain_id);
     perf_level = parameters->performance_level;
+    domain_ctx = &scmi_perf_ctx->domain_ctx_table[parameters->domain_id];
+
+    if ((domain_ctx->level_indexing_enabled == true) &&
+        (perf_prot_ctx.agent_version[agent_id] >=
+         SCMI_PROTOCOL_VERSION_PERF_V4)) {
+        status =
+            scmi_perf_ctx->dvfs_api->get_nth_opp(domain_id, perf_level, &opp);
+        if (status != FWK_SUCCESS) {
+            return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
+            goto exit;
+        }
+
+        perf_level = opp.level;
+    }
 
     status = scmi_perf_level_set_policy(
         &policy_status, &perf_level, agent_id, domain_id);
@@ -790,6 +920,8 @@ static int scmi_perf_level_get_handler(
 
     evt_params = (struct scmi_perf_event_parameters *)event.params;
     evt_params->domain_id = get_dependency_id(parameters->domain_id);
+    evt_params->service_id = service_id;
+    evt_params->scmi_domain_id = parameters->domain_id;
 
     status = fwk_put_event(&event);
     if (status != FWK_SUCCESS) {
@@ -801,6 +933,8 @@ static int scmi_perf_level_get_handler(
     /* Store service identifier to indicate there is a pending request */
     perf_prot_ctx.perf_ops_table[fwk_id_get_element_idx(evt_params->domain_id)]
         .service_id = service_id;
+    perf_prot_ctx.perf_ops_table[fwk_id_get_element_idx(evt_params->domain_id)]
+        .scmi_domain_id = parameters->domain_id;
 
     return FWK_SUCCESS;
 
@@ -955,13 +1089,14 @@ exit:
 }
 #endif
 
-#if (SCMI_PROTOCOL_VERSION_PERF > 0x20000)
 static int scmi_perf_domain_name_get_handler(
     fwk_id_t service_id,
     const uint32_t *payload)
 {
     fwk_id_t domain_id;
+    unsigned int agent_id;
     const char *domain_name;
+    int status;
     const struct scmi_perf_domain_name_a2p *parameters;
     struct scmi_perf_domain_name_p2a return_values = {
         .status = (int32_t)SCMI_GENERIC_ERROR,
@@ -972,6 +1107,23 @@ static int scmi_perf_domain_name_get_handler(
     if (parameters->domain_id >= perf_prot_ctx.scmi_perf_ctx->domain_count) {
         return_values.status = (int32_t)SCMI_NOT_FOUND;
 
+        goto exit;
+    }
+
+    status = perf_prot_ctx.scmi_perf_ctx->scmi_api->get_agent_id(
+        service_id, &agent_id);
+    if (status != FWK_SUCCESS) {
+        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
+        goto exit;
+    }
+
+    if (agent_id > MOD_SCMI_AGENT_ID_MAX) {
+        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
+        goto exit;
+    }
+
+    if (perf_prot_ctx.agent_version[agent_id] < UINT32_C(0x00030000)) {
+        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
         goto exit;
     }
 
@@ -994,7 +1146,47 @@ exit:
         (return_values.status == SCMI_SUCCESS) ? sizeof(return_values) :
                                                  sizeof(return_values.status));
 }
-#endif
+
+static int scmi_perf_negotiate_protocol_version_handler(
+    fwk_id_t service_id,
+    const uint32_t *payload)
+{
+    int status;
+    unsigned int agent_id;
+    const struct scmi_perf_negotiate_version_a2p *parameters;
+    struct scmi_perf_negotiate_version_p2a return_values;
+
+    parameters = (const struct scmi_perf_negotiate_version_a2p *)payload;
+
+    status = perf_prot_ctx.scmi_perf_ctx->scmi_api->get_agent_id(
+        service_id, &agent_id);
+    if (status != FWK_SUCCESS) {
+        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
+        goto exit;
+    }
+
+    if (agent_id > MOD_SCMI_AGENT_ID_MAX) {
+        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
+        goto exit;
+    }
+
+    switch (parameters->version) {
+    case SCMI_PROTOCOL_VERSION_PERF_V2:
+    case SCMI_PROTOCOL_VERSION_PERF_V3:
+    case SCMI_PROTOCOL_VERSION_PERF_V4:
+        perf_prot_ctx.agent_version[agent_id] = parameters->version;
+        return_values.status = (int32_t)SCMI_SUCCESS;
+        break;
+
+    default:
+        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
+        break;
+    }
+
+exit:
+    return perf_prot_ctx.scmi_perf_ctx->scmi_api->respond(
+        service_id, &return_values, sizeof(return_values));
+}
 
 #ifdef BUILD_HAS_SCMI_PERF_FAST_CHANNELS
 
@@ -1075,6 +1267,7 @@ static int scmi_perf_message_handler(
 
 #ifdef BUILD_HAS_MOD_RESOURCE_PERMS
     if ((message_id >= MOD_SCMI_MESSAGE_ID_ATTRIBUTE) &&
+        (message_id != MOD_SCMI_NEGOTIATE_PROTOCOL_VERSION) &&
         (validation_result == SCMI_SUCCESS)) {
         int status =
             scmi_perf_permissions_handler(service_id, payload, message_id);
@@ -1127,6 +1320,7 @@ static void scmi_perf_respond(void *return_values, fwk_id_t domain_id, int size)
      * available again.
      */
     perf_prot_ctx.perf_ops_table[idx].service_id = FWK_ID_NONE;
+    perf_prot_ctx.perf_ops_table[idx].scmi_domain_id = 0U;
 }
 
 #ifdef BUILD_HAS_SCMI_NOTIFICATIONS
@@ -1136,19 +1330,52 @@ void perf_prot_ops_notify_level(
     uint32_t cookie)
 {
     int status;
-    struct scmi_perf_level_changed level_changed;
+    struct scmi_perf_level_changed level_changed[MOD_SCMI_AGENT_ID_MAX + 1];
+    unsigned int agent_count;
+    struct scmi_perf_domain_ctx *domain_ctx;
+    fwk_id_t domain_id;
+    size_t level_id;
+    unsigned int i;
 
-    level_changed.agent_id = (uint32_t)cookie;
-    level_changed.domain_id = (uint32_t)domain_idx;
-    level_changed.performance_level = level;
+    status =
+        perf_prot_ctx.scmi_perf_ctx->scmi_api->get_agent_count(&agent_count);
+    if (status != FWK_SUCCESS) {
+        return;
+    }
+    if (agent_count > FWK_ARRAY_SIZE(level_changed)) {
+        FWK_LOG_DEBUG("[SCMI-PERF] %s @%d", __func__, __LINE__);
+        return;
+    }
 
-    status = perf_prot_ctx.scmi_notification_api->scmi_notification_notify(
-        MOD_SCMI_PROTOCOL_ID_PERF,
-        MOD_SCMI_PERF_NOTIFY_LEVEL,
-        domain_idx,
-        SCMI_PERF_LEVEL_CHANGED,
-        &level_changed,
-        sizeof(level_changed));
+    domain_ctx = &perf_prot_ctx.scmi_perf_ctx->domain_ctx_table[domain_idx];
+    domain_id = get_dependency_id(domain_idx);
+
+    for (i = 1; i < agent_count; i++) {
+        level_changed[i].agent_id = cookie;
+        level_changed[i].domain_id = (uint32_t)domain_idx;
+        level_changed[i].performance_level = level;
+
+        if ((perf_prot_ctx.agent_version[i] >= SCMI_PROTOCOL_VERSION_PERF_V4) &&
+            (domain_ctx->level_indexing_enabled == true)) {
+            status = perf_prot_ctx.scmi_perf_ctx->dvfs_api->get_level_id(
+                domain_id, level, &level_id);
+            if (status == FWK_SUCCESS) {
+                level_changed[i].performance_level = (uint32_t)level_id;
+            } else {
+                FWK_LOG_DEBUG("[SCMI-PERF] %s @%d", __func__, __LINE__);
+            }
+        }
+    }
+
+    status = perf_prot_ctx.scmi_notification_api
+                 ->scmi_notification_notify_per_agent_payload(
+                     MOD_SCMI_PROTOCOL_ID_PERF,
+                     MOD_SCMI_PERF_NOTIFY_LEVEL,
+                     domain_idx,
+                     SCMI_PERF_LEVEL_CHANGED,
+                     level_changed,
+                     agent_count,
+                     sizeof(level_changed[0]));
     if (status != FWK_SUCCESS) {
         FWK_LOG_DEBUG("[SCMI-PERF] %s @%d", __func__, __LINE__);
     }
@@ -1159,21 +1386,62 @@ void perf_prot_ops_notify_limits(
     uint32_t range_min,
     uint32_t range_max)
 {
-    struct scmi_perf_limits_changed limits_changed;
+    struct scmi_perf_limits_changed limits_changed[MOD_SCMI_AGENT_ID_MAX + 1];
     int status;
+    unsigned int agent_count;
+    struct scmi_perf_domain_ctx *domain_ctx;
+    fwk_id_t domain_id;
+    size_t level_id;
+    unsigned int i;
 
-    limits_changed.agent_id = (uint32_t)0;
-    limits_changed.domain_id = (uint32_t)domain_idx;
-    limits_changed.range_min = range_min;
-    limits_changed.range_max = range_max;
+    status =
+        perf_prot_ctx.scmi_perf_ctx->scmi_api->get_agent_count(&agent_count);
+    if (status != FWK_SUCCESS) {
+        return;
+    }
+    if (agent_count > FWK_ARRAY_SIZE(limits_changed)) {
+        FWK_LOG_DEBUG("[SCMI-PERF] %s @%d", __func__, __LINE__);
+        return;
+    }
 
-    status = perf_prot_ctx.scmi_notification_api->scmi_notification_notify(
-        MOD_SCMI_PROTOCOL_ID_PERF,
-        MOD_SCMI_PERF_NOTIFY_LIMITS,
-        domain_idx,
-        SCMI_PERF_LIMITS_CHANGED,
-        &limits_changed,
-        sizeof(limits_changed));
+    domain_ctx = &perf_prot_ctx.scmi_perf_ctx->domain_ctx_table[domain_idx];
+    domain_id = get_dependency_id(domain_idx);
+
+    for (i = 1; i < agent_count; i++) {
+        limits_changed[i].agent_id = 0U;
+        limits_changed[i].domain_id = (uint32_t)domain_idx;
+        limits_changed[i].range_min = range_min;
+        limits_changed[i].range_max = range_max;
+
+        if ((perf_prot_ctx.agent_version[i] >= SCMI_PROTOCOL_VERSION_PERF_V4) &&
+            (domain_ctx->level_indexing_enabled == true)) {
+            status = perf_prot_ctx.scmi_perf_ctx->dvfs_api->get_level_id(
+                domain_id, range_min, &level_id);
+            if (status == FWK_SUCCESS) {
+                limits_changed[i].range_min = (uint32_t)level_id;
+            } else {
+                FWK_LOG_DEBUG("[SCMI-PERF] %s @%d", __func__, __LINE__);
+            }
+
+            status = perf_prot_ctx.scmi_perf_ctx->dvfs_api->get_level_id(
+                domain_id, range_max, &level_id);
+            if (status == FWK_SUCCESS) {
+                limits_changed[i].range_max = (uint32_t)level_id;
+            } else {
+                FWK_LOG_DEBUG("[SCMI-PERF] %s @%d", __func__, __LINE__);
+            }
+        }
+    }
+
+    status = perf_prot_ctx.scmi_notification_api
+                 ->scmi_notification_notify_per_agent_payload(
+                     MOD_SCMI_PROTOCOL_ID_PERF,
+                     MOD_SCMI_PERF_NOTIFY_LIMITS,
+                     domain_idx,
+                     SCMI_PERF_LIMITS_CHANGED,
+                     limits_changed,
+                     agent_count,
+                     sizeof(limits_changed[0]));
     if (status != FWK_SUCCESS) {
         FWK_LOG_DEBUG("[SCMI-PERF] %s @%d", __func__, __LINE__);
     }
@@ -1304,6 +1572,11 @@ int perf_prot_ops_init(
     /* Initialize table */
     for (i = 0; i < perf_prot_ctx.scmi_perf_ctx->domain_count; i++) {
         perf_prot_ctx.perf_ops_table[i].service_id = FWK_ID_NONE;
+        perf_prot_ctx.perf_ops_table[i].scmi_domain_id = 0U;
+    }
+
+    for (i = 0; i < FWK_ARRAY_SIZE(perf_prot_ctx.agent_version); i++) {
+        perf_prot_ctx.agent_version[i] = SCMI_PROTOCOL_VERSION_PERF_V4;
     }
 
     return FWK_SUCCESS;
@@ -1353,6 +1626,12 @@ int perf_prot_ops_start(fwk_id_t id)
     int status = FWK_SUCCESS;
 
 #ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    status = perf_prot_ctx.scmi_perf_ctx->scmi_api->get_agent_count(
+        &perf_prot_ctx.agent_count);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
     status =
         scmi_init_notifications((int)perf_prot_ctx.scmi_perf_ctx->domain_count);
     if (status != FWK_SUCCESS) {
@@ -1387,7 +1666,10 @@ static int process_request_event(const struct fwk_event *event)
     int status;
     struct scmi_perf_event_parameters *params;
     struct scmi_perf_level_get_p2a return_values_level;
+    struct scmi_perf_domain_ctx *domain_ctx;
     struct mod_dvfs_opp opp;
+    size_t ret_level;
+    unsigned int agent_id;
 
     /* request event to DVFS HAL */
     if (fwk_id_is_equal(event->id, scmi_perf_get_level)) {
@@ -1395,11 +1677,42 @@ static int process_request_event(const struct fwk_event *event)
 
         status = perf_prot_ctx.scmi_perf_ctx->dvfs_api->get_current_opp(
             params->domain_id, &opp);
+
         if (status == FWK_SUCCESS) {
+            domain_ctx = &perf_prot_ctx.scmi_perf_ctx
+                              ->domain_ctx_table[params->scmi_domain_id];
+
+            status = perf_prot_ctx.scmi_perf_ctx->scmi_api->get_agent_id(
+                params->service_id, &agent_id);
+            if (status != FWK_SUCCESS) {
+                return FWK_E_PARAM;
+            }
+
+            if ((domain_ctx->level_indexing_enabled == true) &&
+                (perf_prot_ctx.agent_version[agent_id] >=
+                 SCMI_PROTOCOL_VERSION_PERF_V4)) {
+                status = perf_prot_ctx.scmi_perf_ctx->dvfs_api->get_level_id(
+                    params->domain_id, opp.level, &ret_level);
+                if (status != FWK_SUCCESS) {
+                    return_values_level = (struct scmi_perf_level_get_p2a){
+                        .status = SCMI_HARDWARE_ERROR,
+                    };
+
+                    scmi_perf_respond(
+                        &return_values_level,
+                        params->domain_id,
+                        (int)sizeof(return_values_level.status));
+
+                    return status;
+                }
+            } else {
+                ret_level = opp.level;
+            }
+
             /* DVFS value is ready */
             return_values_level = (struct scmi_perf_level_get_p2a){
                 .status = SCMI_SUCCESS,
-                .performance_level = opp.level,
+                .performance_level = (uint32_t)ret_level,
             };
 
             scmi_perf_respond(
@@ -1434,15 +1747,69 @@ static int process_request_event(const struct fwk_event *event)
  */
 static int process_response_event(const struct fwk_event *event)
 {
+    int status;
+    fwk_id_t service_id;
     struct mod_dvfs_params_response *params_level;
     struct scmi_perf_level_get_p2a return_values_level;
+    unsigned int dvfs_idx;
+    unsigned int agent_id;
+    uint32_t scmi_domain_id;
+    struct scmi_perf_domain_ctx *domain_ctx;
+    size_t perf_level;
 
     if (fwk_id_is_equal(event->id, mod_dvfs_event_id_get_opp)) {
+        dvfs_idx = fwk_id_get_element_idx(event->source_id);
+        scmi_domain_id = perf_prot_ctx.perf_ops_table[dvfs_idx].scmi_domain_id;
+        service_id = perf_prot_ctx.perf_ops_table[dvfs_idx].service_id;
+        domain_ctx =
+            &perf_prot_ctx.scmi_perf_ctx->domain_ctx_table[scmi_domain_id];
+
         params_level = (struct mod_dvfs_params_response *)event->params;
+        perf_level = params_level->performance_level;
+
+        if (params_level->status == SCMI_SUCCESS) {
+            status = perf_prot_ctx.scmi_perf_ctx->scmi_api->get_agent_id(
+                service_id, &agent_id);
+            if (status != FWK_SUCCESS) {
+                return_values_level = (struct scmi_perf_level_get_p2a){
+                    .status = SCMI_HARDWARE_ERROR,
+                };
+
+                scmi_perf_respond(
+                    &return_values_level,
+                    event->source_id,
+                    (int)sizeof(return_values_level.status));
+
+                return status;
+            }
+
+            if ((domain_ctx->level_indexing_enabled == true) &&
+                (perf_prot_ctx.agent_version[agent_id] >=
+                 SCMI_PROTOCOL_VERSION_PERF_V4)) {
+                status = perf_prot_ctx.scmi_perf_ctx->dvfs_api->get_level_id(
+                    event->source_id,
+                    params_level->performance_level,
+                    &perf_level);
+                if (status != FWK_SUCCESS) {
+                    return_values_level = (struct scmi_perf_level_get_p2a){
+                        .status = SCMI_HARDWARE_ERROR,
+                    };
+
+                    scmi_perf_respond(
+                        &return_values_level,
+                        event->source_id,
+                        (int)sizeof(return_values_level.status));
+
+                    return status;
+                }
+            }
+        }
+
         return_values_level = (struct scmi_perf_level_get_p2a){
             .status = params_level->status,
-            .performance_level = params_level->performance_level,
+            .performance_level = (uint32_t)perf_level,
         };
+
         scmi_perf_respond(
             &return_values_level,
             event->source_id,
@@ -1472,5 +1839,3 @@ int perf_prot_ops_process_events(
 
     return FWK_E_PARAM;
 }
-
-// EOF
