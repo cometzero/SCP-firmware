@@ -667,22 +667,16 @@ static int scmi_perf_limits_set_handler(
         goto exit;
     }
 
-    if ((parameters->range_max == 0) && (parameters->range_min == 0)) {
-        return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
-        goto exit;
-    }
-
-
     domain_id = get_dependency_id(parameters->domain_id);
-
     domain_ctx = &scmi_perf_ctx->domain_ctx_table[parameters->domain_id];
+
     range_min = domain_ctx->level_limits.minimum;
     range_max = domain_ctx->level_limits.maximum;
 
     if ((domain_ctx->level_indexing_enabled == true) &&
         (perf_prot_ctx.agent_version[agent_id] >=
          SCMI_PROTOCOL_VERSION_PERF_V4)) {
-        if (parameters->range_min != 0) {
+        if (parameters->range_min != 0U) {
             status = scmi_perf_ctx->dvfs_api->get_nth_opp(
                 domain_id, parameters->range_min, &opp);
             if (status != FWK_SUCCESS) {
@@ -693,7 +687,7 @@ static int scmi_perf_limits_set_handler(
             range_min = opp.level;
         }
 
-        if (parameters->range_max != 0) {
+        if (parameters->range_max != 0U) {
             status = scmi_perf_ctx->dvfs_api->get_nth_opp(
                 domain_id, parameters->range_max, &opp);
             if (status != FWK_SUCCESS) {
@@ -704,11 +698,11 @@ static int scmi_perf_limits_set_handler(
             range_max = opp.level;
         }
     } else {
-        if (parameters->range_min != 0) {
+        if (parameters->range_min != 0U) {
             range_min = parameters->range_min;
         }
 
-        if (parameters->range_max != 0) {
+        if (parameters->range_max != 0U) {
             range_max = parameters->range_max;
         }
     }

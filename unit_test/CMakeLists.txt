@@ -1,6 +1,6 @@
 #
 # Arm SCP/MCP Software
-# Copyright (c) 2022-2025, Arm Limited and Contributors. All rights reserved.
+# Copyright (c) 2022-2026, Arm Limited and Contributors. All rights reserved.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 #
@@ -141,6 +141,7 @@ list(APPEND UNIT_MODULE sc_pll)
 list(APPEND UNIT_MODULE scmi)
 list(APPEND UNIT_MODULE scmi_clock)
 list(APPEND UNIT_MODULE scmi_perf)
+list(APPEND UNIT_MODULE scmi_perf_qos_domain)
 list(APPEND UNIT_MODULE scmi_pin_control)
 list(APPEND UNIT_MODULE scmi_power_capping)
 list(APPEND UNIT_MODULE scmi_power_capping_req)

@@ -16,6 +16,9 @@
 #endif
 #include <mod_scmi.h>
 #include <mod_scmi_perf.h>
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+#    include <mod_scmi_perf_qos_domain.h>
+#endif
 #ifdef BUILD_HAS_SCMI_PERF_PLUGIN_HANDLER
 #    include "perf_plugins_handler.h"
 #endif
@@ -447,7 +450,8 @@ static int scmi_perf_bind(fwk_id_t id, unsigned int round)
 {
 #if defined(BUILD_HAS_SCMI_PERF_PROTOCOL_OPS) || \
     defined(BUILD_HAS_SCMI_PERF_FAST_CHANNELS) || \
-    defined(BUILD_HAS_MOD_PERF_CONTROLLER)
+    defined(BUILD_HAS_MOD_PERF_CONTROLLER) || \
+    defined(BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN)
     int status;
 #endif
 
@@ -490,6 +494,30 @@ static int scmi_perf_bind(fwk_id_t id, unsigned int round)
             FWK_MODULE_IDX_PERF_CONTROLLER,
             MOD_PERF_CONTROLLER_CLUSTER_PERF_API),
         &scmi_perf_ctx.perf_controller_api);
+
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+#endif
+
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    status = fwk_module_bind(
+        FWK_ID_MODULE(FWK_MODULE_IDX_SCMI_PERF_QOS_DOMAIN),
+        FWK_ID_API(
+            FWK_MODULE_IDX_SCMI_PERF_QOS_DOMAIN,
+            MOD_SCMI_PERF_QOS_DOMAIN_API_IDX_DISCOVERY),
+        &scmi_perf_ctx.qos_domain_discovery_api);
+
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    status = fwk_module_bind(
+        FWK_ID_MODULE(FWK_MODULE_IDX_SCMI_PERF_QOS_DOMAIN),
+        FWK_ID_API(
+            FWK_MODULE_IDX_SCMI_PERF_QOS_DOMAIN,
+            MOD_SCMI_PERF_QOS_DOMAIN_API_IDX_CONFIGURATION),
+        &scmi_perf_ctx.qos_domain_configuration_api);
 
     if (status != FWK_SUCCESS) {
         return status;
@@ -539,7 +567,6 @@ static int scmi_perf_process_bind_request(fwk_id_t source_id,
 
     return FWK_SUCCESS;
 }
-
 
 static int scmi_perf_start(fwk_id_t id)
 {

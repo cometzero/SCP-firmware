@@ -1,0 +1,124 @@
+/*
+ * Arm SCP/MCP Software
+ * Copyright (c) 2026, Arm Limited and Contributors. All rights reserved.
+ *
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+
+#ifndef MOD_SCMI_PERF_QOS_DOMAIN_H
+#define MOD_SCMI_PERF_QOS_DOMAIN_H
+
+#include <fwk_id.h>
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/*! Maximum number of agents supported by the QoS domain module. */
+#define MOD_SCMI_PERF_QOS_MAX_AGENTS UINT32_C(0xFF)
+/*! Maximum number of QoS capabilities supported by a domain. */
+#define MOD_SCMI_PERF_QOS_MAX_CAPABILITIES UINT32_C(8)
+
+/*! QoS capability configuration. */
+struct mod_qos_domain_capability {
+    /*! Capability identifier. */
+    uint32_t capability;
+    /*! Capability-specific QoS attribute. */
+    uint32_t qos_attribute_1;
+    /*! Minimum supported value for the capability-specific QoS attribute. */
+    uint32_t qos_attribute_1_min;
+    /*! Maximum supported value for the capability-specific QoS attribute. */
+    uint32_t qos_attribute_1_max;
+    /*! Capability name. */
+    const char *name;
+};
+
+/*! QoS domain attributes. */
+struct mod_qos_domain_attributes {
+    /*! Whether asynchronous QoS configuration is supported. */
+    bool async_qos_config_support;
+
+    /*! Whether the domain supports QoS configuration only. */
+    bool qos_only;
+};
+
+/*! QoS domain element configuration. */
+struct mod_qos_domain_element_config {
+    /*! Parent domain element index. */
+    uint32_t parent_idx;
+
+    /*! QoS domain attributes. */
+    struct mod_qos_domain_attributes attributes;
+
+    /*! Table of supported QoS capabilities. */
+    const struct mod_qos_domain_capability *qos_capabilities;
+
+    /*! Number of entries in the QoS capability table. */
+    size_t qos_capability_count;
+
+    /*!
+     * Initial QoS configuration values for this domain.
+     * One entry per capability in qos_capabilities[].
+     */
+    const uint32_t *qos_default_values;
+};
+
+/*! QoS domain module configuration. */
+struct mod_qos_domain_config {
+    /*! Number of agents. */
+    unsigned int agent_count;
+};
+
+/*! QoS domain API indices. */
+enum mod_scmi_perf_qos_domain_api_idx {
+    /*! QoS domain discovery API. */
+    MOD_SCMI_PERF_QOS_DOMAIN_API_IDX_DISCOVERY,
+
+    /*! QoS domain configuration API. */
+    MOD_SCMI_PERF_QOS_DOMAIN_API_IDX_CONFIGURATION,
+
+    /*! Number of APIs exposed by the module. */
+    MOD_SCMI_PERF_QOS_DOMAIN_API_IDX_COUNT,
+};
+
+/*! QoS domain discovery API. */
+struct mod_qos_domain_discovery_api {
+    /*! Get the parent identifier of a QoS domain. */
+    int (*get_parent_id)(fwk_id_t domain_id, fwk_id_t *parent_id);
+
+    /*! Get the attributes of a QoS domain. */
+    int (*get_attributes)(
+        fwk_id_t domain_id,
+        struct mod_qos_domain_attributes *attributes);
+
+    /*! Get capability attributes by capability identifier. */
+    int (*get_capability_attributes)(
+        fwk_id_t domain_id,
+        uint32_t capability,
+        struct mod_qos_domain_capability *capability_config);
+
+    /*! Get capability attributes by capability index. */
+    int (*get_capability_by_idx)(
+        fwk_id_t domain_id,
+        size_t capability_idx,
+        struct mod_qos_domain_capability *capability_config);
+};
+
+/*! QoS domain configuration API. */
+struct mod_qos_domain_configuration_api {
+    /*! Set the QoS configuration for an agent. */
+    int (*set_config)(
+        fwk_id_t domain_id,
+        unsigned int agent_id,
+        uint32_t capability,
+        uint32_t qos_value);
+
+    /*! Get the QoS configuration for an agent. */
+    int (*get_config)(
+        fwk_id_t domain_id,
+        unsigned int agent_id,
+        uint32_t capability,
+        uint32_t *qos_value);
+};
+
+#endif /* MOD_SCMI_PERF_QOS_DOMAIN_H */

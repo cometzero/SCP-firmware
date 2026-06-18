@@ -117,6 +117,7 @@ list(APPEND SCP_MODULES
     "safety-island-platform"
     "dvfs"
     "scmi-perf"
+    "scmi-perf-qos-domain"
     "mock-psu"
     "psu"
     "fch-polled"

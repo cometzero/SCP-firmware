@@ -1,0 +1,513 @@
+/*
+ * Arm SCP/MCP Software
+ * Copyright (c) 2026, Arm Limited and Contributors. All rights reserved.
+ *
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+
+#include <mod_scmi_perf_qos_domain.h>
+
+#include <fwk_mm.h>
+#include <fwk_module.h>
+#include <fwk_status.h>
+
+/*
+ * QoS configuration for a single agent within a QoS domain.
+ */
+struct qos_domain_agent_ctx {
+    uint32_t config_values[MOD_SCMI_PERF_QOS_MAX_CAPABILITIES];
+};
+
+/*
+ * Runtime context for a single QoS domain.
+ */
+struct qos_domain_ctx {
+    /* Identifier of the QoS domain. */
+    fwk_id_t id;
+
+    /* QoS domain static configuration data. */
+    const struct mod_qos_domain_element_config *domain_config;
+
+    /* Parent QoS domain context. */
+    struct qos_domain_ctx *parent;
+
+    /* Per-agent runtime QoS configuration for this domain. */
+    struct qos_domain_agent_ctx agent_ctx_table[MOD_SCMI_PERF_QOS_MAX_AGENTS];
+};
+
+/*
+ * Runtime context for the SCMI Performance QoS Domain module.
+ */
+struct qos_domain_mod_ctx {
+    /* Table of QoS domain contexts. */
+    struct qos_domain_ctx *domain_ctx_table;
+
+    /* Number of QoS domains. */
+    size_t domain_count;
+
+    /* Number of agents with per-domain QoS runtime state. */
+    unsigned int agent_count;
+};
+
+static struct qos_domain_mod_ctx qos_domain_ctx;
+
+static const struct mod_qos_domain_discovery_api qos_domain_discovery_api;
+static const struct mod_qos_domain_configuration_api
+    qos_domain_configuration_api;
+
+/*
+ * Return the runtime context associated with a QoS domain identifier.
+ */
+static int qos_domain_get_ctx(
+    fwk_id_t domain_id,
+    struct qos_domain_ctx **domain_ctx)
+{
+    uint32_t domain_idx;
+
+    if (domain_ctx == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    if (!fwk_id_is_type(domain_id, FWK_ID_TYPE_ELEMENT)) {
+        return FWK_E_PARAM;
+    }
+
+    domain_idx = fwk_id_get_element_idx(domain_id);
+
+    if (domain_idx >= qos_domain_ctx.domain_count) {
+        return FWK_E_PARAM;
+    }
+
+    *domain_ctx = &qos_domain_ctx.domain_ctx_table[domain_idx];
+
+    return FWK_SUCCESS;
+}
+
+/*
+ * Find a capability in a QoS domain and return its table index.
+ */
+static int qos_domain_find_capability_idx(
+    const struct qos_domain_ctx *domain_ctx,
+    uint32_t capability,
+    size_t *capability_idx)
+{
+    size_t idx;
+
+    if ((domain_ctx == NULL) || (capability_idx == NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    for (idx = 0; idx < domain_ctx->domain_config->qos_capability_count;
+         idx++) {
+        if (domain_ctx->domain_config->qos_capabilities[idx].capability ==
+            capability) {
+            *capability_idx = idx;
+            return FWK_SUCCESS;
+        }
+    }
+
+    return FWK_E_SUPPORT;
+}
+
+/* Initialize the QoS domain module context. */
+static int qos_domain_init(
+    fwk_id_t module_id,
+    unsigned int element_count,
+    const void *data)
+{
+    const struct mod_qos_domain_config *config = data;
+
+    (void)module_id;
+
+    if (config == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    if (config->agent_count > MOD_SCMI_PERF_QOS_MAX_AGENTS) {
+        return FWK_E_RANGE;
+    }
+
+    qos_domain_ctx.domain_ctx_table =
+        fwk_mm_calloc(element_count, sizeof(*qos_domain_ctx.domain_ctx_table));
+
+    if (qos_domain_ctx.domain_ctx_table == NULL) {
+        return FWK_E_NOMEM;
+    }
+
+    qos_domain_ctx.domain_count = element_count;
+    qos_domain_ctx.agent_count = config->agent_count;
+
+    return FWK_SUCCESS;
+}
+
+/* Initialize a single QoS domain element. */
+static int qos_domain_element_init(
+    fwk_id_t element_id,
+    unsigned int element_idx,
+    const void *data)
+{
+    unsigned int agent_idx;
+    size_t capability_idx;
+    struct qos_domain_ctx *domain_ctx;
+    const struct mod_qos_domain_element_config *domain_config = data;
+
+    if (domain_config == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    if (element_idx >= qos_domain_ctx.domain_count) {
+        return FWK_E_PARAM;
+    }
+
+    if ((domain_config->qos_capability_count > 0) &&
+        (domain_config->qos_capabilities == NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    if ((domain_config->qos_capability_count > 0) &&
+        (domain_config->qos_default_values == NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    if (domain_config->qos_capability_count >
+        MOD_SCMI_PERF_QOS_MAX_CAPABILITIES) {
+        return FWK_E_RANGE;
+    }
+
+    domain_ctx = &qos_domain_ctx.domain_ctx_table[element_idx];
+
+    domain_ctx->id = element_id;
+    domain_ctx->domain_config = domain_config;
+    /*
+     * A topology-only domain, such as QOS_CPU_SUBSYSTEM, has no
+     * capabilities and therefore does not require per-agent storage.
+     */
+    if ((domain_config->qos_capability_count == 0) ||
+        (qos_domain_ctx.agent_count == 0)) {
+        return FWK_SUCCESS;
+    }
+
+    /*
+     * Validate each product-defined initial value against the corresponding
+     * capability range before copying it into the runtime state.
+     */
+    for (capability_idx = 0;
+         capability_idx < domain_config->qos_capability_count;
+         capability_idx++) {
+        uint32_t default_value =
+            domain_config->qos_default_values[capability_idx];
+
+        const struct mod_qos_domain_capability *capability_config =
+            &domain_config->qos_capabilities[capability_idx];
+
+        if ((default_value < capability_config->qos_attribute_1_min) ||
+            (default_value > capability_config->qos_attribute_1_max)) {
+            return FWK_E_RANGE;
+        }
+    }
+
+    for (agent_idx = 0; agent_idx < qos_domain_ctx.agent_count; agent_idx++) {
+        for (capability_idx = 0;
+             capability_idx < domain_config->qos_capability_count;
+             capability_idx++) {
+            domain_ctx->agent_ctx_table[agent_idx]
+                .config_values[capability_idx] =
+                domain_config->qos_default_values[capability_idx];
+        }
+    }
+
+    return FWK_SUCCESS;
+}
+
+/* Build the parent-child topology for the QoS domains. */
+static int qos_domain_bind(fwk_id_t id, unsigned int round)
+{
+    unsigned int domain_idx;
+    uint32_t parent_idx;
+    struct qos_domain_ctx *domain_ctx;
+
+    /*
+     * Build the topology only during the module-level bind call and only
+     * during the first bind round.
+     */
+    if (!fwk_id_is_type(id, FWK_ID_TYPE_MODULE) || (round != 0)) {
+        return FWK_SUCCESS;
+    }
+
+    for (domain_idx = 0; domain_idx < qos_domain_ctx.domain_count;
+         domain_idx++) {
+        domain_ctx = &qos_domain_ctx.domain_ctx_table[domain_idx];
+        parent_idx = domain_ctx->domain_config->parent_idx;
+
+        /*
+         * UINT32_MAX represents a root QoS domain, which has no parent.
+         */
+        if (parent_idx == UINT32_MAX) {
+            domain_ctx->parent = NULL;
+            continue;
+        }
+
+        if (parent_idx >= qos_domain_ctx.domain_count) {
+            return FWK_E_PARAM;
+        }
+
+        domain_ctx->parent = &qos_domain_ctx.domain_ctx_table[parent_idx];
+    }
+
+    return FWK_SUCCESS;
+}
+
+/* Return the parent domain identifier for a QoS domain. */
+static int qos_domain_get_parent_id(fwk_id_t domain_id, fwk_id_t *parent_id)
+{
+    int status;
+    struct qos_domain_ctx *domain_ctx;
+
+    if (parent_id == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    status = qos_domain_get_ctx(domain_id, &domain_ctx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    /*
+     * A root domain has no parent.
+     */
+    if (domain_ctx->parent == NULL) {
+        return FWK_E_SUPPORT;
+    }
+
+    *parent_id = domain_ctx->parent->id;
+
+    return FWK_SUCCESS;
+}
+
+/* Return the attributes configured for a QoS domain. */
+static int qos_domain_get_attributes(
+    fwk_id_t domain_id,
+    struct mod_qos_domain_attributes *attributes)
+{
+    int status;
+    struct qos_domain_ctx *domain_ctx;
+
+    if (attributes == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    status = qos_domain_get_ctx(domain_id, &domain_ctx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    *attributes = domain_ctx->domain_config->attributes;
+
+    return FWK_SUCCESS;
+}
+
+/* Return capability configuration by capability identifier. */
+static int qos_domain_get_capability_attributes(
+    fwk_id_t domain_id,
+    uint32_t capability,
+    struct mod_qos_domain_capability *capability_config)
+{
+    int status;
+    size_t capability_idx;
+    struct qos_domain_ctx *domain_ctx;
+
+    if (capability_config == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    status = qos_domain_get_ctx(domain_id, &domain_ctx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    status =
+        qos_domain_find_capability_idx(domain_ctx, capability, &capability_idx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    *capability_config =
+        domain_ctx->domain_config->qos_capabilities[capability_idx];
+
+    return FWK_SUCCESS;
+}
+
+/* Return capability configuration by capability table index. */
+static int qos_domain_get_capability_by_idx(
+    fwk_id_t domain_id,
+    size_t capability_idx,
+    struct mod_qos_domain_capability *capability_config)
+{
+    int status;
+    struct qos_domain_ctx *domain_ctx;
+
+    if (capability_config == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    status = qos_domain_get_ctx(domain_id, &domain_ctx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    if (capability_idx >= domain_ctx->domain_config->qos_capability_count) {
+        return FWK_E_RANGE;
+    }
+
+    *capability_config =
+        domain_ctx->domain_config->qos_capabilities[capability_idx];
+
+    return FWK_SUCCESS;
+}
+
+/* Store the QoS configuration value for an agent and capability. */
+static int qos_domain_set_config(
+    fwk_id_t domain_id,
+    unsigned int agent_id,
+    uint32_t capability,
+    uint32_t qos_value)
+{
+    int status;
+    size_t capability_idx;
+    struct qos_domain_ctx *domain_ctx;
+    const struct mod_qos_domain_capability *capability_config;
+
+    status = qos_domain_get_ctx(domain_id, &domain_ctx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    if (agent_id >= qos_domain_ctx.agent_count) {
+        return FWK_E_RANGE;
+    }
+
+    status =
+        qos_domain_find_capability_idx(domain_ctx, capability, &capability_idx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    capability_config =
+        &domain_ctx->domain_config->qos_capabilities[capability_idx];
+
+    if (qos_value < capability_config->qos_attribute_1_min) {
+        return FWK_E_RANGE;
+    }
+
+    if (qos_value > capability_config->qos_attribute_1_max) {
+        uint32_t capability_type =
+            capability & MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_MASK;
+
+        if ((qos_value == UINT32_MAX) ||
+            ((capability_type != QOS_RELATIVE_PRIORITY_TYPE) &&
+             (capability_type != QOS_PROPORTIONAL_PRIORITY_TYPE))) {
+            return FWK_E_RANGE;
+        }
+
+        qos_value = capability_config->qos_attribute_1_max;
+    }
+
+    domain_ctx->agent_ctx_table[agent_id].config_values[capability_idx] =
+        qos_value;
+
+    return FWK_SUCCESS;
+}
+
+/* Return the QoS configuration value for an agent and capability. */
+static int qos_domain_get_config(
+    fwk_id_t domain_id,
+    unsigned int agent_id,
+    uint32_t capability,
+    uint32_t *qos_value)
+{
+    int status;
+    size_t capability_idx;
+    struct qos_domain_ctx *domain_ctx;
+
+    if (qos_value == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    status = qos_domain_get_ctx(domain_id, &domain_ctx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    if (agent_id >= qos_domain_ctx.agent_count) {
+        return FWK_E_RANGE;
+    }
+
+    status =
+        qos_domain_find_capability_idx(domain_ctx, capability, &capability_idx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    *qos_value =
+        domain_ctx->agent_ctx_table[agent_id].config_values[capability_idx];
+
+    return FWK_SUCCESS;
+}
+
+/* Provide the QoS domain API to modules binding to this service. */
+static int qos_domain_process_bind_request(
+    fwk_id_t source_id,
+    fwk_id_t target_id,
+    fwk_id_t api_id,
+    const void **api)
+{
+    enum mod_scmi_perf_qos_domain_api_idx api_idx =
+        (enum mod_scmi_perf_qos_domain_api_idx)fwk_id_get_api_idx(api_id);
+
+    (void)source_id;
+
+    if (api == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    if (!fwk_id_is_type(target_id, FWK_ID_TYPE_MODULE)) {
+        return FWK_E_SUPPORT;
+    }
+
+    switch (api_idx) {
+    case MOD_SCMI_PERF_QOS_DOMAIN_API_IDX_DISCOVERY:
+        *api = &qos_domain_discovery_api;
+        break;
+
+    case MOD_SCMI_PERF_QOS_DOMAIN_API_IDX_CONFIGURATION:
+        *api = &qos_domain_configuration_api;
+        break;
+
+    default:
+        return FWK_E_SUPPORT;
+    }
+
+    return FWK_SUCCESS;
+}
+
+static const struct mod_qos_domain_discovery_api qos_domain_discovery_api = {
+    .get_parent_id = qos_domain_get_parent_id,
+    .get_attributes = qos_domain_get_attributes,
+    .get_capability_attributes = qos_domain_get_capability_attributes,
+    .get_capability_by_idx = qos_domain_get_capability_by_idx,
+};
+
+static const struct mod_qos_domain_configuration_api
+    qos_domain_configuration_api = {
+        .set_config = qos_domain_set_config,
+        .get_config = qos_domain_get_config,
+    };
+
+const struct fwk_module module_scmi_perf_qos_domain = {
+    .type = FWK_MODULE_TYPE_SERVICE,
+    .api_count = MOD_SCMI_PERF_QOS_DOMAIN_API_IDX_COUNT,
+    .init = qos_domain_init,
+    .element_init = qos_domain_element_init,
+    .bind = qos_domain_bind,
+    .process_bind_request = qos_domain_process_bind_request,
+};

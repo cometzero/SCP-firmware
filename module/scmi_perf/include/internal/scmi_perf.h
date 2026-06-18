@@ -34,6 +34,10 @@
 #define SCMI_PERF_STATS_SHARED_MEM_REGION_ADDR_HIGH 0
 #define SCMI_PERF_STATS_SHARED_MEM_REGION_LENGTH    0
 
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+#    include <mod_scmi_perf_qos_domain.h>
+#endif
+
 enum scmi_perf_notification_id {
     SCMI_PERF_LIMITS_CHANGED = 0x000,
     SCMI_PERF_LEVEL_CHANGED = 0x001,
@@ -129,6 +133,14 @@ struct mod_scmi_perf_ctx {
 #ifdef BUILD_HAS_MOD_PERF_CONTROLLER
     /* Performance controller module API */
     const struct mod_perf_controller_perf_api *perf_controller_api;
+#endif
+
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    /* QoS domain discovery API. */
+    const struct mod_qos_domain_discovery_api *qos_domain_discovery_api;
+
+    /* QoS domain configuration API. */
+    const struct mod_qos_domain_configuration_api *qos_domain_configuration_api;
 #endif
 
     struct scmi_perf_domain_ctx *domain_ctx_table;

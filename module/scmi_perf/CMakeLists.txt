@@ -1,6 +1,6 @@
 #
 # Arm SCP/MCP Software
-# Copyright (c) 2021-2025, Arm Limited and Contributors. All rights reserved.
+# Copyright (c) 2021-2026, Arm Limited and Contributors. All rights reserved.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 #
@@ -39,9 +39,18 @@ if(SCP_ENABLE_PLUGIN_HANDLER)
         PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/perf_plugins_handler.c")
 endif()
 
-target_link_libraries(${SCP_MODULE_TARGET} PRIVATE module-dvfs module-scmi
-                                                   module-timer
-                                                   module-perf-controller)
+target_link_libraries(
+    ${SCP_MODULE_TARGET}
+    PRIVATE module-dvfs
+            module-scmi
+            module-timer
+            module-perf-controller)
+
+if("scmi-perf-qos-domain" IN_LIST SCP_MODULES)
+    target_link_libraries(
+        ${SCP_MODULE_TARGET}
+        PRIVATE module-scmi-perf-qos-domain)
+endif()
 
 if(SCP_ENABLE_DEBUGGER)
     target_link_libraries(${SCP_MODULE_TARGET} PRIVATE debugger)

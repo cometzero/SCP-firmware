@@ -45,6 +45,7 @@ target_sources(rdaspen-si0-bl2 PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/config_dvfs.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/config_psu.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/config_scmi_perf.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/config_scmi_perf_qos_domain.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/config_mock_psu.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/config_clear_memory.c")
 
