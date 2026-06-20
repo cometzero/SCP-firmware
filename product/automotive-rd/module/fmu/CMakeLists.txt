@@ -15,7 +15,8 @@ target_sources(
         "${CMAKE_CURRENT_SOURCE_DIR}/src/mod_fmu.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/fmu_system.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/fmu_gic_mhu.c"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/fmu_ni710ae.c")
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/fmu_ni710ae.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/fmu_gic_a72ae.c")
 
 
 target_link_libraries(

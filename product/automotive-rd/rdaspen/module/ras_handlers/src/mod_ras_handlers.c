@@ -6,6 +6,8 @@
  */
 
 #include "internal/ap_ras_handler.h"
+#include "internal/gic_720ae/gic_720ae_context.h"
+#include "internal/gic_720ae/gic_720ae_ras_handler.h"
 #include "internal/ras_defines.h"
 
 #include <mod_fmu.h>

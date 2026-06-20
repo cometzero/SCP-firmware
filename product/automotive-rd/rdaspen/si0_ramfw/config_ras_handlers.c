@@ -6,6 +6,7 @@
  */
 
 #include "internal/ap_ras_handler.h"
+#include "internal/gic_720ae/gic_720ae_ras_handler.h"
 #include "si0_cfgd_ssu.h"
 #include "si0_cfgd_transport.h"
 #include "si0_mmap.h"
@@ -22,6 +23,16 @@
 #define RAS_DESC_TYPE_ISR          (0U)
 #define RAS_DESC_TYPE_NOTIFICATION (1U)
 
+/* SI GIC */
+#define SI0_GIC_FMU_DEVICE_IDX   0x04
+#define SI0_GIC_FMU_CE_NODE_IDX  0xC9
+#define SI0_GIC_FMU_NCE_NODE_IDX 0xCA
+#define SI0_GIC_FMU_SM_IDX       0x10
+
+/* AP GIC */
+#define AP_GIC_RAS_FAULT_INT 348
+#define AP_GIC_RAS_ERROR_INT 349
+
 /*
  * RAS Components
  */
@@ -30,6 +41,9 @@ enum ras_ip_idx {
     CPU_CL1,
     CPU_CL2,
     CPU_CL3,
+    A720AE_AP_GIC_FAULT,
+    A720AE_AP_GIC_ERROR,
+    SI_GIC_FMU,
     COMPONENT_END,
 };
 
@@ -122,7 +136,58 @@ static const struct fwk_element ras_config_table[] = {
             },
         }),
     },
-
+    [A720AE_AP_GIC_FAULT] = {
+        .name = "A720AE_AP_GIC_FAULT_IRQ",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_ISR,
+            .isr_desc = {
+                .interrupt_no = AP_GIC_RAS_FAULT_INT,
+                .ip_type  = TYPE_GIC_IP,
+                .interrupt_trigger_type = GIC_LEVEL_TRIGGER_INTR,
+                .interrupt_priority = RAS_INTR_PRIORITY,
+                .intr_func = gic_720ae_ras_interrupt_handler,
+                .init_func = gic_720ae_ras_start,
+                .ras_handle = NULL,
+                .gic = {
+                    .base = SI0_ATW6_AP_GIC_BASE,
+                },
+            },
+        }),
+    },
+    [A720AE_AP_GIC_ERROR] = {
+        .name = "A720AE_AP_GIC_ERROR_IRQ",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_ISR,
+            .isr_desc = {
+                .interrupt_no = AP_GIC_RAS_ERROR_INT,
+                .ip_type  = TYPE_GIC_IP,
+                .interrupt_trigger_type = GIC_LEVEL_TRIGGER_INTR,
+                .interrupt_priority = RAS_INTR_PRIORITY,
+                .intr_func = gic_720ae_ras_interrupt_handler,
+                .init_func = gic_720ae_ras_start,
+                .ras_handle = NULL,
+                .gic = {
+                    .base = SI0_ATW6_AP_GIC_BASE,
+                },
+            },
+        }),
+    },
+    [SI_GIC_FMU] = {
+        .name = "SI GIC FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = SI0_GIC_FMU_DEVICE_IDX,
+                .node_ce_idx = SI0_GIC_FMU_CE_NODE_IDX,
+                .node_nce_idx = SI0_GIC_FMU_NCE_NODE_IDX,
+                .sm_idx = SI0_GIC_FMU_SM_IDX,
+                .notify_func = gic_720ae_fmu_notify_handler,
+                .snapshot_func = gic_720ae_take_snapshot_and_clear_status,
+                .init_func = gic_720ae_ras_start,
+                .base = SI0_GIC_BASE,
+            },
+        }),
+    },
     [COMPONENT_END]={0},
 };
 

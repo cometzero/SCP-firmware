@@ -21,4 +21,4 @@ struct einj_ip_ctx {
     int32_t (*inject)(void);
 };
 
-#endif /* SI0_MMAP_H */
+#endif /* MOD_RAS_EINJ_H_ */

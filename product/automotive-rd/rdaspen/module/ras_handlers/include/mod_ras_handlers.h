@@ -36,6 +36,7 @@
  */
 enum ras_ip_type {
     TYPE_CPU_IP = 1,
+    TYPE_GIC_IP,
 };
 
 enum mod_ras_desc_type {
@@ -93,6 +94,11 @@ struct mod_ras_cpu_isr_config {
     unsigned int ppu_count;
 };
 
+struct mod_ras_gic_isr_config {
+    /*! GIC base address */
+    uintptr_t base;
+};
+
 /*!
  * \brief Platform interupts descriptions acts as a dictionary to classify RAS
  *  interrupts to various IPs, and assign interrupt handlers.
@@ -115,6 +121,7 @@ struct mod_ras_isr_desc {
     /*! IP-specific ISR configuration */
     union {
         struct mod_ras_cpu_isr_config cpu;
+        struct mod_ras_gic_isr_config gic;
     };
 };
 

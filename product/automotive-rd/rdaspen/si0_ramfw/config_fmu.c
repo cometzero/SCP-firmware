@@ -18,7 +18,6 @@ enum fmu_device {
     SI0_FMU_2,
     SI0_FMU_3,
     SI0_FMU_4,
-    SI0_GIC_FMU,
     SI0_RSE_CL0_MHU_FMU,
     SI0_CL0_RSE_MHU_FMU,
     SI0_PC0_CL0_MHU_FMU,
@@ -35,6 +34,7 @@ enum fmu_device {
     AP_CL3_NI710AE_FMU,
     INT_SYS_CTL_NI710AE_FMU,
     SMB_NI710AE_FMU,
+    SI0_GIC_FMU,
     AP_GIC_FMU,
     SI0_FMU_COUNT,
 };
@@ -42,6 +42,7 @@ enum fmu_device {
 extern struct mod_fmu_impl_api mod_fmu_system_api;
 extern struct mod_fmu_impl_api mod_fmu_gic_mhu_api;
 extern struct mod_fmu_impl_api mod_ni710ae_fmu_api;
+extern struct mod_fmu_impl_api mod_fmu_gic_a72ae_api;
 
 static const struct fwk_element fmu_devices[SI0_FMU_COUNT + 1] = {
     [SI0_FMU_ROOT] = {
@@ -92,15 +93,14 @@ static const struct fwk_element fmu_devices[SI0_FMU_COUNT + 1] = {
             .impl_apis = &mod_fmu_system_api,
         }),
     },
-
     [SI0_GIC_FMU] = {
-        .name = "gic_fmu",
+        .name = "gic_720ae_fmu",
         .data = &((struct mod_fmu_dev_config) {
             .base = SI0_GIC_FMU_BASE,
             .parent = SI0_FMU_4,
             .parent_cr_index = 204,
             .parent_ncr_index = 203,
-            .impl_apis = &mod_fmu_gic_mhu_api,
+            .impl_apis = &mod_fmu_gic_a72ae_api,
         }),
     },
     [SI0_RSE_CL0_MHU_FMU] = {

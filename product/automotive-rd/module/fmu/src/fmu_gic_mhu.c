@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -124,7 +124,7 @@ static int fmu_device_update(
         ((record_id % 2 == 0) ? FMU_ERRUPDATE_CRITICAL_MASK :
                                 FMU_ERRUPDATE_NON_CRITICAL_MASK);
 
-    fmu_write_32(config->base, errupdate, FMU_FIELD_ERRUPDATE);
+    fmu_write_32(config->base, FMU_FIELD_ERRUPDATE, errupdate);
     return fmu_device_wait_busy(config);
 }
 

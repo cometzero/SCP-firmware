@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -82,7 +82,7 @@ struct mod_fmu_impl_api mod_fmu_system_api = {
     .get_threshold = system_get_threshold,
 };
 
-struct mod_fmu_impl_api mod_fmu_gic_mhu_api = { 0 };
+struct mod_fmu_impl_api mod_fmu_gic_api = { 0 };
 struct mod_fmu_impl_api mod_ni710ae_fmu_api = { 0 };
 
 void setUp(void)
