@@ -103,7 +103,8 @@ mod_ras_handle ap_cpu_ras_init(
     ras_ctx = ctx_in;
 
     if (FWK_SUCCESS !=
-        sram_handler_init(SRAM_BASE, SRAM_SIZE, sizeof(cper_record_t))) {
+        sram_handler_init(
+            SRAM_RAS_CPER_BASE, SRAM_RAS_CPER_SIZE, sizeof(cper_record_t))) {
         FWK_LOG_INFO(MOD_NAME "sram_handler_init failed");
         return NULL;
     }
