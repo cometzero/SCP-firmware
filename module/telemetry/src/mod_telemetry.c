@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -43,6 +43,46 @@ static struct mod_telemetry_context telemetry_ctx;
 static int start_telemetry_update(uint32_t sampling_rate_ms);
 static int telemetry_disable(void);
 
+/*
+ * Validate a DE handle and decode it into the source context and source-local
+ * DE index it references.
+ */
+static int get_source_from_de_handle(
+    telemetry_de_handle_st de_handle,
+    struct telemetry_source_context **source_ctx,
+    uint8_t *source_de_idx)
+{
+    uint8_t source_idx;
+
+    if ((source_ctx == NULL) || (source_de_idx == NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    if (!VALIDATE_DE_HANDLE(de_handle)) {
+        return FWK_E_PARAM;
+    }
+
+    source_idx = GET_SOURCE_INDEX(de_handle);
+    *source_de_idx = GET_SOURCE_DE_INDEX(de_handle);
+
+    if ((telemetry_ctx.source_ctx_table == NULL) ||
+        (source_idx >= telemetry_ctx.num_sources)) {
+        return FWK_E_PARAM;
+    }
+
+    *source_ctx = &telemetry_ctx.source_ctx_table[source_idx];
+    if (*source_de_idx >= (*source_ctx)->num_de) {
+        return FWK_E_PARAM;
+    }
+
+    if (((*source_ctx)->de_list == NULL) ||
+        ((*source_ctx)->de_status_list == NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    return FWK_SUCCESS;
+}
+
 static int telemetry_shmti_init(
     const struct mod_telemetry_shmti_info *shmti_info,
     uint32_t shmti_count)
@@ -50,6 +90,11 @@ static int telemetry_shmti_init(
     int status;
     struct telemetry_shmti_context *shmti_ctx_list;
     unsigned int index;
+
+    /* SHMTI setup requires at least one valid shared memory region. */
+    if ((shmti_info == NULL) || (shmti_count == 0U)) {
+        return FWK_E_PARAM;
+    }
 
     /* Allocate memory for SHMTI context structures */
     shmti_ctx_list =
@@ -240,17 +285,19 @@ static int telemetry_get_enabled_de_status(
     telemetry_de_handle_st de_handle,
     struct mod_telemetry_de_status *de_status)
 {
+    int status;
     struct telemetry_source_context *source_ctx = NULL;
-    uint8_t source_de_index = GET_SOURCE_DE_INDEX(de_handle);
+    uint8_t source_de_index;
 
     /* Validate input parameters */
-    if (de_status == NULL || !VALIDATE_DE_HANDLE(de_handle)) {
+    if (de_status == NULL) {
         return FWK_E_PARAM;
     }
 
-    source_ctx = &telemetry_ctx.source_ctx_table[GET_SOURCE_INDEX(de_handle)];
-    if (source_ctx == NULL) {
-        return FWK_E_PARAM;
+    status =
+        get_source_from_de_handle(de_handle, &source_ctx, &source_de_index);
+    if (status != FWK_SUCCESS) {
+        return status;
     }
 
     /* Populate the DE status structure */
@@ -672,23 +719,25 @@ static int telemetry_disable_de(telemetry_de_handle_st de_handle)
     size_t shmti_bytes_allocated;
     struct telemetry_source_context *source_ctx;
     struct telemetry_de_status *de_status;
+    uint8_t source_de_index;
 
-    if (!VALIDATE_DE_HANDLE(de_handle)) {
-        return FWK_E_PARAM;
+    status =
+        get_source_from_de_handle(de_handle, &source_ctx, &source_de_index);
+    if (status != FWK_SUCCESS) {
+        return status;
     }
 
-    source_ctx = &telemetry_ctx.source_ctx_table[GET_SOURCE_INDEX(de_handle)];
-    de_status = &source_ctx->de_status_list[GET_SOURCE_DE_INDEX(de_handle)];
+    de_status = &source_ctx->de_status_list[source_de_index];
 
     /* Disable the DE in the source. */
-    status = source_ctx->api->disable_de(GET_SOURCE_DE_INDEX(de_handle));
+    status = source_ctx->api->disable_de(source_de_index);
     if (status != FWK_SUCCESS) {
         return status;
     }
 
     /* Deallocate the DE from shmti. */
     shmti_bytes_allocated = calculate_shmti_bytes(
-        source_ctx->de_list[GET_SOURCE_DE_INDEX(de_handle)].de_data_size,
+        source_ctx->de_list[source_de_index].de_data_size,
         de_status->ts_enabled,
         source_ctx->config->uses_blk_ts);
     status = shmti_free_pool(
@@ -809,11 +858,16 @@ static int telemetry_init(
         return FWK_E_PARAM;
     }
 
-    telemetry_ctx.source_ctx_table =
-        fwk_mm_calloc(source_count, (sizeof(struct telemetry_source_context)));
-    if (telemetry_ctx.source_ctx_table == NULL) {
-        return FWK_E_NOMEM;
+    if (source_count != 0U) {
+        telemetry_ctx.source_ctx_table = fwk_mm_calloc(
+            source_count, sizeof(struct telemetry_source_context));
+        if (telemetry_ctx.source_ctx_table == NULL) {
+            return FWK_E_NOMEM;
+        }
+    } else {
+        FWK_LOG_WARN(MOD_NAME "No telemetry data sources configured!!");
     }
+
     /*! Initialise telemetry context. */
     telemetry_ctx.config = config;
     telemetry_ctx.num_sources = source_count;
@@ -844,6 +898,11 @@ static int telemetry_element_init(
     }
 
     source_idx = fwk_id_get_element_idx(source_id);
+    if ((telemetry_ctx.source_ctx_table == NULL) ||
+        (source_idx >= telemetry_ctx.num_sources)) {
+        return FWK_E_PARAM;
+    }
+
     telemetry_ctx.source_ctx_table[source_idx].index = source_idx;
     telemetry_ctx.source_ctx_table[source_idx].config = config;
 
@@ -871,7 +930,8 @@ static int telemetry_bind(fwk_id_t id, unsigned int round)
     }
     /* Source binding. */
     if (!fwk_module_is_valid_element_id(id) ||
-        fwk_id_get_element_idx(id) >= telemetry_ctx.num_sources) {
+        (fwk_id_get_element_idx(id) >= telemetry_ctx.num_sources) ||
+        (telemetry_ctx.source_ctx_table == NULL)) {
         return FWK_E_PARAM;
     }
 
@@ -913,7 +973,8 @@ static int telemetry_start(fwk_id_t id)
     }
 
     if (!fwk_module_is_valid_element_id(id) ||
-        fwk_id_get_element_idx(id) >= telemetry_ctx.num_sources) {
+        (fwk_id_get_element_idx(id) >= telemetry_ctx.num_sources) ||
+        (telemetry_ctx.source_ctx_table == NULL)) {
         return FWK_E_PARAM;
     }
 
@@ -922,6 +983,11 @@ static int telemetry_start(fwk_id_t id)
         source_ctx->api->get_de_list(&source_ctx->num_de, &source_ctx->de_list);
     if (status != FWK_SUCCESS) {
         return status;
+    }
+
+    /* A source may expose no DEs yet; avoid zero-size allocations. */
+    if (source_ctx->num_de == 0U) {
+        return FWK_SUCCESS;
     }
 
     source_ctx->de_status_list =

@@ -1769,7 +1769,8 @@ static int scmi_telemetry_init(
 
     config = (const struct mod_scmi_telemetry_config *)data;
 
-    if (config->agent_table == NULL) {
+    /* The enabled-DE list must have storage for at least one DE handle. */
+    if ((config->agent_table == NULL) || (config->max_enabled_de_count == 0U)) {
         return FWK_E_PARAM;
     }
 
@@ -1828,6 +1829,11 @@ static int scmi_telemetry_bind(fwk_id_t id, unsigned int round)
 static int scmi_telemetry_start(fwk_id_t id)
 {
     const struct mod_scmi_telemetry_config *config = scmi_telemetry_ctx.config;
+
+    /* Starting SCMI telemetry requires the telemetry module API. */
+    if (scmi_telemetry_ctx.telemetry_api == NULL) {
+        return FWK_E_PARAM;
+    }
 
     return scmi_telemetry_ctx.telemetry_api->shmti_init(
         config->shmti_list, config->shmti_count);

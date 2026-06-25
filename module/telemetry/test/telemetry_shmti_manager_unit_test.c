@@ -397,7 +397,6 @@ void test_shmti_init_bitmap_allocation_failure(void)
     size_t test_mem_size = 1024;
     uint8_t *test_alloced_bitmap = NULL;
     uint32_t test_alloced_bitmap_len = 0;
-    ;
 
     fwk_mm_alloc_ExpectAnyArgsAndReturn(NULL);
 
@@ -408,12 +407,14 @@ void test_shmti_init_bitmap_allocation_failure(void)
     TEST_ASSERT_NULL(test_alloced_bitmap);
 }
 
+/* Test that bitmap initialization clears only the allocated bitmap bytes. */
 void test_shmti_init_bitmap_zero_initialized(void)
 {
     uint8_t guard_bytes = 8;
     uint8_t *test_alloced_bitmap = NULL;
     uint32_t test_alloced_bitmap_len = 0;
     size_t test_mem_size = 1028;
+
     /* Fill with non-zero values */
     memset(test_bitmap, 0xFF, sizeof(test_bitmap));
     fwk_mm_alloc_ExpectAnyArgsAndReturn(test_bitmap + guard_bytes);
@@ -433,8 +434,8 @@ void test_shmti_init_bitmap_zero_initialized(void)
          i++) {
         TEST_ASSERT_EQUAL_UINT8(0x00, test_alloced_bitmap[i]);
     }
-    /* Ensure the guard bytes on both side remain unchanged.
-    Out of bound write check*/
+
+    /* Ensure the guard bytes on both sides remain unchanged. */
     for (size_t i = 0; i < guard_bytes; i++) {
         TEST_ASSERT_EQUAL_UINT8(0xFF, test_bitmap[i]);
         TEST_ASSERT_EQUAL_UINT8(
