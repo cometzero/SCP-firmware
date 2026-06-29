@@ -16,7 +16,12 @@
 
 #include UNIT_TEST_SRC
 
+#include <si0_smcf.h>
+
+#include <mod_smcf.h>
 #include <mod_smcf_platform.h>
+
+extern const struct fwk_module_config config_smcf;
 
 /* Track calls + last arguments + configurable return status */
 static int fake_start_calls;
@@ -286,6 +291,35 @@ void test_smcf_platform_stop_sampling(void)
         &element_id, &fake_stop_element_id, sizeof(fwk_id_t));
 }
 
+/**
+ * @brief Verify that every RD-Aspen SMCF MGI enables start/end count IDs.
+ *
+ * The retry path depends on COUNT_ID and END_ID being present in each MGI
+ * header so readers can detect samples updated while data is being copied.
+ */
+void test_smcf_config_enables_start_and_end_count_id_header(void)
+{
+    const uint32_t expected_header_format =
+        SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID | SMCF_SAMPLE_HEADER_FORMAT_END_ID;
+    const struct fwk_element *element_table = config_smcf.elements.table;
+    unsigned int idx;
+
+    TEST_ASSERT_EQUAL(
+        FWK_MODULE_ELEMENTS_TYPE_STATIC, config_smcf.elements.type);
+
+    for (idx = 0; idx < SI0_SMCF_MGI_IDX_COUNT; idx++) {
+        const struct mod_smcf_element_config *element_config =
+            element_table[idx].data;
+
+        TEST_ASSERT_NOT_NULL(element_table[idx].name);
+        TEST_ASSERT_NOT_NULL(element_config);
+        TEST_ASSERT_BITS_HIGH(
+            expected_header_format, element_config->data_config.header_format);
+    }
+
+    TEST_ASSERT_NULL(element_table[SI0_SMCF_MGI_IDX_COUNT].name);
+}
+
 int smcf_platform_test_main(void)
 {
     UNITY_BEGIN();
@@ -298,6 +332,7 @@ int smcf_platform_test_main(void)
     RUN_TEST(test_smcf_platform_bind_request_fail);
     RUN_TEST(test_smcf_platform_start_sampling);
     RUN_TEST(test_smcf_platform_stop_sampling);
+    RUN_TEST(test_smcf_config_enables_start_and_end_count_id_header);
 
     return UNITY_END();
 }

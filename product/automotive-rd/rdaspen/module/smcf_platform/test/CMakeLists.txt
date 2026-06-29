@@ -21,7 +21,13 @@ list(APPEND MOCK_REPLACEMENTS fwk_core)
 list(APPEND MOCK_REPLACEMENTS fwk_notification)
 
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/smcf/include)
+list(APPEND OTHER_MODULE_INC ${PRODUCT_ROOT}/automotive-rd/rdaspen/si0_ramfw/include)
 
 include(${SCP_ROOT}/unit_test/module_common.cmake)
 
-target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC "BUILD_HAS_NOTIFICATION")
+target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC
+                           "BUILD_HAS_NOTIFICATION"
+                           "PC_CONFIGURED_CORES_COUNT=4")
+
+target_sources(${UNIT_TEST_TARGET}
+    PRIVATE ${PRODUCT_ROOT}/automotive-rd/rdaspen/si0_ramfw/config_smcf.c)
