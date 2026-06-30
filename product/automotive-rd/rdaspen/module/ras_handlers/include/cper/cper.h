@@ -37,9 +37,8 @@ extern "C" {
 #define CPER_ERR_STATUS_REG_INVALID -4
 
 typedef enum cper_type {
-    CPER_TYPE_ARMCPU_A720AE = 0,
-    CPER_TYPE_GIC,
-    CPER_TYPE_CMN,
+    CPER_TYPE_ARM_PROCESSOR = 0,
+    CPER_TYPE_ARM_RAS_NODE,
     CPER_TYPE_COUNT,
 } cper_type_t;
 
@@ -94,7 +93,8 @@ typedef struct cper_input_data {
                            sizeof(cper_record_t) */
     uint64_t *error_records; /* array of error register*/
     size_t num_error_records; /* number of error register*/
-    cper_type_t type; /* module type - ARMCPU, GIC, etc .. */
+    cper_type_t type; /* CPER section type */
+    cper_ras_component_type_t component_type; /* relevant only for RAS node */
     uint8_t
         power_status; /* relevant only for ARMCPU should be taken from PPU */
 } cper_generate_params_t;

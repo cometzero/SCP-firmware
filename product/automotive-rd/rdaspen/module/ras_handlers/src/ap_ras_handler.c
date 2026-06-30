@@ -182,7 +182,7 @@ int32_t ap_cpu_intr_handler(const struct mod_ras_isr_desc *desc)
     cper_input.error_records = (uint64_t *)ras_cluster_regs;
     cper_input.num_error_records =
         (sizeof(struct ext_cpu_ras_cluster_regs) / sizeof(uint64_t));
-    cper_input.type = CPER_TYPE_ARMCPU_A720AE;
+    cper_input.type = CPER_TYPE_ARM_PROCESSOR;
     cper_input.power_status = power_status;
 
     if ((cper_input.buffer == NULL) ||

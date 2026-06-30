@@ -39,6 +39,7 @@
         .error_records = (input_error_records), \
         .num_error_records = (input_num_records), \
         .type = (input_type), \
+        .component_type = CPER_RAS_COMPONENT_TYPE_GIC_ERROR, \
         .power_status = (input_power_status), \
     })
 
@@ -71,7 +72,7 @@ void test_cper_buffer_too_small_is_rejected(void)
             sizeof(buffer),
             error_records,
             CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
-            CPER_TYPE_GIC,
+            CPER_TYPE_ARM_RAS_NODE,
             0x00,
             0x00)));
 }
@@ -84,7 +85,7 @@ void test_cper_error_records_is_null(void)
         .buffer_size = sizeof(buffer),
         .error_records = NULL,
         .num_error_records = CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
-        .type = CPER_TYPE_GIC,
+        .type = CPER_TYPE_ARM_RAS_NODE,
     };
 
     TEST_ASSERT_EQUAL(CPER_ERR_INVAL, cper_generate(st_input));
@@ -120,7 +121,7 @@ void test_cper_invalid_status_record_is_rejected(void)
             sizeof(buffer),
             error_records,
             CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
-            CPER_TYPE_GIC,
+            CPER_TYPE_ARM_RAS_NODE,
             0x00,
             0x00)));
 }
@@ -144,7 +145,7 @@ void test_cper_gic_generation_success(void)
         sizeof(buffer),
         error_records,
         CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
-        CPER_TYPE_GIC,
+        CPER_TYPE_ARM_RAS_NODE,
         0x00,
         0x00));
 
@@ -242,7 +243,7 @@ void test_cper_gic_severity_mapping_matrix(void)
                 sizeof(buffer),
                 error_records,
                 CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
-                CPER_TYPE_GIC,
+                CPER_TYPE_ARM_RAS_NODE,
                 0x00,
                 0x00)));
         TEST_ASSERT_EQUAL_UINT32(
@@ -278,7 +279,7 @@ void test_cper_armcpu_cache_generation_success(void)
             sizeof(buffer),
             error_records,
             CPER_ARM_PROCESSOR_ERROR_REGISTERS_COUNT,
-            CPER_TYPE_ARMCPU_A720AE,
+            CPER_TYPE_ARM_PROCESSOR,
             1U,
             0x00)));
     TEST_ASSERT_EQUAL_UINT32(
@@ -357,7 +358,7 @@ void test_cper_armcpu_tlb_generation_success(void)
             sizeof(buffer),
             error_records,
             CPER_ARM_PROCESSOR_ERROR_REGISTERS_COUNT,
-            CPER_TYPE_ARMCPU_A720AE,
+            CPER_TYPE_ARM_PROCESSOR,
             0x00,
             0x00)));
     TEST_ASSERT_EQUAL_UINT8(
@@ -417,7 +418,7 @@ void test_cper_armcpu_bus_generation_success(void)
             sizeof(buffer),
             error_records,
             CPER_ARM_PROCESSOR_ERROR_REGISTERS_COUNT,
-            CPER_TYPE_ARMCPU_A720AE,
+            CPER_TYPE_ARM_PROCESSOR,
             0x00,
             0x00)));
     TEST_ASSERT_EQUAL_UINT8(
@@ -469,7 +470,7 @@ void test_cper_armcpu_address_invalid_does_not_claim_physical_address_valid(
             sizeof(buffer),
             error_records,
             CPER_ARM_PROCESSOR_ERROR_REGISTERS_COUNT,
-            CPER_TYPE_ARMCPU_A720AE,
+            CPER_TYPE_ARM_PROCESSOR,
             0x00,
             0x00)));
     TEST_ASSERT_EQUAL_UINT16(
@@ -503,7 +504,7 @@ void test_cper_armcpu_uarch_generation_success(void)
             sizeof(buffer),
             error_records,
             CPER_ARM_PROCESSOR_ERROR_REGISTERS_COUNT,
-            CPER_TYPE_ARMCPU_A720AE,
+            CPER_TYPE_ARM_PROCESSOR,
             0x00,
             0x00)));
     TEST_ASSERT_EQUAL_UINT8(
@@ -531,7 +532,7 @@ void test_cper_gic_address_invalid_still_generates_record(void)
             sizeof(buffer),
             error_records,
             CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
-            CPER_TYPE_GIC,
+            CPER_TYPE_ARM_RAS_NODE,
             0x00,
             0x00)));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(
@@ -585,7 +586,7 @@ void test_cper_armcpu_restartable_flag_from_uet_ueo(void)
                 sizeof(buffer),
                 error_records,
                 CPER_ARM_PROCESSOR_ERROR_REGISTERS_COUNT,
-                CPER_TYPE_ARMCPU_A720AE,
+                CPER_TYPE_ARM_PROCESSOR,
                 0x00,
                 0x00)));
         TEST_ASSERT_EQUAL_UINT8(
@@ -650,7 +651,7 @@ void test_cper_armcpu_non_restartable_flag_for_uc_or_ueu(void)
             sizeof(buffer),
             error_records,
             CPER_ARM_PROCESSOR_ERROR_REGISTERS_COUNT,
-            CPER_TYPE_ARMCPU_A720AE,
+            CPER_TYPE_ARM_PROCESSOR,
             0x00,
             0x00)));
     TEST_ASSERT_TRUE(
@@ -705,7 +706,7 @@ void test_cper_armcpu_corrected_flag_from_ce(void)
                 sizeof(buffer),
                 error_records,
                 CPER_ARM_PROCESSOR_ERROR_REGISTERS_COUNT,
-                CPER_TYPE_ARMCPU_A720AE,
+                CPER_TYPE_ARM_PROCESSOR,
                 0x00,
                 0x00)));
         TEST_ASSERT_EQUAL_UINT8(
@@ -769,7 +770,7 @@ void test_cper_armcpu_section_and_record_severity_match(void)
             sizeof(buffer),
             error_records,
             CPER_ARM_PROCESSOR_ERROR_REGISTERS_COUNT,
-            CPER_TYPE_ARMCPU_A720AE,
+            CPER_TYPE_ARM_PROCESSOR,
             0x00,
             0x00)));
     TEST_ASSERT_EQUAL_UINT32(
@@ -796,7 +797,7 @@ void test_cper_header_ids_and_notify_type_are_populated(void)
             sizeof(buffer),
             error_records,
             CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
-            CPER_TYPE_GIC,
+            CPER_TYPE_ARM_RAS_NODE,
             0x00,
             0x00)));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(
@@ -835,7 +836,7 @@ void test_cper_gic_section_descriptor_fields(void)
             sizeof(buffer),
             error_records,
             CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
-            CPER_TYPE_GIC,
+            CPER_TYPE_ARM_RAS_NODE,
             0x00,
             0x00)));
     TEST_ASSERT_EQUAL_UINT16(
@@ -867,7 +868,7 @@ void test_cper_num_error_records_too_small_for_armcpu(void)
             sizeof(buffer),
             error_records,
             CPER_ARM_PROCESSOR_ERROR_REGISTERS_COUNT - 1,
-            CPER_TYPE_ARMCPU_A720AE,
+            CPER_TYPE_ARM_PROCESSOR,
             0x00,
             0x00)));
 }
@@ -887,7 +888,7 @@ void test_cper_num_error_records_too_small_for_gic(void)
             sizeof(buffer),
             error_records,
             CPER_RAS_NODE_ERROR_REGISTERS_COUNT - 1,
-            CPER_TYPE_GIC,
+            CPER_TYPE_ARM_RAS_NODE,
             0x00,
             0x00)));
 }
@@ -914,7 +915,7 @@ void test_cper_no_error_serr_returns_success_without_payload_change(void)
             sizeof(buffer),
             error_records,
             CPER_ARM_PROCESSOR_ERROR_REGISTERS_COUNT,
-            CPER_TYPE_ARMCPU_A720AE,
+            CPER_TYPE_ARM_PROCESSOR,
             0x00,
             0x00)));
     TEST_ASSERT_EQUAL_UINT64(
@@ -940,7 +941,7 @@ void test_cper_record_id_increments(void)
             sizeof(buffer_first),
             error_records,
             CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
-            CPER_TYPE_GIC,
+            CPER_TYPE_ARM_RAS_NODE,
             0x00,
             0x00)));
     TEST_ASSERT_EQUAL(
@@ -950,7 +951,7 @@ void test_cper_record_id_increments(void)
             sizeof(buffer_second),
             error_records,
             CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
-            CPER_TYPE_GIC,
+            CPER_TYPE_ARM_RAS_NODE,
             0x00,
             0x00)));
     TEST_ASSERT_GREATER_THAN_UINT64(

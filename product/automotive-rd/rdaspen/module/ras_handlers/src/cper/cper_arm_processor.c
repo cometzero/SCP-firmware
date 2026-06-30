@@ -47,7 +47,6 @@ int32_t cper_generate_armcpu(
     cper_record_t *cper_record,
     const uint64_t *error_records,
     const size_t num_error_records,
-    cper_type_t type,
     const uint8_t power_status)
 
 {
@@ -68,11 +67,8 @@ int32_t cper_generate_armcpu(
         offsetof(arm_process_error_section_t, context);
     cper_record->arm_process_error_section.error_affinity_level = 0; /* TODO */
 
-    if (type == CPER_TYPE_ARMCPU_A720AE) /* not supported on Cortex A720AE*/
-    {
-        cper_record->arm_process_error_section.mpidr_el1 = 0;
-        cper_record->arm_process_error_section.midr_el1 = 0;
-    }
+    cper_record->arm_process_error_section.mpidr_el1 = 0;
+    cper_record->arm_process_error_section.midr_el1 = 0;
 
     if (power_status == PROC_PPU_POWER_STATUS_ON) {
         cper_record->arm_process_error_section.running_state = 0x01;

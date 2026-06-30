@@ -29,7 +29,8 @@ static uint64_t grecord_id = 0x00;
 extern int32_t cper_generate_ras_node(
     cper_record_t *cper_record,
     const uint64_t *error_records,
-    size_t num_error_records);
+    size_t num_error_records,
+    cper_ras_component_type_t component_type);
 
 /*!
  * \brief Generate a CPER record from raw error data for ARM CPU
@@ -46,7 +47,6 @@ extern int32_t cper_generate_armcpu(
     cper_record_t *cper_record,
     const uint64_t *error_records,
     const size_t num_error_records,
-    cper_type_t type,
     const uint8_t power_status);
 
 /* static functions */
@@ -92,10 +92,10 @@ int cper_generate(cper_generate_params_t params)
         return CPER_ERR_UNSUPPORTED;
     }
 
-    if (((params.type == CPER_TYPE_ARMCPU_A720AE) &&
+    if (((params.type == CPER_TYPE_ARM_PROCESSOR) &&
          (params.num_error_records !=
           CPER_ARM_PROCESSOR_ERROR_REGISTERS_COUNT)) ||
-        ((params.type == CPER_TYPE_GIC) &&
+        ((params.type == CPER_TYPE_ARM_RAS_NODE) &&
          (params.num_error_records != CPER_RAS_NODE_ERROR_REGISTERS_COUNT))) {
         FWK_LOG_WARN("invalid number records count");
         return CPER_ERR_INVAL;
@@ -128,17 +128,19 @@ int cper_generate(cper_generate_params_t params)
     }
 
     switch (params.type) {
-    case CPER_TYPE_ARMCPU_A720AE:
+    case CPER_TYPE_ARM_PROCESSOR:
         return cper_generate_armcpu(
             cper_record,
             params.error_records,
             params.num_error_records,
-            params.type,
             params.power_status);
 
-    case CPER_TYPE_GIC:
+    case CPER_TYPE_ARM_RAS_NODE:
         return cper_generate_ras_node(
-            cper_record, params.error_records, params.num_error_records);
+            cper_record,
+            params.error_records,
+            params.num_error_records,
+            params.component_type);
 
     default:
         FWK_LOG_WARN("unsuported CPER type provided");
@@ -171,7 +173,7 @@ static int32_t generate_cper_header(
          (1 << CPER_HEADER_VALIDATION_BITS_PLATFORM_ID_VALID));
 
     cper_record->cper_header.record_header.record_length =
-        (type == CPER_TYPE_GIC) ?
+        (type == CPER_TYPE_ARM_RAS_NODE) ?
         (sizeof(cper_header_t) + offsetof(arm_ras_node_section_t, aux_data)) :
         (sizeof(cper_header_t) +
          offsetof(arm_process_error_section_t, context));
@@ -217,7 +219,7 @@ static int32_t generate_cper_section_descriptor(
     cper_record->cper_header.section_desc[0].flags = 0;
 
     switch (type) {
-    case CPER_TYPE_ARMCPU_A720AE:
+    case CPER_TYPE_ARM_PROCESSOR:
         cper_record->cper_header.section_desc[0].section_length =
             offsetof(arm_process_error_section_t, context);
         memcpy(
@@ -225,7 +227,7 @@ static int32_t generate_cper_section_descriptor(
             cper_section_type_arm_cpu,
             CPER_UUID_SIZE);
         break;
-    case CPER_TYPE_GIC:
+    case CPER_TYPE_ARM_RAS_NODE:
         cper_record->cper_header.section_desc[0].section_length =
             offsetof(arm_ras_node_section_t, aux_data);
         memcpy(
@@ -252,8 +254,8 @@ static uint8_t cper_status_severity_to_cper_severity(
     uint64_t error_status_reg)
 {
     switch (type) {
-    case CPER_TYPE_ARMCPU_A720AE:
-    case CPER_TYPE_GIC: {
+    case CPER_TYPE_ARM_PROCESSOR:
+    case CPER_TYPE_ARM_RAS_NODE: {
         if (((error_status_reg & ARM_ERROR_STATUS_CE_MASK) >>
              ARM_ERROR_STATUS_CE_BIT) == ARM_ERROR_STATUS_CE_SOME) {
             return CPER_ERROR_SEVERITY_CORRECTED;

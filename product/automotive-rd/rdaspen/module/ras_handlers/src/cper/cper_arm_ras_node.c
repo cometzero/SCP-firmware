@@ -17,7 +17,8 @@
 int32_t cper_generate_ras_node(
     cper_record_t *cper_record,
     const uint64_t *error_records,
-    size_t num_error_records)
+    size_t num_error_records,
+    cper_ras_component_type_t component_type)
 {
     uint64_t *err_offset;
 
@@ -32,8 +33,7 @@ int32_t cper_generate_ras_node(
     err_offset = &cper_record->arm_node_section.error_syndrome.err_fr;
 
     cper_record->arm_node_section.revision = CPER_ARM_RAS_NODE_SECTION_REVISION;
-    cper_record->arm_node_section.component_type =
-        CPER_RAS_COMPONENT_TYPE_GIC_ERROR;
+    cper_record->arm_node_section.component_type = component_type;
     cper_record->arm_node_section.err_syndrome_arr_num_entries =
         CPER_RAS_SYNDROME_ARR_MAX;
     cper_record->arm_node_section.err_syndrome_arr_offset =
