@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -187,6 +187,9 @@ struct scmi_telemetry_protocol_attributes_p2a {
 
     /*! Encoded attribute flags representing protocol capabilities */
     uint32_t attributes;
+
+    /*! Default block timestamp rate. Reserved/unsupported for now. */
+    uint32_t default_blk_ts_rate;
 };
 
 /*!
@@ -196,6 +199,8 @@ struct scmi_telemetry_protocol_attributes_p2a {
  * Telemetry protocol. The SHMTI region provides shared memory interfaces
  * for telemetry data storage.
  */
+
+#define SCMI_TELEMETRY_LIST_SHMTI_MAX_COUNT UINT32_C(5)
 
 /* Bit position for the number of remaining SHMTI instances */
 #define SCMI_TELEMETRY_LIST_SHMTI_NUM_REMAIN_POS 16
@@ -236,6 +241,8 @@ struct scmi_telemetry_shmti_desc {
     uint32_t addr_hi;
     /*! Length of the SHMTI region. */
     uint32_t length;
+    /*! SHMTI flags. Reserved, must be zero. */
+    uint32_t flags;
 };
 
 /*!
@@ -292,7 +299,6 @@ struct scmi_telemetry_list_shmti_p2a {
 #define SCMI_TELEMETRY_DE_PERSISTENT_POS        21
 #define SCMI_TELEMETRY_DE_UNIT_EXP_POS          13
 #define SCMI_TELEMETRY_DE_UNIT_POS              5
-#define SCMI_TELEMETRY_DE_TIMESTAMP_EXP_POS     1
 #define SCMI_TELEMETRY_DE_TIMESTAMP_SUPPORT_POS 0
 
 /* Bit masks for `de_attributes_1` */
@@ -307,38 +313,41 @@ struct scmi_telemetry_list_shmti_p2a {
     (UINT32_C(0xFF) << SCMI_TELEMETRY_DE_UNIT_EXP_POS)
 #define SCMI_TELEMETRY_DE_UNIT_MASK \
     (UINT32_C(0xFF) << SCMI_TELEMETRY_DE_UNIT_POS)
-#define SCMI_TELEMETRY_DE_TIMESTAMP_EXP_MASK \
-    (UINT32_C(0xF) << SCMI_TELEMETRY_DE_TIMESTAMP_EXP_POS)
 #define SCMI_TELEMETRY_DE_TIMESTAMP_SUPPORT_MASK \
-    (UINT32_C(0x1) << SCMI_TELEMETRY_DE_TIMESTAMP_SUPPORT_POS)
+    (UINT32_C(0x3) << SCMI_TELEMETRY_DE_TIMESTAMP_SUPPORT_POS)
+
+#define SCMI_TELEMETRY_DE_TIMESTAMP_NONE       UINT32_C(0)
+#define SCMI_TELEMETRY_DE_TIMESTAMP_LINE       UINT32_C(1)
+#define SCMI_TELEMETRY_DE_TIMESTAMP_BLOCK_LINE UINT32_C(2)
 
 /*!
  * \brief Macro to construct `de_attributes_1` field.
  *
+ * \param[in] DE_NAME            Name specified (1/0)
  * \param[in] DE_FCH             Fast Channel (1/0)
  * \param[in] DE_TYPE            Type of Data Event
  * \param[in] DE_PERSISTENT      Indicates persistent storage (1/0)
  * \param[in] DE_UNIT_EXP        Exponent value for unit
  * \param[in] DE_UNIT            Unit identifier
- * \param[in] TS_EXP             Exponent for timestamp granularity
- * \param[in] TS_SUPPORT         Timestamp support flag (1/0)
+ * \param[in] TS_SUPPORT         Timestamp support value (0/1/2)
  *
  * \return Encoded `de_attributes_1` field.
  */
 #define SCMI_TELEMETRY_DE_ATTR_1( \
-    DE_FCH, DE_TYPE, DE_PERSISTENT, DE_UNIT_EXP, DE_UNIT, TS_EXP, TS_SUPPORT) \
-    ((((DE_FCH) << SCMI_TELEMETRY_DE_FCH_POS) & SCMI_TELEMETRY_DE_FCH_MASK) | \
-     (((DE_TYPE) << SCMI_TELEMETRY_DE_TYPE_POS) & \
+    DE_NAME, DE_FCH, DE_TYPE, DE_PERSISTENT, DE_UNIT_EXP, DE_UNIT, TS_SUPPORT) \
+    (((((uint32_t)(DE_NAME)) << SCMI_TELEMETRY_DE_NAME_POS) & \
+      SCMI_TELEMETRY_DE_NAME_MASK) | \
+     ((((uint32_t)(DE_FCH)) << SCMI_TELEMETRY_DE_FCH_POS) & \
+      SCMI_TELEMETRY_DE_FCH_MASK) | \
+     ((((uint32_t)(DE_TYPE)) << SCMI_TELEMETRY_DE_TYPE_POS) & \
       SCMI_TELEMETRY_DE_TYPE_MASK) | \
-     (((DE_PERSISTENT) << SCMI_TELEMETRY_DE_PERSISTENT_POS) & \
+     ((((uint32_t)(DE_PERSISTENT)) << SCMI_TELEMETRY_DE_PERSISTENT_POS) & \
       SCMI_TELEMETRY_DE_PERSISTENT_MASK) | \
-     (((DE_UNIT_EXP) << SCMI_TELEMETRY_DE_UNIT_EXP_POS) & \
+     ((((uint32_t)(DE_UNIT_EXP)) << SCMI_TELEMETRY_DE_UNIT_EXP_POS) & \
       SCMI_TELEMETRY_DE_UNIT_EXP_MASK) | \
-     (((DE_UNIT) << SCMI_TELEMETRY_DE_UNIT_POS) & \
+     ((((uint32_t)(DE_UNIT)) << SCMI_TELEMETRY_DE_UNIT_POS) & \
       SCMI_TELEMETRY_DE_UNIT_MASK) | \
-     (((TS_EXP) << SCMI_TELEMETRY_DE_TIMESTAMP_EXP_POS) & \
-      SCMI_TELEMETRY_DE_TIMESTAMP_EXP_MASK) | \
-     (((TS_SUPPORT) << SCMI_TELEMETRY_DE_TIMESTAMP_SUPPORT_POS) & \
+     ((((uint32_t)(TS_SUPPORT)) << SCMI_TELEMETRY_DE_TIMESTAMP_SUPPORT_POS) & \
       SCMI_TELEMETRY_DE_TIMESTAMP_SUPPORT_MASK))
 
 /*!
@@ -375,11 +384,16 @@ struct scmi_telemetry_list_shmti_p2a {
       SCMI_TELEMETRY_DE_COMP_TYPE_MASK))
 
 /*!
+ * \brief Size of DE line timestamp rate field in Bytes.
+ */
+#define SCMI_TELEMETRY_DE_LINE_TS_RATE_SIZE 4
+/*!
  * \brief Size of DE name field in Bytes.
  */
 #define SCMI_TELEMETRY_DE_NAME_SIZE 16
 #define SCMI_TELEMETRY_DE_DESC_MAX_SIZE \
     (sizeof(struct mod_telemetry_de_desc) + \
+     SCMI_TELEMETRY_DE_LINE_TS_RATE_SIZE + \
      sizeof(struct mod_telemetry_de_fch_attr) + SCMI_TELEMETRY_DE_NAME_SIZE)
 
 /*!
@@ -504,6 +518,7 @@ struct scmi_telemetry_list_update_intervals_p2a {
  */
 #define SCMI_TELEMETRY_DE_SHMTI_ID_NOT_SUPPORTED        UINT32_C(0xFFFFFFFF)
 #define SCMI_TELEMETRY_DE_SHMTI_ID_OFFSET_NOT_SUPPORTED UINT32_C(0xFFFFFFFF)
+#define SCMI_TELEMETRY_DE_BLK_TS_OFFSET_NOT_SUPPORTED   UINT32_C(0)
 
 /*!
  * \brief Bit positions and masks for DE configuration flags
@@ -581,6 +596,7 @@ struct scmi_telemetry_de_configure_p2a {
     int32_t status; /*!< Status of the request (SCMI_SUCCESS, etc.) */
     uint32_t shmti_id; /*!< Assigned SHMTI ID for the Data Event */
     uint32_t shmti_de_offset; /*!< Offset of the Data Event within the SHMTI */
+    uint32_t blk_ts_offset; /*!< Offset of the BLK_TS line within the SHMTI */
 };
 
 /*!

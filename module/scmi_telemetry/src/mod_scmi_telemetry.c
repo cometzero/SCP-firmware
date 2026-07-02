@@ -216,6 +216,7 @@ static int protocol_attributes_handler(
     struct scmi_telemetry_protocol_attributes_p2a outmsg = {
         .status = (int32_t)SCMI_SUCCESS,
         .de_impl_rev_dword = { 0 },
+        .default_blk_ts_rate = 0U,
     };
 
     int status;
@@ -532,6 +533,9 @@ static int scmi_telemetry_list_shmti_handler(
         goto exit;
     }
 
+    count = (uint32_t)FWK_MIN(count, SCMI_TELEMETRY_LIST_SHMTI_MAX_COUNT);
+    remain_count = config->agent_table[agent_idx].shmti_count - index - count;
+
     /* Iterate through the SHMTI entries and add them to the response */
     for (i = 0; i < count; i++, index++) {
         /* SHMTI ID = index. */
@@ -541,6 +545,7 @@ static int scmi_telemetry_list_shmti_handler(
         shmti_desc.addr_lo = (uint32_t)agent_start_addr;
         shmti_desc.addr_hi = (uint32_t)(((uint64_t)agent_start_addr) >> 32);
         shmti_desc.length = shmti_info->length;
+        shmti_desc.flags = 0U;
 
         status = scmi_telemetry_ctx.scmi_api->write_payload(
             service_id, payload_size, &shmti_desc, sizeof(shmti_desc));
@@ -598,6 +603,7 @@ static int scmi_telemetry_de_description_handler(
     int status, respond_status;
     uint32_t count, remain_count;
     uint32_t num_de, de_desc_index;
+    uint32_t timestamp_rate;
     struct mod_telemetry_de_desc de_desc;
     struct mod_telemetry_de_fch_attr de_fch_attr;
     char de_name[SCMI_TELEMETRY_DE_NAME_SIZE];
@@ -661,6 +667,27 @@ static int scmi_telemetry_de_description_handler(
             goto exit;
         }
         payload_size += sizeof(struct mod_telemetry_de_desc);
+
+        /* Write Data Event timestamp rate if applicable. */
+        if ((de_desc.attributes[0] &
+             SCMI_TELEMETRY_DE_TIMESTAMP_SUPPORT_MASK) ==
+            SCMI_TELEMETRY_DE_TIMESTAMP_LINE) {
+            status = scmi_telemetry_ctx.telemetry_api->get_de_line_ts_rate(
+                de_desc_index, &timestamp_rate);
+            if (status != FWK_SUCCESS) {
+                goto exit;
+            }
+
+            status = scmi_telemetry_ctx.scmi_api->write_payload(
+                service_id,
+                payload_size,
+                &timestamp_rate,
+                sizeof(timestamp_rate));
+            if (status != FWK_SUCCESS) {
+                goto exit;
+            }
+            payload_size += sizeof(timestamp_rate);
+        }
 
         /* Write Data Event FastChannel description if applicable. */
         if (de_desc.attributes[0] & SCMI_TELEMETRY_DE_FCH_MASK) {
@@ -942,13 +969,15 @@ static int find_enabled_de(
  *            timestamp.
  * \param[out] shmti_id SHMTI ID containing the given Data Event.
  * \param[out] shmti_de_offset Byte offset from the start of the given shmti.
+ * \param[out] blk_ts_offset Byte offset of the block timestamp line.
  */
 static int de_configure_enable_data_event(
     unsigned int agent_id,
     uint32_t scmi_de_id,
     bool enable_ts,
     uint32_t *shmti_id,
-    uint32_t *shmti_de_offset)
+    uint32_t *shmti_de_offset,
+    uint32_t *blk_ts_offset)
 {
     int status;
     unsigned int shmti_idx;
@@ -976,10 +1005,18 @@ static int de_configure_enable_data_event(
         curr_shmti_id = agent_shmtis[shmti_idx].shmti_id;
         if (enable_ts) {
             status = scmi_telemetry_ctx.telemetry_api->enable_de_ts(
-                scmi_de_id, curr_shmti_id, &de_handle, shmti_de_offset);
+                scmi_de_id,
+                curr_shmti_id,
+                &de_handle,
+                shmti_de_offset,
+                blk_ts_offset);
         } else {
             status = scmi_telemetry_ctx.telemetry_api->enable_de_non_ts(
-                scmi_de_id, curr_shmti_id, &de_handle, shmti_de_offset);
+                scmi_de_id,
+                curr_shmti_id,
+                &de_handle,
+                shmti_de_offset,
+                blk_ts_offset);
         }
 
         if (status != FWK_E_NOMEM) {
@@ -1098,6 +1135,7 @@ static int scmi_telemetry_de_configure_handler(
     uint8_t selector;
     uint32_t shmti_id = SCMI_TELEMETRY_DE_SHMTI_ID_NOT_SUPPORTED;
     uint32_t shmti_de_offset = SCMI_TELEMETRY_DE_SHMTI_ID_OFFSET_NOT_SUPPORTED;
+    uint32_t blk_ts_offset = SCMI_TELEMETRY_DE_BLK_TS_OFFSET_NOT_SUPPORTED;
     struct scmi_telemetry_de_configure_a2p *params = NULL;
     struct scmi_telemetry_de_configure_p2a return_values = {
         .status = SCMI_GENERIC_ERROR,
@@ -1150,19 +1188,21 @@ static int scmi_telemetry_de_configure_handler(
         break;
     case SCMI_TELEMETRY_DE_ENABLE_NON_TS:
         status = de_configure_enable_data_event(
-            agent_id, de_id, false, &shmti_id, &shmti_de_offset);
+            agent_id,
+            de_id,
+            false,
+            &shmti_id,
+            &shmti_de_offset,
+            &blk_ts_offset);
         break;
     case SCMI_TELEMETRY_DE_ENABLE_TS:
         status = de_configure_enable_data_event(
-            agent_id, de_id, true, &shmti_id, &shmti_de_offset);
+            agent_id, de_id, true, &shmti_id, &shmti_de_offset, &blk_ts_offset);
         break;
     default:
         status = FWK_E_PARAM;
         break;
     }
-    return_values.shmti_id = shmti_id;
-    return_values.shmti_de_offset = shmti_de_offset;
-
     if (status == FWK_SUCCESS) {
         return_values.status = SCMI_SUCCESS;
     } else if (status == FWK_E_SUPPORT) {
@@ -1171,6 +1211,10 @@ static int scmi_telemetry_de_configure_handler(
         return_values.status = SCMI_INVALID_PARAMETERS;
     }
 exit:
+    return_values.shmti_id = shmti_id;
+    return_values.shmti_de_offset = shmti_de_offset;
+    return_values.blk_ts_offset = blk_ts_offset;
+
     /* Determine response size */
     response_size = (return_values.status == SCMI_SUCCESS) ?
         sizeof(return_values) :
