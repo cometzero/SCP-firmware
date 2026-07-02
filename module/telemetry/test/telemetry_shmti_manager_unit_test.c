@@ -465,7 +465,13 @@ void test_shmti_create_success(void)
     uint32_t expected_bit_map_sz = BITMAP_GET_MIN_BYTES_FOR_BIT_LEN(
         BITMAP_GET_MIN_BITS_FOR_SIZE(test_shmti_info.length));
     uintptr_t expected_end_seq_addr =
-        (uintptr_t)(mem + test_shmti_info.length - SHMTI_MATCH_SEQUENCE_SIZE);
+        (uintptr_t)(mem + test_shmti_info.length - SHMTI_EPILOGUE_SIZE);
+    uint32_t *start_signature = (uint32_t *)test_shmti_info.start_addr;
+    uint32_t *start_sequence =
+        (uint32_t *)(test_shmti_info.start_addr + SHMTI_SIGNATURE_SIZE);
+    uint32_t *end_sequence = (uint32_t *)expected_end_seq_addr;
+    uint32_t *end_signature =
+        (uint32_t *)(expected_end_seq_addr + SHMTI_MATCH_SEQUENCE_SIZE);
     /* First two bits for prologue: 00000011*/
     uint32_t expected_start_of_allocation_map_for_prologue = 0x3;
     /* Last one bit for Epilogue: 10000000*/
@@ -478,6 +484,10 @@ void test_shmti_create_success(void)
         test_shmti_ctx.bitmap_len,
         BITMAP_GET_MIN_BITS_FOR_SIZE(test_shmti_info.length));
     TEST_ASSERT_EQUAL(expected_end_seq_addr, test_shmti_ctx.end_seq_addr);
+    TEST_ASSERT_EQUAL_HEX32(SHMTI_START_SIGNATURE, *start_signature);
+    TEST_ASSERT_EQUAL_UINT32(SHMTI_MATCH_SEQUENCE_DEFAULT, *start_sequence);
+    TEST_ASSERT_EQUAL_UINT32(SHMTI_MATCH_SEQUENCE_DEFAULT, *end_sequence);
+    TEST_ASSERT_EQUAL_HEX32(SHMTI_END_SIGNATURE, *end_signature);
     /* Check if Prologue has been updated. */
     TEST_ASSERT_EQUAL_HEX8(
         expected_start_of_allocation_map_for_prologue,
@@ -699,45 +709,67 @@ void run_shmti_free_tests(void)
 void test_shmti_seq_inc_success(void)
 {
     int status;
-    uint64_t start_value = 10;
-    uint64_t end_value = 20;
-    test_shmti_info.start_addr = (uintptr_t)&start_value;
-    test_shmti_ctx.end_seq_addr = (uintptr_t)&end_value;
+    uint32_t start_value[] = { SHMTI_START_SIGNATURE, 10 };
+    uint32_t end_value[] = { 10, SHMTI_END_SIGNATURE };
+    test_shmti_info.start_addr = (uintptr_t)start_value;
+    test_shmti_ctx.end_seq_addr = (uintptr_t)end_value;
 
     status = shmti_seq_inc(&test_shmti_ctx);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
-    TEST_ASSERT_EQUAL_UINT64(11, start_value);
-    TEST_ASSERT_EQUAL_UINT64(21, end_value);
+    TEST_ASSERT_EQUAL_HEX32(SHMTI_START_SIGNATURE, start_value[0]);
+    TEST_ASSERT_EQUAL_UINT32(11, start_value[1]);
+    TEST_ASSERT_EQUAL_UINT32(11, end_value[0]);
+    TEST_ASSERT_EQUAL_HEX32(SHMTI_END_SIGNATURE, end_value[1]);
+}
+
+void test_shmti_seq_inc_wraps_to_default(void)
+{
+    int status;
+    uint32_t start_value[] = { SHMTI_START_SIGNATURE, UINT32_MAX };
+    uint32_t end_value[] = { UINT32_MAX, SHMTI_END_SIGNATURE };
+    test_shmti_info.start_addr = (uintptr_t)start_value;
+    test_shmti_ctx.end_seq_addr = (uintptr_t)end_value;
+
+    status = shmti_seq_inc(&test_shmti_ctx);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_UINT32(SHMTI_MATCH_SEQUENCE_DEFAULT, start_value[1]);
+    TEST_ASSERT_EQUAL_UINT32(SHMTI_MATCH_SEQUENCE_DEFAULT, end_value[0]);
 }
 
 void test_shmti_seq_inc_null_start_or_end_addr(void)
 {
     int status;
-    uint64_t start_value = 10;
-    uint64_t end_value = 20;
-    test_shmti_info.start_addr = (uintptr_t)&start_value;
-    test_shmti_ctx.end_seq_addr = (uintptr_t)&end_value;
+    uint32_t start_value[] = { SHMTI_START_SIGNATURE, 10 };
+    uint32_t end_value[] = { 20, SHMTI_END_SIGNATURE };
+    test_shmti_info.start_addr = (uintptr_t)start_value;
+    test_shmti_ctx.end_seq_addr = (uintptr_t)end_value;
 
     /* Inject failure on start match sequence addr. */
     test_shmti_info.start_addr = (uintptr_t)NULL;
     status = shmti_seq_inc(&test_shmti_ctx);
     TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
-    TEST_ASSERT_EQUAL_UINT64(10, start_value);
-    TEST_ASSERT_EQUAL_UINT64(20, end_value);
+    TEST_ASSERT_EQUAL_HEX32(SHMTI_START_SIGNATURE, start_value[0]);
+    TEST_ASSERT_EQUAL_UINT32(10, start_value[1]);
+    TEST_ASSERT_EQUAL_UINT32(20, end_value[0]);
+    TEST_ASSERT_EQUAL_HEX32(SHMTI_END_SIGNATURE, end_value[1]);
 
-    test_shmti_info.start_addr = (uintptr_t)&start_value;
+    test_shmti_info.start_addr = (uintptr_t)start_value;
     /* Inject failure on end match sequence addr. */
     test_shmti_ctx.end_seq_addr = (uintptr_t)NULL;
     status = shmti_seq_inc(&test_shmti_ctx);
     TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
-    TEST_ASSERT_EQUAL_UINT64(10, start_value);
-    TEST_ASSERT_EQUAL_UINT64(20, end_value);
+    TEST_ASSERT_EQUAL_HEX32(SHMTI_START_SIGNATURE, start_value[0]);
+    TEST_ASSERT_EQUAL_UINT32(10, start_value[1]);
+    TEST_ASSERT_EQUAL_UINT32(20, end_value[0]);
+    TEST_ASSERT_EQUAL_HEX32(SHMTI_END_SIGNATURE, end_value[1]);
 }
 
 /* Helper function to invoke all shmti_seq_inc tests */
 void run_shmti_seq_inc_tests(void)
 {
     RUN_TEST(test_shmti_seq_inc_success);
+    RUN_TEST(test_shmti_seq_inc_wraps_to_default);
     RUN_TEST(test_shmti_seq_inc_null_start_or_end_addr);
 }
 

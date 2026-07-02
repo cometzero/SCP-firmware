@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -201,6 +201,17 @@ struct mod_telemetry_driver_api {
         struct mod_telemetry_de_fch_attr *de_fch_attr);
 
     /*!
+     * \brief Get the line timestamp clock rate for a Data Event (DE).
+     *
+     * \param[in] de_index Index of the DE in the source.
+     * \param[out] line_ts_rate Pointer to store the clock rate in kHz.
+     *
+     * \retval ::FWK_SUCCESS The operation was successful.
+     * \return One of the standard framework error codes.
+     */
+    int (*get_de_line_ts_rate)(uint32_t de_index, uint32_t *line_ts_rate);
+
+    /*!
      * \brief Retrieve name of a specific Data Event (DE).
      *
      * \param[in] de_index Index of the DE in the source.
@@ -314,6 +325,17 @@ struct mod_telemetry_protocol_support_api {
         struct mod_telemetry_de_fch_attr *de_fch_attr);
 
     /*!
+     * \brief Get the line timestamp clock rate for a Data Event (DE).
+     *
+     * \param[in] de_index Index of the DE.
+     * \param[out] line_ts_rate Pointer to store the clock rate in kHz.
+     *
+     * \retval ::FWK_SUCCESS The operation was successful.
+     * \return One of the standard framework error codes.
+     */
+    int (*get_de_line_ts_rate)(uint32_t de_index, uint32_t *line_ts_rate);
+
+    /*!
      * \brief Retrieve name of a specific Data Event (DE).
      *
      * \param[in] de_index Index of the DE.
@@ -380,6 +402,7 @@ struct mod_telemetry_protocol_support_api {
      * requested DE.
      * \param[out] shmti_id SHMTI ID contianing the give Data Event.
      * \param[out] shmti_de_offset Byte offset from the start of the given
+     * \param[out] blk_ts_offset Byte offset of the block timestamp line.
      *
      * \retval ::FWK_SUCCESS The operation was successful.
      * \return One of the standard framework error codes.
@@ -388,7 +411,8 @@ struct mod_telemetry_protocol_support_api {
         uint32_t de_id,
         uint32_t shmti_id,
         telemetry_de_handle_st *de_handle,
-        uint32_t *shmti_de_offset);
+        uint32_t *shmti_de_offset,
+        uint32_t *blk_ts_offset);
 
     /*!
      * \brief Enable a Data Event (DE) with an individual timestamp.
@@ -398,6 +422,7 @@ struct mod_telemetry_protocol_support_api {
      * requested DE.
      * \param[out] shmti_id SHMTI ID contianing the give Data Event.
      * \param[out] shmti_de_offset Byte offset from the start of the given
+     * \param[out] blk_ts_offset Byte offset of the block timestamp line.
      *
      * \retval ::FWK_SUCCESS The operation was successful.
      * \return One of the standard framework error codes.
@@ -406,7 +431,8 @@ struct mod_telemetry_protocol_support_api {
         uint32_t de_id,
         uint32_t shmti_id,
         telemetry_de_handle_st *de_handle,
-        uint32_t *shmti_de_offset);
+        uint32_t *shmti_de_offset,
+        uint32_t *blk_ts_offset);
 
     /*!
      * \brief Disable telemetry functionality.

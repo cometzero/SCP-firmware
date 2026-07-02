@@ -264,6 +264,31 @@ static int telemetry_get_de_fch_attr(
     return source_ctx->api->get_de_fch_attr(source_de_list_index, de_fch_attr);
 }
 
+static int telemetry_get_de_line_ts_rate(
+    uint32_t de_index,
+    uint32_t *line_ts_rate)
+{
+    const struct telemetry_source_context *source_ctx;
+    uint32_t source_de_list_index;
+
+    if (line_ts_rate == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    source_ctx = get_source_for_de_index(de_index, &source_de_list_index);
+    if (source_ctx == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    if (source_ctx->api->get_de_line_ts_rate == NULL) {
+        *line_ts_rate = 0U;
+        return FWK_SUCCESS;
+    }
+
+    return source_ctx->api->get_de_line_ts_rate(
+        source_de_list_index, line_ts_rate);
+}
+
 static int telemetry_get_de_name(uint32_t de_index, char *name)
 {
     const struct telemetry_source_context *source_ctx;
@@ -611,7 +636,8 @@ static int enable_event(
     uint32_t shmti_id,
     bool enable_ts,
     telemetry_de_handle_st *de_handle,
-    uint32_t *shmti_de_offset)
+    uint32_t *shmti_de_offset,
+    uint32_t *blk_ts_offset)
 {
     int status;
     uint32_t source_de_list_index;
@@ -620,6 +646,12 @@ static int enable_event(
     struct telemetry_shmti_context *requested_shmti_ctx;
     uint32_t shmti_bytes_required;
     struct mod_telemetry_de_fch_attr fch_attr;
+
+    if (blk_ts_offset == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    *blk_ts_offset = 0U;
 
     /* Locate the source context for the DE */
     source_ctx = get_source_for_de_id(id, &source_de_list_index);
@@ -699,18 +731,22 @@ static int telemetry_enable_de_non_ts(
     uint32_t de_id,
     uint32_t shmti_id,
     telemetry_de_handle_st *de_handle,
-    uint32_t *shmti_de_offset)
+    uint32_t *shmti_de_offset,
+    uint32_t *blk_ts_offset)
 {
-    return enable_event(de_id, shmti_id, false, de_handle, shmti_de_offset);
+    return enable_event(
+        de_id, shmti_id, false, de_handle, shmti_de_offset, blk_ts_offset);
 }
 
 static int telemetry_enable_de_ts(
     uint32_t de_id,
     uint32_t shmti_id,
     telemetry_de_handle_st *de_handle,
-    uint32_t *shmti_de_offset)
+    uint32_t *shmti_de_offset,
+    uint32_t *blk_ts_offset)
 {
-    return enable_event(de_id, shmti_id, true, de_handle, shmti_de_offset);
+    return enable_event(
+        de_id, shmti_id, true, de_handle, shmti_de_offset, blk_ts_offset);
 }
 
 static int telemetry_disable_de(telemetry_de_handle_st de_handle)
@@ -831,6 +867,7 @@ static struct mod_telemetry_protocol_support_api scmi_protocol_support_api = {
     .get_num_de = telemetry_get_num_de,
     .get_de_desc = telemetry_get_de_desc,
     .get_de_fch_desc = telemetry_get_de_fch_attr,
+    .get_de_line_ts_rate = telemetry_get_de_line_ts_rate,
     .get_de_name = telemetry_get_de_name,
     .get_enabled_de_status = telemetry_get_enabled_de_status,
     /* Update intervals APIs. */

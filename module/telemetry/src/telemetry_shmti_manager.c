@@ -41,11 +41,34 @@
 #define QWORD_SIZE                   (8U)
 #define SHMTI_HEADER_METADATA_OFFSET (8U)
 #define SHMTI_HEADER_METADATA_SIZE   (8U)
-#define SHMTI_MATCH_SEQUENCE_SIZE    (8U)
+#define SHMTI_SIGNATURE_SIZE         (4U)
+#define SHMTI_MATCH_SEQUENCE_SIZE    (4U)
+#define SHMTI_PROLOGUE_SIZE \
+    (SHMTI_SIGNATURE_SIZE + SHMTI_MATCH_SEQUENCE_SIZE + \
+     SHMTI_HEADER_METADATA_SIZE)
+#define SHMTI_EPILOGUE_SIZE (SHMTI_MATCH_SEQUENCE_SIZE + SHMTI_SIGNATURE_SIZE)
+#define SHMTI_MATCH_SEQUENCE_DEFAULT UINT32_C(2)
+/* The Start Signature is ASCII "TBGN", indicating Telemetry Begin. */
+#define SHMTI_START_SIGNATURE UINT32_C(0x5442474E)
+/* The End Signature is ASCII "TEND", indicating Telemetry End. */
+#define SHMTI_END_SIGNATURE UINT32_C(0x54454E44)
 
 /* Macro to write SHMTI header metadata */
 #define WRITE_SHMTI_HEADER_METADATA(header_address, N_QWORDS) \
     (*((uint32_t *)(header_address)) = (N_QWORDS))
+
+#define WRITE_SHMTI_START_SIGNATURE(header_address) \
+    (*((uint32_t *)(header_address)) = SHMTI_START_SIGNATURE)
+
+#define WRITE_SHMTI_END_SIGNATURE(epilogue_address) \
+    (*((uint32_t *)((epilogue_address) + SHMTI_MATCH_SEQUENCE_SIZE)) = \
+         SHMTI_END_SIGNATURE)
+
+#define SHMTI_START_MATCH_SEQUENCE_ADDR(header_address) \
+    ((header_address) + SHMTI_SIGNATURE_SIZE)
+
+#define WRITE_SHMTI_MATCH_SEQUENCE(sequence_address, sequence) \
+    (*((uint32_t *)(sequence_address)) = (sequence))
 
 /* Helper functions */
 /*
@@ -242,29 +265,30 @@ int shmti_create(struct telemetry_shmti_context *shmti_ctx)
 
     /*!
      * Mark the beginning of the SHMTI region as used for metadata storage.
-     * This includes the header and the start match sequence.
+     * This includes the start signature, the start match sequence, and the
+     * header.
      */
     shmti_bitmap_mark_used(
         shmti_ctx->allocation_map,
         0,
         BITMAP_GET_MIN_BITS_FOR_SIZE(
-            SHMTI_MATCH_SEQUENCE_SIZE + SHMTI_HEADER_METADATA_SIZE) -
+            SHMTI_PROLOGUE_SIZE) -
             1,
         shmti_ctx->bitmap_len);
     /* Compute the end sequence address */
     shmti_ctx->end_seq_addr = shmti_ctx->shmti_info->start_addr +
         FWK_ALIGN_TO_PREVIOUS_PWR_OF_2(
                                   shmti_ctx->shmti_info->length, QWORD_SIZE) -
-        SHMTI_MATCH_SEQUENCE_SIZE;
+        SHMTI_EPILOGUE_SIZE;
 
     /*!
      * Mark the last QWORD of the SHMTI region as used for the end match
-     * sequence.
+     * sequence and the end signature.
      */
     shmti_bitmap_mark_used(
         shmti_ctx->allocation_map,
         shmti_ctx->bitmap_len -
-            BITMAP_GET_MIN_BITS_FOR_SIZE(SHMTI_MATCH_SEQUENCE_SIZE),
+            BITMAP_GET_MIN_BITS_FOR_SIZE(SHMTI_EPILOGUE_SIZE),
         shmti_ctx->bitmap_len - 1,
         shmti_ctx->bitmap_len);
 
@@ -272,16 +296,23 @@ int shmti_create(struct telemetry_shmti_context *shmti_ctx)
     memset(
         (void *)shmti_ctx->shmti_info->start_addr,
         0,
-        SHMTI_HEADER_METADATA_SIZE + SHMTI_MATCH_SEQUENCE_SIZE);
+        SHMTI_PROLOGUE_SIZE);
 
-    memset((void *)shmti_ctx->end_seq_addr, 0, SHMTI_MATCH_SEQUENCE_SIZE);
+    memset((void *)shmti_ctx->end_seq_addr, 0, SHMTI_EPILOGUE_SIZE);
 
     /* Write metadata header in SHMTI memory */
+    WRITE_SHMTI_START_SIGNATURE(shmti_ctx->shmti_info->start_addr);
+    WRITE_SHMTI_MATCH_SEQUENCE(
+        SHMTI_START_MATCH_SEQUENCE_ADDR(shmti_ctx->shmti_info->start_addr),
+        SHMTI_MATCH_SEQUENCE_DEFAULT);
     WRITE_SHMTI_HEADER_METADATA(
         shmti_ctx->shmti_info->start_addr + SHMTI_HEADER_METADATA_OFFSET,
         FWK_ALIGN_TO_PREVIOUS_PWR_OF_2(
             shmti_ctx->shmti_info->length, QWORD_SIZE) /
             QWORD_SIZE);
+    WRITE_SHMTI_MATCH_SEQUENCE(
+        shmti_ctx->end_seq_addr, SHMTI_MATCH_SEQUENCE_DEFAULT);
+    WRITE_SHMTI_END_SIGNATURE(shmti_ctx->end_seq_addr);
 
     /* Mark SHMTI as successfully created */
     shmti_ctx->shmti_created = true;
@@ -368,24 +399,29 @@ int shmti_free_pool(
 
 int shmti_seq_inc(const struct telemetry_shmti_context *shmti_ctx)
 {
-    uint64_t *start_seq_addr;
-    uint64_t *end_seq_addr;
+    uint32_t next_sequence;
+    uint32_t *start_seq_addr;
+    uint32_t *end_seq_addr;
 
-    /* Get the memory addresses for start and end sequence markers */
-    start_seq_addr = (uint64_t *)shmti_ctx->shmti_info->start_addr;
-    end_seq_addr = (uint64_t *)shmti_ctx->end_seq_addr;
-
-    /* Ensure valid memory addresses before modifying values */
-    if (start_seq_addr == NULL || end_seq_addr == NULL) {
+    if ((shmti_ctx == NULL) || (shmti_ctx->shmti_info == NULL) ||
+        (shmti_ctx->shmti_info->start_addr == (uintptr_t)NULL) ||
+        (shmti_ctx->end_seq_addr == (uintptr_t)NULL)) {
         return FWK_E_PARAM;
     }
 
-    /*!
-     * Increment both start and end sequence numbers.
-     * This ensures the telemetry system can detect changes in data updates.
-     */
-    (*start_seq_addr)++;
-    (*end_seq_addr)++;
+    /* Get the memory addresses for start and end sequence markers */
+    start_seq_addr = (uint32_t *)SHMTI_START_MATCH_SEQUENCE_ADDR(
+        shmti_ctx->shmti_info->start_addr);
+    end_seq_addr = (uint32_t *)shmti_ctx->end_seq_addr;
+
+    /* Keep zero reserved by restarting the sequence after integer overflow. */
+    next_sequence = (*start_seq_addr == UINT32_MAX) ?
+        SHMTI_MATCH_SEQUENCE_DEFAULT :
+        *start_seq_addr + 1U;
+
+    /* Both markers describe the same SHMTI update generation. */
+    *start_seq_addr = next_sequence;
+    *end_seq_addr = next_sequence;
 
     return FWK_SUCCESS;
 }
