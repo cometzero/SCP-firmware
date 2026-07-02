@@ -202,6 +202,24 @@ static int telemetry_client_get_de_fch_attr(
     return FWK_SUCCESS;
 }
 
+static int telemetry_client_get_de_line_ts_rate(
+    uint32_t de_index,
+    uint32_t *line_ts_rate)
+{
+    if (line_ts_rate == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    if (de_index >= telemetry_client_ctx.de_count) {
+        return FWK_E_RANGE;
+    }
+
+    *line_ts_rate =
+        telemetry_client_ctx.config->de_config_table[de_index].line_ts_rate_khz;
+
+    return FWK_SUCCESS;
+}
+
 /*!
  * \brief Return the configured name for a DE.
  */
@@ -408,6 +426,7 @@ static int telemetry_client_get_data(
 static const struct mod_telemetry_driver_api telemetry_driver_api = {
     .get_de_list = telemetry_client_get_de_list,
     .get_de_fch_attr = telemetry_client_get_de_fch_attr,
+    .get_de_line_ts_rate = telemetry_client_get_de_line_ts_rate,
     .get_de_name = telemetry_client_get_de_name,
     .disable_de = telemetry_client_disable_de,
     .disable_de_all = telemetry_client_disable_de_all,
@@ -441,6 +460,7 @@ static int telemetry_client_init(
  */
 static int telemetry_client_bind(fwk_id_t id, unsigned int round)
 {
+    int status;
     const struct mod_telemetry_client_config *config =
         telemetry_client_ctx.config;
 
@@ -449,15 +469,17 @@ static int telemetry_client_bind(fwk_id_t id, unsigned int round)
     }
 
     if (round == 0U) {
-        /* Acquire the source API before querying its catalog in round 1. */
-        if (fwk_id_is_equal(config->source_api_id, FWK_ID_NONE)) {
-            return FWK_SUCCESS;
+        if (!fwk_id_is_equal(config->source_api_id, FWK_ID_NONE)) {
+            status = fwk_module_bind(
+                FWK_ID_MODULE(fwk_id_get_module_idx(config->source_api_id)),
+                config->source_api_id,
+                &telemetry_client_ctx.source_api);
+            if (status != FWK_SUCCESS) {
+                return status;
+            }
         }
 
-        return fwk_module_bind(
-            FWK_ID_MODULE(fwk_id_get_module_idx(config->source_api_id)),
-            config->source_api_id,
-            &telemetry_client_ctx.source_api);
+        return FWK_SUCCESS;
     }
 
     if (round == 1U) {

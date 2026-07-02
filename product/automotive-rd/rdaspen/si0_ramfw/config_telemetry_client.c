@@ -29,6 +29,9 @@ enum si0_telemetry_client_de_idx {
 
 #define SI0_TELEMETRY_CLIENT_METRIC_DATA_SIZE sizeof(uint64_t)
 
+/* SMCF timestamps returned by fwk_time_current() are in nanoseconds. */
+#define SI0_TELEMETRY_CLIENT_LINE_TS_RATE_KHZ UINT32_C(1000000)
+
 #define SI0_SCMI_TELEMETRY_UNIT_VOLTS          5U
 #define SI0_SCMI_TELEMETRY_UNIT_HERTZ          20U
 #define SI0_SCMI_TELEMETRY_DE_TYPE_UNSPECIFIED UINT32_C(0x0)
@@ -44,15 +47,14 @@ static const struct mod_telemetry_de_desc telemetry_client_de_desc_table[] = {
         .group_id = SI0_SCMI_TELEMETRY_GROUP_ID_NONE,
         .de_data_size = SI0_TELEMETRY_CLIENT_METRIC_DATA_SIZE,
         .attributes = {
-            SCMI_TELEMETRY_DE_NAME_MASK |
-                SCMI_TELEMETRY_DE_ATTR_1(
-                    0,
-                    SI0_SCMI_TELEMETRY_DE_TYPE_UNSPECIFIED,
-                    0,
-                    0,
-                    SI0_SCMI_TELEMETRY_UNIT_VOLTS,
-                    0,
-                    true),
+            SCMI_TELEMETRY_DE_ATTR_1(
+                1,
+                0,
+                SI0_SCMI_TELEMETRY_DE_TYPE_UNSPECIFIED,
+                0,
+                0,
+                SI0_SCMI_TELEMETRY_UNIT_VOLTS,
+                1),
             SCMI_TELEMETRY_DE_ATTR_2(
                 0,
                 0,
@@ -65,15 +67,14 @@ static const struct mod_telemetry_de_desc telemetry_client_de_desc_table[] = {
         .group_id = SI0_SCMI_TELEMETRY_GROUP_ID_NONE,
         .de_data_size = SI0_TELEMETRY_CLIENT_METRIC_DATA_SIZE,
         .attributes = {
-            SCMI_TELEMETRY_DE_NAME_MASK |
-                SCMI_TELEMETRY_DE_ATTR_1(
-                    0,
-                    SI0_SCMI_TELEMETRY_DE_TYPE_AVERAGING,
-                    0,
-                    0,
-                    SI0_SCMI_TELEMETRY_UNIT_HERTZ,
-                    0,
-                    true),
+            SCMI_TELEMETRY_DE_ATTR_1(
+                1,
+                0,
+                SI0_SCMI_TELEMETRY_DE_TYPE_AVERAGING,
+                0,
+                0,
+                SI0_SCMI_TELEMETRY_UNIT_HERTZ,
+                1),
             SCMI_TELEMETRY_DE_ATTR_2(
                 SI0_TELEMETRY_CLIENT_SENSOR_AVG_DE_INSTANCE_ID,
                 0,
@@ -88,11 +89,13 @@ static const struct mod_telemetry_client_de_config
     [SI0_TELEMETRY_CLIENT_DE_IDX_SENSOR_MAX_VALUE] = {
         .plt_source_id = PLATFORM_MONITORING_SOURCE_SMD_SENSOR,
         .name = "sensor_max",
+        .line_ts_rate_khz = SI0_TELEMETRY_CLIENT_LINE_TS_RATE_KHZ,
         .process_metric = telemetry_client_metrics_sensor_max_value,
     },
     [SI0_TELEMETRY_CLIENT_DE_IDX_SENSOR_AVERAGE_VALUE] = {
         .plt_source_id = PLATFORM_MONITORING_SOURCE_SMD_SENSOR,
         .name = "sensor_avg",
+        .line_ts_rate_khz = SI0_TELEMETRY_CLIENT_LINE_TS_RATE_KHZ,
         .process_metric = telemetry_client_metrics_sensor_average_value,
     },
 };

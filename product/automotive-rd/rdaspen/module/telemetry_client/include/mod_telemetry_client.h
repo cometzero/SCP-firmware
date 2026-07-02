@@ -33,6 +33,9 @@ struct mod_telemetry_client_de_config {
     /*! Human-readable DE name. */
     const char *name;
 
+    /*! Line timestamp rate in kHz. */
+    uint32_t line_ts_rate_khz;
+
     /*! Callback that converts the raw SMCF sample into DE data. */
     mod_telemetry_client_metric_callback process_metric;
 };
