@@ -17,16 +17,25 @@
 struct gic_context;
 
 /*!
- * \brief start gic ras module .
+ * \brief init gic ras module .
  *
  * \param[in] desc GIC FMU notification descriptor.
  * \param[in] ras_ctx RAS module context.
  *
  * \return GIC RAS handle, or NULL on failure.
  */
-mod_ras_handle gic_720ae_ras_start(
+mod_ras_handle gic_720ae_ras_init(
     const struct mod_ras_desc *desc,
     const struct ras_context *ras_ctx);
+
+/*!
+ * \brief start gic ras module .
+ *
+ * \param[in] handle GIC RAS context handle
+ *
+ * \retval < 0 on failure
+ */
+int32_t gic_720ae_ras_start(const mod_ras_handle handle);
 
 /*!
  * \brief the function is responsible for handling the notification received

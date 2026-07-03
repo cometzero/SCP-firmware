@@ -14,6 +14,9 @@
 #include <stdint.h>
 
 #define GICR_SGI_FRAME_OFFSET    0x10000U
+#define GICR_TYPER_OFFSET        0x0008U
+#define GICR_TYPER_PPI_NUM_SHIFT 27U
+#define GICR_TYPER_PPI_NUM_MASK  0x1FULL
 #define GICR_IGROUPR0_OFFSET     0x0080U
 #define GICR_ISENABLER0_OFFSET   0x0100U
 #define GICR_ICENABLER0_OFFSET   0x0180U
@@ -30,6 +33,10 @@
 #define GICR_SGI_ERROR_MASK      0xFFFFU
 #define GICR_PPI_ERROR_MASK      0xFFFF0000U
 
+struct gicr_rd_regs {
+    FWK_R uint8_t reserved0[GICR_TYPER_OFFSET];
+    FWK_R uint64_t TYPER;
+};
 /*
  * https://developer.arm.com/documentation/102666/0201/Programmers-model-for-GIC-720AE/Redistributor-registers-for-SGIs-and-PPIs-summary?lang=en
  * Minimal SGI/PPI Redistributor register view used by the SGI RAM error
@@ -74,5 +81,7 @@ struct gicr_sgi_regs {
 
 #define GICR_SGI_REGS(base) \
     ((struct gicr_sgi_regs *)((base) + GICR_SGI_FRAME_OFFSET))
+
+#define GICR_RD_REGS(base) ((struct gicr_rd_regs *)(base))
 
 #endif /* GIC_720AE_GICR_DEFS_H */

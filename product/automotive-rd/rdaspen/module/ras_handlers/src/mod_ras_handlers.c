@@ -114,6 +114,7 @@ static int32_t mod_ras_handler_start(fwk_id_t id)
                     status);
                 return status;
             }
+
         } else if (desc->type == MOD_RAS_DESC_TYPE_NOTIFICATION) {
             if (desc->notify_desc.init_func != NULL) {
                 desc->notify_desc.ras_handle =
@@ -142,6 +143,32 @@ static int32_t mod_ras_handler_start(fwk_id_t id)
         }
     }
 #endif
+
+    for (uint32_t idx = 0; idx < ras_ctx.desc_count; idx++) {
+        desc = &ras_ctx.descriptors[idx];
+
+        if (desc->type == MOD_RAS_DESC_TYPE_ISR) {
+            if (desc->isr_desc.start_func != NULL) {
+                status = desc->isr_desc.start_func(desc->isr_desc.ras_handle);
+                if (status != FWK_SUCCESS) {
+                    FWK_LOG_WARN(MOD_NAME "start func failed error=%d", status);
+                    return status;
+                }
+            }
+        } else if (desc->type == MOD_RAS_DESC_TYPE_NOTIFICATION) {
+            if (desc->notify_desc.start_func != NULL) {
+                status =
+                    desc->notify_desc.start_func(desc->notify_desc.ras_handle);
+                if (status != FWK_SUCCESS) {
+                    FWK_LOG_WARN(MOD_NAME "start func failed error=%d", status);
+                    return status;
+                }
+            }
+        } else {
+            FWK_LOG_WARN(MOD_NAME "unsupported descriptor type %u", desc->type);
+            return FWK_E_PARAM;
+        }
+    }
 
     return status;
 }

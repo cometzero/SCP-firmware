@@ -36,7 +36,7 @@ static int32_t recover_gict_record(
     const struct gic_context *gic_ctx,
     uint32_t record_id);
 
-mod_ras_handle gic_720ae_ras_start(
+mod_ras_handle gic_720ae_ras_init(
     const struct mod_ras_desc *desc,
     const struct ras_context *ras_ctx)
 {
@@ -49,14 +49,15 @@ mod_ras_handle gic_720ae_ras_start(
         return NULL;
     }
 
-    status = sram_handler_init(SRAM_BASE, SRAM_SIZE, sizeof(cper_record_t));
+    status = sram_handler_init(
+        SRAM_RAS_CPER_BASE, SRAM_RAS_CPER_SIZE, sizeof(cper_record_t));
     if (status != FWK_SUCCESS) {
         FWK_LOG_WARN(MOD_NAME "sram_handler_init failed");
         return NULL;
     }
 
     if (desc->type == MOD_RAS_DESC_TYPE_NOTIFICATION) {
-        gic_ctx = gic_720ae_context_start(desc->notify_desc.base);
+        gic_ctx = gic_720ae_context_init(desc->notify_desc.base);
         if (gic_ctx == NULL) {
             FWK_LOG_WARN(
                 MOD_NAME "failed to initialize GIC context for base 0x%lx",
@@ -64,7 +65,7 @@ mod_ras_handle gic_720ae_ras_start(
             return NULL;
         }
     } else {
-        gic_ctx = gic_720ae_context_start(desc->isr_desc.gic.base);
+        gic_ctx = gic_720ae_context_init(desc->isr_desc.gic.base);
         if (gic_ctx == NULL) {
             FWK_LOG_WARN(
                 MOD_NAME "failed to initialize GIC context for base 0x%lx",
@@ -74,6 +75,18 @@ mod_ras_handle gic_720ae_ras_start(
     }
 
     return gic_ctx;
+}
+
+int32_t gic_720ae_ras_start(const mod_ras_handle handle)
+{
+    struct gic_context *gic_ctx = (struct gic_context *)handle;
+
+    if (gic_ctx == NULL) {
+        FWK_LOG_WARN(MOD_NAME "gic_ctx is NULL");
+        return FWK_E_PARAM;
+    }
+
+    return gic_720ae_context_start(gic_ctx);
 }
 
 int32_t gic_720ae_take_snapshot_and_clear_status(
@@ -103,9 +116,9 @@ int32_t gic_720ae_ras_interrupt_handler(const struct mod_ras_isr_desc *handle)
 
     if (handle == NULL) {
         FWK_LOG_WARN(MOD_NAME "handle is NULL");
-        return FWK_E_PARAM;       
+        return FWK_E_PARAM;
     }
-    
+
     gic_ctx = (struct gic_context *)handle->ras_handle;
     if (gic_ctx == NULL) {
         FWK_LOG_WARN(MOD_NAME "gic_ctx is NULL");
@@ -150,6 +163,10 @@ int32_t process_active_gict_records(struct gic_context *gic_ctx)
         return FWK_E_PARAM;
     }
 
+    FWK_LOG_INFO(
+        MOD_NAME "GIC event processing base address = 0x%lX",
+        gic_ctx->gicd_base);
+
     if (gic_720ae_context_get_state(gic_ctx) !=
         GIC_720AE_RAS_STATE_SNAPSHOT_READY) {
         FWK_LOG_WARN(MOD_NAME
@@ -171,8 +188,9 @@ int32_t process_active_gict_records(struct gic_context *gic_ctx)
         cper_input.error_records =
             (uint64_t *)&gic_ctx->gict_regs_snapshot.err_regs[record_id];
         cper_input.num_error_records = CPER_RAS_NODE_ERROR_REGISTERS_COUNT;
-        cper_input.type = CPER_TYPE_GIC;
+        cper_input.type = CPER_TYPE_ARM_RAS_NODE;
         cper_input.power_status = 0x00;
+        cper_input.component_type = CPER_RAS_COMPONENT_TYPE_GIC_ERROR;
 
         if ((cper_input.buffer == NULL) ||
             (cper_input.buffer_size != sizeof(cper_record_t))) {

@@ -81,7 +81,7 @@ static const struct fwk_element fmu_devices[SCP_FMU_COUNT + 1] = {
             .parent = SCP_FMU_ROOT,
             .parent_cr_index = 0,
             .parent_ncr_index = 1,
-            .impl_apis = mod_fmu_gic_mhu_api,
+            .impl_apis = mod_fmu_gic_api,
         }),
     },
     [SCP_FMU_COUNT] = {0},

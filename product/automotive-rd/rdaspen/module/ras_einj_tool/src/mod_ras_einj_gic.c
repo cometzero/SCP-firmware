@@ -128,6 +128,10 @@ static int32_t inject_gicr_errinsr(
     const struct einj_gic_cli_params params,
     bool uncorrectable);
 
+static int32_t inject_gits_errinsr(
+    const struct einj_gic_cli_params params,
+    bool uncorrectable);
+
 static int32_t dispatch_gicd_injection(
     const struct einj_gic_cli_params params,
     bool uncorrectable);
@@ -221,6 +225,11 @@ int32_t mod_ras_einj_gic_inject(void)
         case EINJ_GIC_COMPONENT_GICR:
             status = inject_gicr_errinsr(params, uncorrectable);
             break;
+        case EINJ_GIC_COMPONENT_GITS_C:
+        case EINJ_GIC_COMPONENT_GITS_D:
+        case EINJ_GIC_COMPONENT_GITS_V:
+            status = inject_gits_errinsr(params, uncorrectable);
+            break;
         default:
             return FWK_E_PARAM;
         }
@@ -262,11 +271,18 @@ static int32_t validate_cli_params(const struct einj_gic_cli_params *params)
         return FWK_E_PARAM;
     }
 
-    if ((params->component == EINJ_GIC_COMPONENT_GITS_C) ||
-        (params->component == EINJ_GIC_COMPONENT_GITS_D) ||
-        (params->component == EINJ_GIC_COMPONENT_GITS_V)) {
-        cli_printf(NONE, "GITS is not supported as ITS == 0");
-        return FWK_E_PARAM;
+    if (params->scope_ap == false) {
+        if ((params->component == EINJ_GIC_COMPONENT_GITS_C) ||
+            (params->component == EINJ_GIC_COMPONENT_GITS_D) ||
+            (params->component == EINJ_GIC_COMPONENT_GITS_V)) {
+            cli_printf(NONE, "GITS is not supported for SI GIC\n");
+            return FWK_E_PARAM;
+        }
+
+        if (params->iterations > 1) {
+            cli_printf(NONE, "iterations param is not supported for SI GIC\n");
+            return FWK_E_PARAM;    
+        }
     }
 
     if ((params->component < EINJ_GIC_COMPONENT_GICD) ||
@@ -366,6 +382,40 @@ static int32_t inject_gicr_errinsr(
 
     gicr_regs->ERRINSR =
         (uncorrectable == true) ? GIC_UE_INJECT_VALUE : GIC_CE_INJECT_VALUE;
+
+    return FWK_SUCCESS;
+}
+
+static int32_t inject_gits_errinsr(
+    const struct einj_gic_cli_params params,
+    bool uncorrectable)
+{
+    uint64_t inject_value;
+    volatile uint64_t *errinsr;
+    struct gits_errinsr_regs *gits_regs =
+        (struct gits_errinsr_regs *)(AP_GICD_BASE_VIEW0 + GIC_PAGE_GITS_OFFSET);
+
+    inject_value =
+        (uncorrectable == true) ? GIC_UE_INJECT_VALUE : GIC_CE_INJECT_VALUE;
+    switch (params.component) {
+    case EINJ_GIC_COMPONENT_GITS_C:
+        errinsr = &gits_regs->C_ERRINSR;
+        break;
+    case EINJ_GIC_COMPONENT_GITS_D:
+        errinsr = &gits_regs->D_ERRINSR;
+        break;
+    case EINJ_GIC_COMPONENT_GITS_V:
+        errinsr = &gits_regs->V_ERRINSR;
+        break;
+    default:
+        return FWK_E_PARAM;
+    }
+
+    *errinsr = 0x00;
+
+    mod_ras_einj_gic_delay();
+
+    *errinsr = inject_value;
 
     return FWK_SUCCESS;
 }

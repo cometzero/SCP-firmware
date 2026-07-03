@@ -145,7 +145,7 @@ static const atu_region_t si_atu_regions[SI_ATU_REGION_COUNT] = {
     },
     [SI_ATU_REGION_IDX_AP_GIC] = {
         .region_start_addr = (const uint32_t*)0xD0770000UL,
-        .size = 0x80000UL,
+        .size = 0x30000UL,
     },
     [SI_ATU_REGION_IDX_SHARED_SRAM] = {
         .region_start_addr = (const uint32_t*)0xE0030000UL,

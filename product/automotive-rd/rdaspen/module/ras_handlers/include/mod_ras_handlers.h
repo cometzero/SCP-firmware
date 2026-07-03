@@ -64,6 +64,9 @@ typedef mod_ras_handle (*init_handler_func)(
     const struct mod_ras_desc *desc,
     const struct ras_context *ras_ctx);
 
+/* type definition for the ISR descriptor start function */
+typedef int32_t (*start_handler_func)(const mod_ras_handle handle);
+
 /* type definition for the interrupt handler function */
 typedef int32_t (*intr_handler_func)(const struct mod_ras_isr_desc *desc);
 
@@ -116,6 +119,8 @@ struct mod_ras_isr_desc {
     intr_handler_func intr_func;
     /*! Init function */
     init_handler_func init_func;
+    /*! start function */
+    start_handler_func start_func;
     /*! Handle */
     mod_ras_handle ras_handle;
     /*! IP-specific ISR configuration */
@@ -140,6 +145,8 @@ struct mod_fmu_ras_notification_desc {
     fmu_notification_snapshot_func snapshot_func;
     /*! Init function */
     init_handler_func init_func;
+    /*! start function */
+    start_handler_func start_func;
     /*! Handle */
     mod_ras_handle ras_handle;
     /*! Base address of the GICT registers (AP/SI) */

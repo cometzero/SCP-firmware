@@ -24,6 +24,18 @@
 #define GIC_720AE_CONTEXT_COUNT        0x02
 #define GICD_INTIDS_PER_ERR_STATUS_REG 0x20U
 #define GICD_INTIDS_PER_CONFIG_REG     0x10U
+#define GICD_SPI_ID_MAX                960U
+
+#define GICT_SPI_ERROR_RECORD_ID 0x02U
+#define GICT_SGI_ERROR_RECORD_ID 0x04U
+#define GICT_PPI_ERROR_RECORD_ID 0x08U
+
+#define GICT_SGI_RAM_ROW_CORE_COUNT 16U
+#define GICT_SGI_ID_MASK            (GICT_SGI_RAM_ROW_CORE_COUNT - 1U)
+#define GICT_SGI_MISC0_ADDRESS_MASK 0xFFFFU
+
+#define GICT_PPI_MISC0_CORE_MASK   0x7FU
+#define GICT_PPI_MISC0_SGI_INT_BIT (0x01U << 7)
 
 #define AP_GICR_BASE_VIEW0_RC(cluster, core) \
     (AP_GICR_BASE_VIEW0_0_0 + \
@@ -48,8 +60,32 @@ static void save_spi_error_interrupt_state(
     uint32_t err_reg_idx,
     struct gicd_interrupt_clean_state *clean_state);
 
-static void save_spi_interrupts_state(struct gic_context *gic_ctx);
+static uint32_t get_gicd_spi_error_bank_count(uint32_t typer, bool is_extended);
 
+static uint32_t get_gicd_spi_id_width(uint32_t typer);
+
+static void get_gicd_spi_error_location(
+    uint32_t spi_id,
+    bool *is_extended,
+    uint32_t *reg_index);
+
+static bool gicr_supports_extended_ppi(uintptr_t gicr_base);
+
+static void snapshot_gict_err_record(
+    struct gic_context *gic_ctx,
+    uint32_t record_id);
+
+static void snapshot_gicd_spi_error_state(struct gic_context *gic_ctx);
+
+static void snapshot_gicr_sgi_error_state(struct gic_context *gic_ctx);
+
+static void snapshot_gicr_ppi_error_state(struct gic_context *gic_ctx);
+
+static void snapshot_recovery_state_for_record(
+    struct gic_context *gic_ctx,
+    uint32_t record_id);
+
+static void save_spi_interrupts_state(struct gic_context *gic_ctx);
 static void save_sgi_interrupts_state(struct gic_context *gic_ctx);
 static void save_ppi_interrupts_state(struct gic_context *gic_ctx);
 
@@ -60,7 +96,7 @@ static struct gic_context gic_720ae_context_arr[GIC_720AE_CONTEXT_COUNT] = {
     0
 };
 
-struct gic_context *gic_720ae_context_start(uintptr_t gic_base)
+struct gic_context *gic_720ae_context_init(uintptr_t gic_base)
 {
     struct gic_context *gic_ctx = NULL;
     uint32_t idx;
@@ -99,16 +135,10 @@ struct gic_context *gic_720ae_context_start(uintptr_t gic_base)
     for (idx = 0x00; idx < gic_ctx->gicr_count; ++idx) {
         gic_ctx->gicr_base[idx] = get_gicr_base(gic_base, (uint8_t)idx);
     }
+
     save_spi_interrupts_state(gic_ctx);
     save_sgi_interrupts_state(gic_ctx);
     save_ppi_interrupts_state(gic_ctx);
-
-    /* Initialize error record controls. */
-    for (idx = 0; idx < NUM_OF_ERROR_RECORDS_MAX; ++idx) {
-        gic_ctx->gict_regs->err_regs[idx].ERRXCTLR =
-            (GICT_ERR_CTLR_ED | GICT_ERR_CTLR_UI | GICT_ERR_CTLR_FI |
-             GICT_ERR_CTLR_CFI);
-    }
 
     /* No need to set ERRIRQCR0/1*/
 
@@ -116,6 +146,23 @@ struct gic_context *gic_720ae_context_start(uintptr_t gic_base)
     gic_ctx->initialized = true;
 
     return gic_ctx;
+}
+
+int32_t gic_720ae_context_start(const struct gic_context *gic_ctx)
+{
+    if (gic_ctx == NULL) {
+        FWK_LOG_WARN(MOD_NAME "gic_ctx is NULL");
+        return FWK_E_PARAM;
+    }
+
+    /* Initialize error record controls. */
+    for (uint32_t idx = 0; idx < NUM_OF_ERROR_RECORDS_MAX; ++idx) {
+        gic_ctx->gict_regs->err_regs[idx].ERRXCTLR =
+            (GICT_ERR_CTLR_ED | GICT_ERR_CTLR_UI | GICT_ERR_CTLR_FI |
+             GICT_ERR_CTLR_CFI);
+    }
+
+    return FWK_SUCCESS;
 }
 
 struct gic_context *gic_720ae_context_get(uintptr_t gic_base)
@@ -153,9 +200,7 @@ int32_t gic_720ae_context_take_snapshot_and_clear_status(
     struct gic_context *gic_ctx,
     bool *proc_in_progress)
 {
-    struct gicr_sgi_regs *sgi_regs;
     uint64_t pending;
-    uint32_t idx;
     uint32_t record_id;
 
     if (gic_ctx == NULL) {
@@ -175,37 +220,7 @@ int32_t gic_720ae_context_take_snapshot_and_clear_status(
         return FWK_SUCCESS;
     }
 
-    for (idx = 0x00; idx < FWK_ARRAY_SIZE(gic_ctx->gict_regs_snapshot.err_regs);
-         ++idx) {
-        gic_ctx->gict_regs_snapshot.err_regs[idx].ERRXCTLR =
-            gic_ctx->gict_regs->err_regs[idx].ERRXCTLR;
-        gic_ctx->gict_regs_snapshot.err_regs[idx].ERRXSTATUS =
-            gic_ctx->gict_regs->err_regs[idx].ERRXSTATUS;
-        gic_ctx->gict_regs_snapshot.err_regs[idx].ERRXADDR =
-            gic_ctx->gict_regs->err_regs[idx].ERRXADDR;
-        gic_ctx->gict_regs_snapshot.err_regs[idx].ERRXMISC0 =
-            gic_ctx->gict_regs->err_regs[idx].ERRXMISC0;
-        gic_ctx->gict_regs_snapshot.err_regs[idx].ERRXMISC1 =
-            gic_ctx->gict_regs->err_regs[idx].ERRXMISC1;
-    }
-
     gic_ctx->gict_regs_snapshot.ERRGSR = gic_ctx->gict_regs->ERRGSR;
-    gic_ctx->gicd_regs_snapshot.TYPER = gic_ctx->gicd_regs->TYPER;
-
-    for (idx = 0x00; idx < GICD_NUM_ERR_STATUS; ++idx) {
-        gic_ctx->gicd_regs_snapshot.ICERRR[idx] =
-            gic_ctx->gicd_regs->ICERRR[idx];
-        gic_ctx->gicd_regs_snapshot.ICERRR_E[idx] =
-            gic_ctx->gicd_regs->ICERRR_E[idx];
-    }
-
-    for (idx = 0x00; idx < gic_ctx->gicr_count; ++idx) {
-        sgi_regs = GICR_SGI_REGS(gic_ctx->gicr_base[idx]);
-        gic_ctx->gicr_regs_snapshot.ICDERRR[idx] = sgi_regs->ICDERRR;
-        gic_ctx->gicr_regs_snapshot.ISERRR0[idx] = sgi_regs->ISERRR0;
-        gic_ctx->gicr_regs_snapshot.ISERRR1E[idx] = sgi_regs->ISERRR1E;
-    }
-
     pending = gic_ctx->gict_regs_snapshot.ERRGSR;
     if (pending == 0x00) {
         FWK_LOG_WARN(MOD_NAME
@@ -215,6 +230,10 @@ int32_t gic_720ae_context_take_snapshot_and_clear_status(
 
     while (pending != 0x00) {
         record_id = fwk_math_log2(LSB_GET(pending));
+
+        snapshot_gict_err_record(gic_ctx, record_id);
+        snapshot_recovery_state_for_record(gic_ctx, record_id);
+
         clear_gict_err_record_status(&gic_ctx->gict_regs->err_regs[record_id]);
 
         pending &= pending - 0x01;
@@ -223,6 +242,167 @@ int32_t gic_720ae_context_take_snapshot_and_clear_status(
     gic_720ae_context_set_state(gic_ctx, GIC_720AE_RAS_STATE_SNAPSHOT_READY);
 
     return FWK_SUCCESS;
+}
+
+static void snapshot_gict_err_record(
+    struct gic_context *gic_ctx,
+    uint32_t record_id)
+{
+    gic_ctx->gict_regs_snapshot.err_regs[record_id].ERRXCTLR =
+        gic_ctx->gict_regs->err_regs[record_id].ERRXCTLR;
+    gic_ctx->gict_regs_snapshot.err_regs[record_id].ERRXSTATUS =
+        gic_ctx->gict_regs->err_regs[record_id].ERRXSTATUS;
+    gic_ctx->gict_regs_snapshot.err_regs[record_id].ERRXADDR =
+        gic_ctx->gict_regs->err_regs[record_id].ERRXADDR;
+    gic_ctx->gict_regs_snapshot.err_regs[record_id].ERRXMISC0 =
+        gic_ctx->gict_regs->err_regs[record_id].ERRXMISC0;
+    gic_ctx->gict_regs_snapshot.err_regs[record_id].ERRXMISC1 =
+        gic_ctx->gict_regs->err_regs[record_id].ERRXMISC1;
+}
+
+static void snapshot_recovery_state_for_record(
+    struct gic_context *gic_ctx,
+    uint32_t record_id)
+{
+    switch (record_id) {
+    case GICT_SPI_ERROR_RECORD_ID:
+        snapshot_gicd_spi_error_state(gic_ctx);
+        break;
+    case GICT_SGI_ERROR_RECORD_ID:
+        snapshot_gicr_sgi_error_state(gic_ctx);
+        break;
+    case GICT_PPI_ERROR_RECORD_ID:
+        snapshot_gicr_ppi_error_state(gic_ctx);
+        break;
+    default:
+        break;
+    }
+}
+
+static void snapshot_gicd_spi_error_state(struct gic_context *gic_ctx)
+{
+    bool is_extended;
+    uint32_t reg_index;
+    uint32_t spi_id;
+    uint32_t spi_id_mask;
+    uint32_t spi_id_width;
+    uint32_t typer;
+
+    typer = gic_ctx->gicd_regs->TYPER;
+    gic_ctx->gicd_regs_snapshot.TYPER = typer;
+
+    spi_id_width = get_gicd_spi_id_width(typer);
+    spi_id_mask = (0x01U << spi_id_width) - 0x01U;
+    spi_id = (uint32_t)(
+        gic_ctx->gict_regs_snapshot.err_regs[GICT_SPI_ERROR_RECORD_ID]
+            .ERRXMISC0 &
+        spi_id_mask);
+
+    get_gicd_spi_error_location(spi_id, &is_extended, &reg_index);
+    if (reg_index >= GICD_NUM_ERR_STATUS) {
+        FWK_LOG_WARN(
+            MOD_NAME "SPI_ERROR snapshot index %u is out of range.", reg_index);
+        return;
+    }
+
+    if (is_extended) {
+        if ((typer & GICD_TYPER_ESPI) == 0x00U) {
+            FWK_LOG_WARN(MOD_NAME
+                         "SPI_ERROR snapshot requested ESPI without support.");
+            return;
+        }
+
+        gic_ctx->gicd_regs_snapshot.ICERRR_E[reg_index] =
+            gic_ctx->gicd_regs->ICERRR_E[reg_index];
+    } else {
+        gic_ctx->gicd_regs_snapshot.ICERRR[reg_index] =
+            gic_ctx->gicd_regs->ICERRR[reg_index];
+    }
+}
+
+static void snapshot_gicr_sgi_error_state(struct gic_context *gic_ctx)
+{
+    struct gicr_sgi_regs *sgi_regs;
+    uint32_t address;
+    uint32_t idx;
+    uint32_t row_end;
+    uint32_t row_start;
+
+    address = (uint32_t)(
+        gic_ctx->gict_regs_snapshot.err_regs[GICT_SGI_ERROR_RECORD_ID]
+            .ERRXMISC0 &
+        GICT_SGI_MISC0_ADDRESS_MASK);
+    row_start = (uint32_t)(address & ~GICT_SGI_ID_MASK);
+    row_end = row_start + GICT_SGI_RAM_ROW_CORE_COUNT;
+
+    for (idx = row_start; (idx < row_end) && (idx < gic_ctx->gicr_count);
+         ++idx) {
+        sgi_regs = GICR_SGI_REGS(gic_ctx->gicr_base[idx]);
+        gic_ctx->gicr_regs_snapshot.ICDERRR[idx] = sgi_regs->ICDERRR;
+    }
+}
+
+static void snapshot_gicr_ppi_error_state(struct gic_context *gic_ctx)
+{
+    struct gicr_sgi_regs *sgi_regs;
+    uint32_t core;
+    uint32_t data;
+    bool is_sgi_generation_error;
+
+    data =
+        (uint32_t)gic_ctx->gict_regs_snapshot.err_regs[GICT_PPI_ERROR_RECORD_ID]
+            .ERRXMISC0;
+    core = data & GICT_PPI_MISC0_CORE_MASK;
+    is_sgi_generation_error = (data & GICT_PPI_MISC0_SGI_INT_BIT) != 0x00U;
+
+    if (is_sgi_generation_error) {
+        return;
+    }
+
+    if (core >= gic_ctx->gicr_count) {
+        FWK_LOG_WARN(MOD_NAME "PPI_ERROR snapshot invalid core %u.", core);
+        return;
+    }
+
+    sgi_regs = GICR_SGI_REGS(gic_ctx->gicr_base[core]);
+    gic_ctx->gicr_regs_snapshot.ISERRR0[core] = sgi_regs->ISERRR0;
+
+    if (gicr_supports_extended_ppi(gic_ctx->gicr_base[core])) {
+        gic_ctx->gicr_regs_snapshot.ISERRR1E[core] = sgi_regs->ISERRR1E;
+    } else {
+        gic_ctx->gicr_regs_snapshot.ISERRR1E[core] = 0x00U;
+    }
+}
+
+static uint32_t get_gicd_spi_id_width(uint32_t typer)
+{
+    uint32_t spi_count;
+
+    if ((typer & GICD_TYPER_ESPI) != 0x00U) {
+        spi_count = GICD_TOTAL_SPI_COUNT;
+    } else {
+        spi_count =
+            GICD_TYPER_MAX_SPI_INTID(typer) - GICD_SPI_BASE_INTID + 0x01U;
+    }
+
+    return fwk_math_log2(spi_count - 0x01U) + 0x01U;
+}
+
+static void get_gicd_spi_error_location(
+    uint32_t spi_id,
+    bool *is_extended,
+    uint32_t *reg_index)
+{
+    uint32_t intid;
+
+    if (spi_id <= GICD_SPI_ID_MAX) {
+        intid = GICD_SPI_BASE_INTID + spi_id;
+        *is_extended = false;
+        *reg_index = (intid / GICD_INTIDS_PER_ERR_STATUS_REG) + 0x01U;
+    } else {
+        *is_extended = true;
+        *reg_index = (spi_id / GICD_INTIDS_PER_ERR_STATUS_REG) - 29U;
+    }
 }
 
 static uintptr_t get_gict_base(uintptr_t gic_base)
@@ -314,7 +494,7 @@ static void clear_gict_err_record_status(
     if ((status & GICT_ERR_STATUS_UR) != 0x00) {
         err_record->ERRXSTATUS = GICT_ERR_STATUS_UR;
     } else if ((status & GICT_ERR_STATUS_CE_MASK) != 0x00) {
-        err_record->ERRXSTATUS = status & GICT_ERR_STATUS_CE_MASK;
+        err_record->ERRXSTATUS = GICT_ERR_STATUS_CE_MASK;
     }
 
     status &=
@@ -326,24 +506,81 @@ static void clear_gict_err_record_status(
 
 static void save_spi_interrupts_state(struct gic_context *gic_ctx)
 {
+    uint32_t typer;
+    uint32_t normal_spi_bank_count;
+    uint32_t extended_spi_bank_count;
+
     if (gic_ctx == NULL) {
         FWK_LOG_WARN(MOD_NAME "gic_ctx is NULL");
         return;
     }
 
-    for (uint32_t idx = 0x00; idx < GICD_NUM_ERR_STATUS; ++idx) {
+    typer = gic_ctx->gicd_regs->TYPER;
+    normal_spi_bank_count = get_gicd_spi_error_bank_count(typer, false);
+    extended_spi_bank_count = get_gicd_spi_error_bank_count(typer, true);
+
+    for (uint32_t idx = 0x00; idx < normal_spi_bank_count; ++idx) {
         save_spi_error_interrupt_state(
             gic_ctx->gicd_regs,
             false,
             idx,
             &gic_ctx->clean_config.gicd.normal[idx]);
+    }
 
+    for (uint32_t idx = 0x00; idx < extended_spi_bank_count; ++idx) {
         save_spi_error_interrupt_state(
             gic_ctx->gicd_regs,
             true,
             idx,
             &gic_ctx->clean_config.gicd.extended[idx]);
     }
+}
+
+static uint32_t get_gicd_spi_error_bank_count(uint32_t typer, bool is_extended)
+{
+    uint32_t spi_count;
+    uint32_t bank_count;
+
+    if (is_extended) {
+        if ((typer & GICD_TYPER_ESPI) == 0x00) {
+            return 0x00;
+        }
+
+        return GICD_EXTENDED_SPI_COUNT / GICD_INTIDS_PER_ERR_STATUS_REG;
+    }
+
+    if ((typer & GICD_TYPER_ESPI) != 0x00) {
+        spi_count = GICD_NORMAL_SPI_COUNT;
+    } else {
+        if (GICD_TYPER_MAX_SPI_INTID(typer) < GICD_SPI_BASE_INTID) {
+            return 0x00;
+        }
+
+        spi_count =
+            GICD_TYPER_MAX_SPI_INTID(typer) - GICD_SPI_BASE_INTID + 0x01;
+    }
+
+    bank_count = FWK_ALIGN_NEXT(spi_count, GICD_INTIDS_PER_ERR_STATUS_REG) /
+        GICD_INTIDS_PER_ERR_STATUS_REG;
+
+    return (bank_count > GICD_NUM_ERR_STATUS) ? GICD_NUM_ERR_STATUS :
+                                                bank_count;
+}
+
+static bool gicr_supports_extended_ppi(uintptr_t gicr_base)
+{
+    struct gicr_rd_regs *rd_regs;
+    uint64_t ppi_num;
+
+    if (gicr_base == 0x00) {
+        return false;
+    }
+
+    rd_regs = GICR_RD_REGS(gicr_base);
+    ppi_num =
+        (rd_regs->TYPER >> GICR_TYPER_PPI_NUM_SHIFT) & GICR_TYPER_PPI_NUM_MASK;
+
+    return ppi_num != 0x00;
 }
 
 static void save_spi_error_interrupt_state(
@@ -452,6 +689,12 @@ static void save_ppi_interrupts_state(struct gic_context *gic_ctx)
             clean_config->gicr[idx].ipriorityr[priority_idx] =
                 sgi_regs->IPRIORITYR[priority_idx];
         }
-        clean_config->gicr[idx].ipriorityr_e = sgi_regs->IPRIORITYR_E;
+
+        clean_config->gicr[idx].extended_ppi_supported =
+            gicr_supports_extended_ppi(gicr_base);
+        clean_config->gicr[idx].ipriorityr_e =
+            clean_config->gicr[idx].extended_ppi_supported ?
+            sgi_regs->IPRIORITYR_E :
+            0x00;
     }
 }

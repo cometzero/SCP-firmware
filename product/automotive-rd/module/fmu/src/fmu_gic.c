@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2026, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -283,7 +283,7 @@ static int set_critical(
     return fmu_device_wait_busy(config);
 }
 
-struct mod_fmu_impl_api mod_fmu_gic_a72ae_api = {
+struct mod_fmu_impl_api mod_fmu_gic_api = {
     .configure = configure,
     .bind = bind,
     .fault_peek = fault_peek,

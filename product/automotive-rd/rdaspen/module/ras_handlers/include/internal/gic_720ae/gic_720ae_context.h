@@ -89,6 +89,7 @@ struct gicr_sgi_clean_config {
 };
 
 struct gicr_ppi_clean_state {
+    bool extended_ppi_supported;
     uint32_t ipriorityr[GICR_IPRIORITYR_COUNT];
     uint32_t ipriorityr_e;
 };
@@ -132,7 +133,16 @@ struct gic_context {
  *
  * \return Pointer to the matching GIC context, or NULL on failure.
  */
-struct gic_context *gic_720ae_context_start(uintptr_t gic_base);
+struct gic_context *gic_720ae_context_init(uintptr_t gic_base);
+
+/*!
+ * \brief start gic context  .
+ *
+ * \param gic_ctx GIC context.
+ *
+ * \retval < 0 on failure
+ */
+int32_t gic_720ae_context_start(const struct gic_context *gic_ctx);
 
 /*!
  * \brief Get the GIC context matching a GIC base address.

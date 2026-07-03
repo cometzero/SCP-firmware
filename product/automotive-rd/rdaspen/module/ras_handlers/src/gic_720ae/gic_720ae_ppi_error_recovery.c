@@ -131,7 +131,7 @@ static int32_t recover_gicr_ppi_errors(
         }
     }
 
-    if (active_err_bits_e != 0x00) {
+    if ((clean_state->extended_ppi_supported) && (active_err_bits_e != 0x00)) {
         sgi_regs->ICERRR1E = active_err_bits_e;
         if ((sgi_regs->ISERRR1E & active_err_bits_e) != 0x00) {
             FWK_LOG_WARN(
@@ -147,7 +147,10 @@ static int32_t recover_gicr_ppi_errors(
         sgi_regs->IPRIORITYR[priority_idx] =
             clean_state->ipriorityr[priority_idx];
     }
-    sgi_regs->IPRIORITYR_E = clean_state->ipriorityr_e;
+
+    if (clean_state->extended_ppi_supported) {
+        sgi_regs->IPRIORITYR_E = clean_state->ipriorityr_e;
+    }
 
     FWK_LOG_INFO(
         MOD_NAME
