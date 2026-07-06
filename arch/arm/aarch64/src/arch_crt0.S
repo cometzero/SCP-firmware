@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2024-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -10,7 +10,7 @@
 
     .section .entrypoint, "ax"
 
-#ifdef USE_NEWLIB
+#ifdef USE_LIBC_INIT_ARRAY
     .extern __libc_init_array
 #endif
     .extern arm_main
@@ -142,7 +142,7 @@ skip_bss:
     ldr x0, =stack_top
     mov	sp, x0
 
-#ifdef USE_NEWLIB
+#ifdef USE_LIBC_INIT_ARRAY
     /* Call FWK_CONSTRUCTOR functions */
     bl __libc_init_array
 #elif defined(BUILD_HAS_NOTIFICATION)

@@ -118,10 +118,17 @@ SECTIONS {
     } > x
 
     /*
-    * Fix linker-script compatibility with ATfE/llvmlibc startup.
-    * SCP-firmware constructors are already in .init_array, but llvmlibc
-    * looks for __bothinit_array_start/end to run them before modules start.
-    */
+     * Fix linker-script compatibility with ATfE/llvmlibc startup.
+     * SCP-firmware constructors are already in .init_array, but llvmlibc
+     * looks for preinit and init array boundaries to run them before modules
+     * start.
+     */
+
+    .preinit_array : {
+        __preinit_array_start = .;
+        KEEP(*(.preinit_array*))
+        __preinit_array_end = .;
+    } > r
 
     .init_array : {
         __bothinit_array_start = .;

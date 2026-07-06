@@ -44,10 +44,10 @@ endif()
 if(SCP_HAVE_NEWLIB OR SCP_TOOLCHAIN STREQUAL "ATfE")
     target_sources(arch-aarch64
                    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../common/src/arch_libc_hooks.c")
+    target_compile_definitions(arch-aarch64 PUBLIC -DUSE_LIBC_INIT_ARRAY)
 endif()
 
 if(SCP_HAVE_NEWLIB)
-    target_compile_definitions(arch-aarch64 PUBLIC -DUSE_NEWLIB)
     target_link_options(arch-aarch64 PUBLIC
         "LINKER:--undefined=_sbrk"
         "LINKER:--undefined=_kill")
