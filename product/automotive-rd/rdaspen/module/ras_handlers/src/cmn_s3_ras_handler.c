@@ -15,10 +15,12 @@
 
 #include <fwk_log.h>
 #include <fwk_macros.h>
+#include <fwk_mmio.h>
 #include <fwk_status.h>
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 #define CMN_S3_RAS_NAME "[CMN_S3_RAS] "
 
@@ -54,6 +56,15 @@
 #define CMN_S3_ERRCTLR_ENABLE_FHI \
     (CMN_S3_ERRCTLR_ED | CMN_S3_ERRCTLR_FHI | CMN_S3_ERRCTLR_EN)
 
+#define CMN_S3_AP_FFH_NOTIFY_INTID 90U
+#define GICD_ISPENDR_BASE          UINT32_C(0x200)
+#define GICD_SPI_REG_BITS          32U
+#define GICD_SPI_REG_STRIDE        4U
+
+#define CMN_S3_ESTATUS_BLOCK_STATUS_UNCORRECTABLE FWK_BIT(0)
+#define CMN_S3_ESTATUS_BLOCK_STATUS_CORRECTABLE   FWK_BIT(1)
+#define CMN_S3_ESTATUS_BLOCK_STATUS_ENTRY_COUNT   FWK_BIT(4)
+
 struct cmn_s3_ras_context {
     const struct ras_context *ras_ctx;
     bool processing;
@@ -86,6 +97,27 @@ struct cmn_s3_node_ras_reg {
     uint8_t RESERVED1[0xD90];
     FWK_R uint64_t ERRGSR;
 };
+
+#pragma pack(push, 1)
+struct cmn_s3_estatus_generic_status {
+    uint32_t block_status;
+    uint32_t raw_data_offset;
+    uint32_t raw_data_length;
+    uint32_t data_length;
+    uint32_t error_severity;
+};
+
+struct cmn_s3_estatus_generic_data {
+    uint8_t section_type[CPER_UUID_SIZE];
+    uint32_t error_severity;
+    uint16_t revision;
+    uint8_t validation_bits;
+    uint8_t flags;
+    uint32_t error_data_length;
+    uint8_t fru_id[CPER_UUID_SIZE];
+    uint8_t fru_text[CPER_FRU_TEXT_SIZE];
+};
+#pragma pack(pop)
 
 struct cmn_s3_sra_map {
     unsigned int sra_idx;
@@ -193,12 +225,127 @@ static void collect_node_record(
         ns ? ras_reg->ERRMISC1_NS : ras_reg->ERRMISC1;
 }
 
+static void notify_ap_cper_ready(void)
+{
+    uint32_t reg_idx = CMN_S3_AP_FFH_NOTIFY_INTID / GICD_SPI_REG_BITS;
+    uint32_t bit_idx = CMN_S3_AP_FFH_NOTIFY_INTID % GICD_SPI_REG_BITS;
+
+    fwk_mmio_write_32(
+        AP_GICD_BASE_VIEW0 + GICD_ISPENDR_BASE +
+            (reg_idx * GICD_SPI_REG_STRIDE),
+        FWK_BIT(bit_idx));
+}
+
+static int32_t update_cmn_cper_severity(
+    cper_record_t *cper_record,
+    uint64_t errstatus)
+{
+    uint32_t severity;
+
+    if (cper_record == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    if ((errstatus & CMN_S3_ERRSTATUS_CE) != 0U) {
+        severity = CPER_ERROR_SEVERITY_CORRECTED;
+    } else if ((errstatus & CMN_S3_ERRSTATUS_DE) != 0U) {
+        severity = CPER_ERROR_SEVERITY_RECOVERABLE;
+    } else if ((errstatus & CMN_S3_ERRSTATUS_UE) != 0U) {
+        severity = CPER_ERROR_SEVERITY_FATAL;
+    } else {
+        return FWK_E_DATA;
+    }
+
+    cper_record->cper_header.record_header.error_severity = severity;
+    cper_record->cper_header.section_desc[0].section_severity = severity;
+
+    return FWK_SUCCESS;
+}
+
+static uint32_t get_estatus_block_status(const cper_record_t *cper_record)
+{
+    uint32_t status = CMN_S3_ESTATUS_BLOCK_STATUS_ENTRY_COUNT;
+
+    if (cper_record->cper_header.record_header.error_severity ==
+        CPER_ERROR_SEVERITY_CORRECTED) {
+        status |= CMN_S3_ESTATUS_BLOCK_STATUS_CORRECTABLE;
+    } else {
+        status |= CMN_S3_ESTATUS_BLOCK_STATUS_UNCORRECTABLE;
+    }
+
+    return status;
+}
+
+static int32_t write_estatus_for_cper(const cper_record_t *cper_record)
+{
+    const cper_section_descriptor_t *section_desc;
+    struct cmn_s3_estatus_generic_status *estatus;
+    struct cmn_s3_estatus_generic_data *gdata;
+    uint8_t *buffer = (uint8_t *)SRAM_RAS_CPER_BASE;
+    uint8_t *payload;
+    size_t section_length;
+    size_t estatus_length;
+
+    if (cper_record == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    section_desc = &cper_record->cper_header.section_desc[0];
+    section_length = section_desc->section_length;
+
+    if ((section_desc->section_offset > sizeof(*cper_record)) ||
+        (section_length >
+         (sizeof(*cper_record) - section_desc->section_offset))) {
+        return FWK_E_DATA;
+    }
+
+    estatus_length = sizeof(*estatus) + sizeof(*gdata) + section_length;
+
+    if (estatus_length > SRAM_RAS_CPER_SIZE) {
+        FWK_LOG_WARN(
+            CMN_S3_RAS_NAME "estatus block is too large len=%zu",
+            estatus_length);
+        return FWK_E_SIZE;
+    }
+
+    memset(buffer, 0, estatus_length);
+
+    estatus = (struct cmn_s3_estatus_generic_status *)buffer;
+    gdata = (struct cmn_s3_estatus_generic_data *)(estatus + 1);
+    payload = (uint8_t *)(gdata + 1);
+
+    estatus->raw_data_offset = 0U;
+    estatus->raw_data_length = 0U;
+    estatus->data_length = (uint32_t)(sizeof(*gdata) + section_length);
+    estatus->error_severity =
+        cper_record->cper_header.record_header.error_severity;
+
+    memcpy(gdata->section_type, section_desc->section_type, CPER_UUID_SIZE);
+    gdata->error_severity = section_desc->section_severity;
+    gdata->revision = section_desc->revision;
+    gdata->validation_bits = section_desc->validation_bits;
+    gdata->flags = (uint8_t)section_desc->flags;
+    gdata->error_data_length = (uint32_t)section_length;
+    memcpy(gdata->fru_id, section_desc->fru_id, CPER_UUID_SIZE);
+    memcpy(gdata->fru_text, section_desc->fru_text, CPER_FRU_TEXT_SIZE);
+    memcpy(
+        payload,
+        ((const uint8_t *)cper_record) + section_desc->section_offset,
+        section_length);
+
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    estatus->block_status = get_estatus_block_status(cper_record);
+
+    return FWK_SUCCESS;
+}
+
 static int32_t generate_cper_for_record(uint64_t *record)
 {
     int status;
+    cper_record_t cper_record;
     cper_generate_params_t cper_input = {
-        .buffer = sram_handler_get_buffer(),
-        .buffer_size = sram_handler_get_buffer_size(),
+        .buffer = (uint8_t *)&cper_record,
+        .buffer_size = sizeof(cper_record),
         .error_records = record,
         .num_error_records = CPER_RAS_NODE_ERROR_REGISTERS_COUNT,
         .type = CPER_TYPE_ARM_RAS_NODE,
@@ -206,18 +353,26 @@ static int32_t generate_cper_for_record(uint64_t *record)
         .power_status = 0U,
     };
 
-    if ((cper_input.buffer == NULL) ||
-        (cper_input.buffer_size != sizeof(cper_record_t))) {
-        FWK_LOG_WARN(CMN_S3_RAS_NAME "CPER buffer is unavailable");
-        return FWK_E_STATE;
-    }
-
     status = cper_generate(cper_input);
     if (status != CPER_SUCCESS) {
         FWK_LOG_WARN(CMN_S3_RAS_NAME "cper_generate failed status=%d", status);
+        return status;
     }
 
-    return status;
+    status = update_cmn_cper_severity(
+        &cper_record, record[ARM_RAS_ERROR_REG_INDEX_STATUS]);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    status = write_estatus_for_cper(&cper_record);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    notify_ap_cper_ready();
+
+    return FWK_SUCCESS;
 }
 
 #if FWK_LOG_LEVEL <= FWK_LOG_LEVEL_INFO
@@ -278,7 +433,15 @@ static int32_t handle_node_record(
     }
 
     log_node_record(node_name, ldid, ns, record);
-    status = generate_cper_for_record(record);
+    if (ns) {
+        status = generate_cper_for_record(record);
+    } else {
+        FWK_LOG_DEBUG(
+            CMN_S3_RAS_NAME "%s LDID=%u Root record is not emitted to CPER",
+            node_name,
+            ldid);
+        status = FWK_SUCCESS;
+    }
 
     if (ns) {
         ras_reg->ERRSTATUS_NS = record[ARM_RAS_ERROR_REG_INDEX_STATUS] &
@@ -493,7 +656,8 @@ mod_ras_handle cmn_s3_ras_start(
         return NULL;
     }
 
-    if (sram_handler_init(SRAM_BASE, SRAM_SIZE, sizeof(cper_record_t)) !=
+    if (sram_handler_init(
+            SRAM_RAS_CPER_BASE, SRAM_RAS_CPER_SIZE, sizeof(cper_record_t)) !=
         FWK_SUCCESS) {
         FWK_LOG_WARN(CMN_S3_RAS_NAME "sram_handler_init failed");
         return NULL;
