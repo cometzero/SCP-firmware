@@ -534,6 +534,17 @@ void test_shmti_create_unaligned_length(void)
     TEST_ASSERT_FALSE(test_shmti_ctx.shmti_created);
 }
 
+void test_shmti_create_too_small(void)
+{
+    test_shmti_info.length =
+        SHMTI_PROLOGUE_SIZE + SHMTI_EPILOGUE_SIZE - QWORD_SIZE;
+
+    int status = shmti_create(&test_shmti_ctx);
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+    TEST_ASSERT_FALSE(test_shmti_ctx.shmti_created);
+}
+
 void test_shmti_create_allocation_failure(void)
 {
     fwk_mm_alloc_ExpectAnyArgsAndReturn(NULL);
@@ -557,12 +568,16 @@ void test_shmti_create_bitmap_initialization(void)
 
 void test_shmti_create_header_metadata_written(void)
 {
+    uint32_t *header_metadata =
+        (uint32_t *)(test_shmti_info.start_addr + SHMTI_HEADER_METADATA_OFFSET);
+
     memset(test_bitmap, 0, sizeof(test_bitmap));
     fwk_mm_alloc_ExpectAnyArgsAndReturn(test_bitmap);
     int status = shmti_create(&test_shmti_ctx);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
-    TEST_ASSERT_NOT_EQUAL(0, test_shmti_ctx.end_seq_addr);
+    TEST_ASSERT_EQUAL_UINT32(0U, header_metadata[0]);
+    TEST_ASSERT_EQUAL_UINT32(0U, header_metadata[1]);
 }
 
 void test_shmti_create_reserved_memory_marked_used(void)
@@ -583,6 +598,7 @@ void run_shmti_create_tests(void)
     RUN_TEST(test_shmti_create_null_shmti_info);
     RUN_TEST(test_shmti_create_unaligned_start_addr);
     RUN_TEST(test_shmti_create_unaligned_length);
+    RUN_TEST(test_shmti_create_too_small);
     RUN_TEST(test_shmti_create_allocation_failure);
     RUN_TEST(test_shmti_create_bitmap_initialization);
     RUN_TEST(test_shmti_create_header_metadata_written);
@@ -592,21 +608,21 @@ void run_shmti_create_tests(void)
 void test_shmti_alloc_pool_success(void)
 {
     uint32_t arg_offset;
-    memset(&test_shmti_ctx, 0, sizeof(struct telemetry_shmti_context));
-    memset(&test_shmti_info, 0, sizeof(struct mod_telemetry_shmti_info));
-    test_shmti_info.shmti_id = 1;
-    test_shmti_info.length = 1024;
-    test_shmti_ctx.shmti_info = &test_shmti_info;
-    test_shmti_ctx.shmti_created = true;
-    test_shmti_ctx.bitmap_len = 1024 / 8;
-    test_shmti_ctx.allocation_map = test_bitmap;
+    uint32_t *payload_qwords =
+        (uint32_t *)(test_shmti_info.start_addr + SHMTI_HEADER_METADATA_OFFSET);
 
-    /* Make continuous allocations of 16 bytes. */
-    for (size_t sz = 16; sz <= 1024; sz += 16) {
-        TEST_ASSERT_EQUAL(
-            FWK_SUCCESS, shmti_alloc_pool(&test_shmti_ctx, 16, &arg_offset));
-        TEST_ASSERT_EQUAL(sz - 16, arg_offset);
-    }
+    fwk_mm_alloc_ExpectAnyArgsAndReturn(test_bitmap);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, shmti_create(&test_shmti_ctx));
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, shmti_alloc_pool(&test_shmti_ctx, 24U, &arg_offset));
+    TEST_ASSERT_EQUAL_UINT32(SHMTI_PROLOGUE_SIZE, arg_offset);
+    TEST_ASSERT_EQUAL_UINT32(3U, *payload_qwords);
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, shmti_alloc_pool(&test_shmti_ctx, 24U, &arg_offset));
+    TEST_ASSERT_EQUAL_UINT32(SHMTI_PROLOGUE_SIZE + 24U, arg_offset);
+    TEST_ASSERT_EQUAL_UINT32(6U, *payload_qwords);
 }
 
 void test_shmti_alloc_pool_null_offset_arg_failure(void)
@@ -631,6 +647,7 @@ void test_shmti_alloc_pool_no_space_returns_enomem_failure(void)
     memset(&test_shmti_info, 0, sizeof(struct mod_telemetry_shmti_info));
     test_shmti_info.shmti_id = 1;
     test_shmti_info.length = 1024;
+    test_shmti_info.start_addr = (uintptr_t)mem;
     test_shmti_ctx.shmti_info = &test_shmti_info;
     test_shmti_ctx.shmti_created = true;
     test_shmti_ctx.bitmap_len = 1024 / 8;
@@ -656,26 +673,25 @@ void run_shmti_alloc_tests(void)
 void test_shmti_free_pool_success(void)
 {
     uint32_t arg_offset;
-    memset(&test_shmti_ctx, 0, sizeof(struct telemetry_shmti_context));
-    memset(&test_shmti_info, 0, sizeof(struct mod_telemetry_shmti_info));
-    memset(test_bitmap, 0, sizeof(test_bitmap));
-    test_shmti_info.shmti_id = 1;
-    test_shmti_info.length = 1024;
-    test_shmti_ctx.shmti_info = &test_shmti_info;
-    test_shmti_ctx.shmti_created = true;
-    test_shmti_ctx.bitmap_len = 128;
-    test_shmti_ctx.allocation_map = test_bitmap;
+    uint32_t first_offset;
+    uint32_t *payload_qwords =
+        (uint32_t *)(test_shmti_info.start_addr + SHMTI_HEADER_METADATA_OFFSET);
 
-    for (size_t sz = 16; sz <= 1024; sz += 16) {
-        TEST_ASSERT_EQUAL(
-            FWK_SUCCESS, shmti_alloc_pool(&test_shmti_ctx, 16, &arg_offset));
-        TEST_ASSERT_EQUAL(sz - 16, arg_offset);
-    }
+    fwk_mm_alloc_ExpectAnyArgsAndReturn(test_bitmap);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, shmti_create(&test_shmti_ctx));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, shmti_alloc_pool(&test_shmti_ctx, 24U, &first_offset));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, shmti_alloc_pool(&test_shmti_ctx, 24U, &arg_offset));
+    TEST_ASSERT_EQUAL_UINT32(6U, *payload_qwords);
 
-    for (size_t offset = 0; offset < 1024; offset += 16) {
-        TEST_ASSERT_EQUAL(
-            FWK_SUCCESS, shmti_free_pool(&test_shmti_ctx, 16, offset));
-    }
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, shmti_free_pool(&test_shmti_ctx, 24U, arg_offset));
+    TEST_ASSERT_EQUAL_UINT32(3U, *payload_qwords);
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, shmti_free_pool(&test_shmti_ctx, 24U, first_offset));
+    TEST_ASSERT_EQUAL_UINT32(0U, *payload_qwords);
 }
 
 void test_shmti_free_pool_size_zero(void)

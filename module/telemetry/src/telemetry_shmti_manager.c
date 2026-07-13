@@ -237,6 +237,45 @@ static int shmti_init_bitmap(
     return FWK_SUCCESS;
 }
 
+/*!
+ * \brief Update the TDCF payload length reported to the agent.
+ *
+ * Header-Metadata0 contains the number of payload QWORDs that the agent must
+ * scan after the Prologue. The count extends through the highest allocated
+ * payload QWORD and excludes the Prologue and Epilogue. It is zero when the
+ * payload contains no allocated TDCF lines.
+ *
+ * \param[in] shmti_ctx Context for the SHMTI allocation being updated.
+ */
+static void shmti_update_payload_qword_count(
+    const struct telemetry_shmti_context *shmti_ctx)
+{
+    uint32_t bit_num;
+    uint32_t payload_qwords = 0U;
+    uint32_t payload_start_bit = BIT_NUM_FOR_BYTE_OFFSET(SHMTI_PROLOGUE_SIZE);
+    uint32_t payload_end_bit = shmti_ctx->bitmap_len -
+        BITMAP_GET_MIN_BITS_FOR_SIZE(SHMTI_EPILOGUE_SIZE) - 1U;
+
+    /*
+     * Scan backward over the payload allocation bits to find the highest
+     * allocated QWORD. The distance from the payload start to that QWORD is
+     * the complete payload span the agent must scan, including any free gaps
+     * between allocated TDCF lines.
+     */
+    for (bit_num = payload_end_bit + 1U; bit_num-- > payload_start_bit;) {
+        if ((shmti_ctx->allocation_map[BITMAP_IDX(bit_num)] &
+             (UINT8_C(1) << BIT_POS(bit_num))) != 0U) {
+            payload_qwords = bit_num - payload_start_bit + 1U;
+            break;
+        }
+    }
+
+    /* Publish the payload QWORD count in TDCF Header-Metadata0. */
+    WRITE_SHMTI_HEADER_METADATA(
+        shmti_ctx->shmti_info->start_addr + SHMTI_HEADER_METADATA_OFFSET,
+        payload_qwords);
+}
+
 int shmti_create(struct telemetry_shmti_context *shmti_ctx)
 {
     int status;
@@ -251,6 +290,11 @@ int shmti_create(struct telemetry_shmti_context *shmti_ctx)
     }
 
     if ((shmti_ctx->shmti_info->length % QWORD_SIZE) != 0U) {
+        return FWK_E_PARAM;
+    }
+
+    if (shmti_ctx->shmti_info->length <
+        (SHMTI_PROLOGUE_SIZE + SHMTI_EPILOGUE_SIZE)) {
         return FWK_E_PARAM;
     }
 
@@ -271,9 +315,7 @@ int shmti_create(struct telemetry_shmti_context *shmti_ctx)
     shmti_bitmap_mark_used(
         shmti_ctx->allocation_map,
         0,
-        BITMAP_GET_MIN_BITS_FOR_SIZE(
-            SHMTI_PROLOGUE_SIZE) -
-            1,
+        BITMAP_GET_MIN_BITS_FOR_SIZE(SHMTI_PROLOGUE_SIZE) - 1,
         shmti_ctx->bitmap_len);
     /* Compute the end sequence address */
     shmti_ctx->end_seq_addr = shmti_ctx->shmti_info->start_addr +
@@ -293,10 +335,7 @@ int shmti_create(struct telemetry_shmti_context *shmti_ctx)
         shmti_ctx->bitmap_len);
 
     /* Zero down Prologue and Epilogue. */
-    memset(
-        (void *)shmti_ctx->shmti_info->start_addr,
-        0,
-        SHMTI_PROLOGUE_SIZE);
+    memset((void *)shmti_ctx->shmti_info->start_addr, 0, SHMTI_PROLOGUE_SIZE);
 
     memset((void *)shmti_ctx->end_seq_addr, 0, SHMTI_EPILOGUE_SIZE);
 
@@ -305,11 +344,9 @@ int shmti_create(struct telemetry_shmti_context *shmti_ctx)
     WRITE_SHMTI_MATCH_SEQUENCE(
         SHMTI_START_MATCH_SEQUENCE_ADDR(shmti_ctx->shmti_info->start_addr),
         SHMTI_MATCH_SEQUENCE_DEFAULT);
+    /* No payload lines are present until a DE is allocated. */
     WRITE_SHMTI_HEADER_METADATA(
-        shmti_ctx->shmti_info->start_addr + SHMTI_HEADER_METADATA_OFFSET,
-        FWK_ALIGN_TO_PREVIOUS_PWR_OF_2(
-            shmti_ctx->shmti_info->length, QWORD_SIZE) /
-            QWORD_SIZE);
+        shmti_ctx->shmti_info->start_addr + SHMTI_HEADER_METADATA_OFFSET, 0U);
     WRITE_SHMTI_MATCH_SEQUENCE(
         shmti_ctx->end_seq_addr, SHMTI_MATCH_SEQUENCE_DEFAULT);
     WRITE_SHMTI_END_SIGNATURE(shmti_ctx->end_seq_addr);
@@ -338,13 +375,17 @@ int shmti_alloc_pool(
         return FWK_E_STATE;
     }
 
-    /* Attempt to find a contiguous free block in the bitmap */
+    /*
+     * Attempt to find a contiguous free block in the bitmap. bitmap_len is a
+     * bit count, while the search end is an inclusive zero-based bit index;
+     * therefore, the last valid search index is bitmap_len - 1U.
+     */
     status = shmti_bitmap_check_for_free(
         shmti_ctx->allocation_map,
         BITMAP_GET_MAX_BITS_FOR_SIZE(size),
         shmti_ctx->bitmap_len,
         0,
-        shmti_ctx->bitmap_len,
+        shmti_ctx->bitmap_len - 1U,
         &start_bit_num);
 
     if (status != FWK_SUCCESS) {
@@ -358,6 +399,8 @@ int shmti_alloc_pool(
         start_bit_num,
         end_bit_num,
         shmti_ctx->bitmap_len);
+    /* Extend the agent-visible payload to include the new TDCF line. */
+    shmti_update_payload_qword_count(shmti_ctx);
 
     /* Compute the allocated memory address */
     *offset = start_bit_num * 8;
@@ -393,6 +436,8 @@ int shmti_free_pool(
         start_bit_num,
         end_bit_num,
         shmti_ctx->bitmap_len);
+    /* Shrink the advertised payload when its last allocation is removed. */
+    shmti_update_payload_qword_count(shmti_ctx);
 
     return FWK_SUCCESS;
 }
