@@ -488,8 +488,11 @@ static int scmi_perf_describe_levels_handler(
     const struct scmi_perf_describe_levels_a2p *parameters;
     fwk_id_t domain_id;
     struct scmi_perf_level perf_level;
+    struct scmi_perf_level_v4 perf_level_v4;
     unsigned int num_levels, level_index, level_index_max;
     unsigned int agent_id;
+    size_t level_size;
+    size_t levels_max;
     size_t payload_size;
     size_t opp_count;
     struct mod_dvfs_opp opp;
@@ -499,6 +502,8 @@ static int scmi_perf_describe_levels_handler(
     };
     struct mod_scmi_perf_ctx *scmi_perf_ctx = perf_prot_ctx.scmi_perf_ctx;
     struct scmi_perf_domain_ctx *domain_ctx;
+    bool level_indexing;
+    bool use_v4_format;
 
     payload_size = sizeof(return_values);
 
@@ -535,6 +540,18 @@ static int scmi_perf_describe_levels_handler(
         goto exit;
     }
 
+    domain_ctx = &scmi_perf_ctx->domain_ctx_table[parameters->domain_id];
+    use_v4_format =
+        (perf_prot_ctx.agent_version[agent_id] >=
+         SCMI_PROTOCOL_VERSION_PERF_V4);
+    level_indexing =
+        (use_v4_format && (domain_ctx->level_indexing_enabled == true));
+
+    level_size =
+        (use_v4_format == true) ? sizeof(perf_level_v4) : sizeof(perf_level);
+
+    levels_max = (max_payload_size - sizeof(return_values)) / level_size;
+
     /* Validate level index */
     level_index = parameters->level_index;
     if (level_index >= opp_count) {
@@ -544,8 +561,8 @@ static int scmi_perf_describe_levels_handler(
     }
 
     /* Identify the maximum number of performance levels we can send at once */
-    if (SCMI_PERF_LEVELS_MAX(max_payload_size) < (opp_count - level_index)) {
-        num_levels = (unsigned int)SCMI_PERF_LEVELS_MAX(max_payload_size);
+    if (levels_max < (opp_count - level_index)) {
+        num_levels = (unsigned int)levels_max;
     } else {
         num_levels = (unsigned int)(opp_count - level_index);
     }
@@ -559,29 +576,34 @@ static int scmi_perf_describe_levels_handler(
 
     /* Copy DVFS data into returned data structure */
     for (; level_index <= level_index_max;
-         level_index++, payload_size += sizeof(perf_level)) {
+         level_index++, payload_size += level_size) {
         status =
             scmi_perf_ctx->dvfs_api->get_nth_opp(domain_id, level_index, &opp);
         if (status != FWK_SUCCESS) {
             goto exit;
         }
 
-        perf_level.power_cost = opp.power;
+        if (use_v4_format) {
+            perf_level_v4.power_cost = opp.power;
+            perf_level_v4.attributes = SCMI_PERF_LEVEL_ATTRIBUTES(latency);
+            perf_level_v4.indicative_frequency = opp.frequency;
+            perf_level_v4.level_index = level_index;
+            perf_level_v4.performance_level =
+                level_indexing ? level_index : opp.level;
 
-        domain_ctx = &scmi_perf_ctx->domain_ctx_table[parameters->domain_id];
-
-        if ((domain_ctx->level_indexing_enabled == true) &&
-            (perf_prot_ctx.agent_version[agent_id] >=
-             SCMI_PROTOCOL_VERSION_PERF_V4)) {
-            perf_level.performance_level = level_index;
+            status = scmi_perf_ctx->scmi_api->write_payload(
+                service_id,
+                payload_size,
+                &perf_level_v4,
+                sizeof(perf_level_v4));
         } else {
+            perf_level.power_cost = opp.power;
             perf_level.performance_level = opp.level;
+            perf_level.attributes = SCMI_PERF_LEVEL_ATTRIBUTES(latency);
+
+            status = scmi_perf_ctx->scmi_api->write_payload(
+                service_id, payload_size, &perf_level, sizeof(perf_level));
         }
-
-        perf_level.attributes = latency;
-
-        status = scmi_perf_ctx->scmi_api->write_payload(
-            service_id, payload_size, &perf_level, sizeof(perf_level));
         if (status != FWK_SUCCESS) {
             goto exit;
         }
@@ -658,7 +680,7 @@ static int scmi_perf_limits_set_handler(
             status = scmi_perf_ctx->dvfs_api->get_nth_opp(
                 domain_id, parameters->range_min, &opp);
             if (status != FWK_SUCCESS) {
-                return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
+                return_values.status = (int32_t)SCMI_OUT_OF_RANGE;
                 goto exit;
             }
 
@@ -669,7 +691,7 @@ static int scmi_perf_limits_set_handler(
             status = scmi_perf_ctx->dvfs_api->get_nth_opp(
                 domain_id, parameters->range_max, &opp);
             if (status != FWK_SUCCESS) {
-                return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
+                return_values.status = (int32_t)SCMI_OUT_OF_RANGE;
                 goto exit;
             }
 
@@ -760,8 +782,6 @@ static int scmi_perf_limits_get_handler(
         goto exit;
     }
 
-    return_values.status = (int32_t)SCMI_SUCCESS;
-
     if ((domain_ctx->level_indexing_enabled == true) &&
         (perf_prot_ctx.agent_version[agent_id] >=
          SCMI_PROTOCOL_VERSION_PERF_V4)) {
@@ -785,6 +805,8 @@ static int scmi_perf_limits_get_handler(
         return_values.range_min = domain_ctx->level_limits.minimum;
         return_values.range_max = domain_ctx->level_limits.maximum;
     }
+
+    return_values.status = (int32_t)SCMI_SUCCESS;
 
 exit:
     return perf_prot_ctx.scmi_perf_ctx->scmi_api->respond(
@@ -837,7 +859,7 @@ static int scmi_perf_level_set_handler(
         status =
             scmi_perf_ctx->dvfs_api->get_nth_opp(domain_id, perf_level, &opp);
         if (status != FWK_SUCCESS) {
-            return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
+            return_values.status = (int32_t)SCMI_OUT_OF_RANGE;
             goto exit;
         }
 
@@ -1122,7 +1144,7 @@ static int scmi_perf_domain_name_get_handler(
         goto exit;
     }
 
-    if (perf_prot_ctx.agent_version[agent_id] < UINT32_C(0x00030000)) {
+    if (perf_prot_ctx.agent_version[agent_id] < SCMI_PROTOCOL_VERSION_PERF_V3) {
         return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
         goto exit;
     }
@@ -1167,6 +1189,11 @@ static int scmi_perf_negotiate_protocol_version_handler(
 
     if (agent_id > MOD_SCMI_AGENT_ID_MAX) {
         return_values.status = (int32_t)SCMI_GENERIC_ERROR;
+        goto exit;
+    }
+
+    if (perf_prot_ctx.agent_version[agent_id] < SCMI_PROTOCOL_VERSION_PERF_V4) {
+        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
         goto exit;
     }
 

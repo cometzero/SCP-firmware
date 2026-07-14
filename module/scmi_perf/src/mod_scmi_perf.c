@@ -177,18 +177,43 @@ static void scmi_perf_notify_limits_fch_updated(
     uint32_t range_max)
 {
     unsigned int idx;
-    idx = fwk_id_get_element_idx(domain_id);
+    int status;
+    size_t level_id;
+    uint32_t fch_range_min;
+    uint32_t fch_range_max;
     struct mod_scmi_perf_fast_channel_limit *get_limit;
     struct scmi_perf_domain_ctx *domain_ctx;
     const struct fast_channel_ctx *fch_ctx;
+
+    idx = fwk_id_get_element_idx(domain_id);
     domain_ctx = &scmi_perf_ctx.domain_ctx_table[idx];
+
     if (perf_fch_domain_has_fastchannels(idx)) {
+        if (domain_ctx->level_indexing_enabled == true) {
+            status = scmi_perf_ctx.dvfs_api->get_level_id(
+                domain_id, range_min, &level_id);
+            if (status != FWK_SUCCESS) {
+                return;
+            }
+            fch_range_min = (uint32_t)level_id;
+
+            status = scmi_perf_ctx.dvfs_api->get_level_id(
+                domain_id, range_max, &level_id);
+            if (status != FWK_SUCCESS) {
+                return;
+            }
+            fch_range_max = (uint32_t)level_id;
+        } else {
+            fch_range_min = range_min;
+            fch_range_max = range_max;
+        }
+
         fch_ctx = &domain_ctx->fch_ctx[MOD_SCMI_PERF_FAST_CHANNEL_LIMIT_GET];
         get_limit = (struct mod_scmi_perf_fast_channel_limit
                          *)((uintptr_t)fch_ctx->fch_address.local_view_address);
         if (get_limit != NULL) { /* note: get_limit may not be defined */
-            get_limit->range_max = range_max;
-            get_limit->range_min = range_min;
+            get_limit->range_max = fch_range_max;
+            get_limit->range_min = fch_range_min;
         }
     }
 }

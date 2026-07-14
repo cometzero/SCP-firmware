@@ -265,6 +265,14 @@ struct scmi_perf_level {
     uint32_t attributes;
 };
 
+struct scmi_perf_level_v4 {
+    uint32_t performance_level;
+    uint32_t power_cost;
+    uint32_t attributes;
+    uint32_t indicative_frequency;
+    uint32_t level_index;
+};
+
 struct scmi_perf_describe_levels_a2p {
     uint32_t domain_id;
     uint32_t level_index;

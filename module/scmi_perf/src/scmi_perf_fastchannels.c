@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2015-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2015-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -49,6 +49,7 @@ struct mod_scmi_perf_fc_ctx {
     bool callback_registered;
 };
 
+#ifndef BUILD_HAS_SCMI_PERF_PLUGIN_HANDLER
 static unsigned int fast_channel_elem_size[MOD_SCMI_PERF_FAST_CHANNEL_COUNT] = {
     [MOD_SCMI_PERF_FAST_CHANNEL_LEVEL_SET] = sizeof(uint32_t),
     [MOD_SCMI_PERF_FAST_CHANNEL_LIMIT_SET] =
@@ -57,10 +58,71 @@ static unsigned int fast_channel_elem_size[MOD_SCMI_PERF_FAST_CHANNEL_COUNT] = {
     [MOD_SCMI_PERF_FAST_CHANNEL_LIMIT_GET] =
         sizeof(struct mod_scmi_perf_fast_channel_limit)
 };
+#endif
 
 static struct mod_scmi_perf_fc_ctx perf_fch_ctx;
 
 static void fast_channel_callback(uintptr_t param);
+
+static int perf_fch_level_to_value(
+    unsigned int domain_idx,
+    uint32_t level,
+    uint32_t *value)
+{
+    int status;
+    size_t level_id;
+    const struct scmi_perf_domain_ctx *domain_ctx;
+
+    if (value == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    domain_ctx = &perf_fch_ctx.perf_ctx->domain_ctx_table[domain_idx];
+    if (domain_ctx->level_indexing_enabled == false) {
+        *value = level;
+        return FWK_SUCCESS;
+    }
+
+    status = perf_fch_ctx.perf_ctx->dvfs_api->get_level_id(
+        get_dependency_id(domain_idx), level, &level_id);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    *value = (uint32_t)level_id;
+
+    return FWK_SUCCESS;
+}
+
+static int perf_fch_value_to_level(
+    unsigned int domain_idx,
+    uint32_t value,
+    uint32_t *level)
+{
+    int status;
+    struct mod_dvfs_opp opp;
+    const struct scmi_perf_domain_ctx *domain_ctx;
+
+    if (level == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    domain_ctx = &perf_fch_ctx.perf_ctx->domain_ctx_table[domain_idx];
+    if (domain_ctx->level_indexing_enabled == false) {
+        *level = value;
+        return FWK_SUCCESS;
+    }
+
+    status = perf_fch_ctx.perf_ctx->dvfs_api->get_nth_opp(
+        get_dependency_id(domain_idx), value, &opp);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    *level = opp.level;
+
+    return FWK_SUCCESS;
+}
 
 /*
  * Static Helpers
@@ -100,17 +162,23 @@ static inline struct mod_scmi_perf_fast_channel_limit *get_fc_set_limit_addr(
 
 void perf_fch_set_fch_get_level(uint32_t domain_idx, uint32_t level)
 {
+    int status;
     const struct scmi_perf_domain_ctx *domain_ctx;
     const struct fast_channel_ctx *fch_ctx;
     uint32_t *get_level;
     struct mod_scmi_perf_ctx *perf_ctx = perf_fch_ctx.perf_ctx;
+
     domain_ctx = &perf_ctx->domain_ctx_table[domain_idx];
     if (perf_fch_domain_has_fastchannels(domain_idx)) {
         fch_ctx = &domain_ctx->fch_ctx[MOD_SCMI_PERF_FAST_CHANNEL_LEVEL_GET];
         get_level =
             (uint32_t *)((uintptr_t)fch_ctx->fch_address.local_view_address);
         if (get_level != NULL) { /* note: get_level may not be defined */
-            *get_level = level;
+            status = perf_fch_level_to_value(domain_idx, level, get_level);
+            if (status != FWK_SUCCESS) {
+                FWK_LOG_DEBUG("[SCMI-PERF] %s @%d", __func__, __LINE__);
+                return;
+            }
         }
     }
 }
@@ -454,6 +522,13 @@ static void perf_fch_process_plugins_handler(void)
 
             load_tlevel(set_level, &tlevel, domain_ctx);
 
+            if (set_level != NULL) {
+                status = perf_fch_value_to_level(i, tlevel, &tlevel);
+                if (status != FWK_SUCCESS) {
+                    continue;
+                }
+            }
+
             update = (struct fc_perf_update){
                 .domain_id = get_dependency_id(i),
                 .level = tlevel,
@@ -475,6 +550,13 @@ static void perf_fch_process_plugins_handler(void)
             load_tlimits(set_limit, &tmax, &tmin, domain_ctx);
 
             load_tlevel(set_level, &tlevel, domain_ctx);
+
+            if (set_level != NULL) {
+                status = perf_fch_value_to_level(i, tlevel, &tlevel);
+                if (status != FWK_SUCCESS) {
+                    continue;
+                }
+            }
 
             update = (struct fc_perf_update){
                 .domain_id = get_dependency_id(i),
@@ -532,7 +614,15 @@ static void perf_fch_process(void)
 
             load_tlevel(set_level, &tlevel, domain_ctx);
 
-            if (set_level != NULL && tlevel > 0) {
+            if ((set_level != NULL) &&
+                ((domain_ctx->level_indexing_enabled == true) ||
+                 (tlevel > 0U))) {
+                status = perf_fch_value_to_level(i, tlevel, &tlevel);
+                if (status != FWK_SUCCESS) {
+                    FWK_LOG_DEBUG("[SCMI-PERF] %s @%d", __func__, __LINE__);
+                    continue;
+                }
+
                 status = perf_fch_ctx.api_fch_stub->perf_set_level(
                     get_dependency_id(i), 0, tlevel);
                 if (status != FWK_SUCCESS) {
@@ -655,8 +745,11 @@ static int initialize_fch_channels_plugins_handler(void)
                             return status;
                         }
 
-                        fwk_str_memcpy(
-                            fc_elem, &opp.level, fast_channel_elem_size[j]);
+                        status = perf_fch_level_to_value(
+                            i, opp.level, (uint32_t *)fc_elem);
+                        if (status != FWK_SUCCESS) {
+                            return status;
+                        }
                     } else {
                         /* _LIMIT_SET or _LIMIT_GET */
                         domain_ctx =
@@ -665,9 +758,19 @@ static int initialize_fch_channels_plugins_handler(void)
 
                         fc_limits =
                             (struct mod_scmi_perf_fast_channel_limit *)fc_elem;
-                        fc_limits->range_min = opp_table->opps[0].level;
-                        fc_limits->range_max =
-                            opp_table->opps[opp_table->opp_count - 1].level;
+                        status = perf_fch_level_to_value(
+                            i, opp_table->opps[0].level, &fc_limits->range_min);
+                        if (status != FWK_SUCCESS) {
+                            return status;
+                        }
+
+                        status = perf_fch_level_to_value(
+                            i,
+                            opp_table->opps[opp_table->opp_count - 1].level,
+                            &fc_limits->range_max);
+                        if (status != FWK_SUCCESS) {
+                            return status;
+                        }
                     }
                 }
             }
@@ -679,22 +782,76 @@ static int initialize_fch_channels_plugins_handler(void)
 #endif
 
 #ifndef BUILD_HAS_SCMI_PERF_PLUGIN_HANDLER
-static void initialize_fch_channels(void)
+static int initialize_fch_channels(void)
 {
     unsigned int j, i;
     void *fc_elem;
+    int status;
+    struct mod_dvfs_opp opp;
+    struct scmi_perf_domain_ctx *domain_ctx;
+    struct mod_scmi_perf_fast_channel_limit *fc_limits;
 
-    /* Initialise FastChannels to 0 */
+    /* Initialise SET FastChannels to 0 and GET FastChannels to current data. */
     for (i = 0; i < perf_fch_ctx.perf_ctx->domain_count; i++) {
         if (perf_fch_domain_has_fastchannels(i)) {
             for (j = 0; j < MOD_SCMI_PERF_FAST_CHANNEL_COUNT; j++) {
                 fc_elem = get_fch_local_address(i, j);
                 if (fc_elem != NULL) {
                     fwk_str_memset(fc_elem, 0, fast_channel_elem_size[j]);
+
+                    domain_ctx = &perf_fch_ctx.perf_ctx->domain_ctx_table[i];
+
+                    if ((j == MOD_SCMI_PERF_FAST_CHANNEL_LEVEL_SET) &&
+                        (domain_ctx->level_indexing_enabled == true)) {
+                        status =
+                            perf_fch_ctx.perf_ctx->dvfs_api->get_sustained_opp(
+                                get_dependency_id(i), &opp);
+                        if (status != FWK_SUCCESS) {
+                            return status;
+                        }
+
+                        status = perf_fch_level_to_value(
+                            i, opp.level, (uint32_t *)fc_elem);
+                        if (status != FWK_SUCCESS) {
+                            return status;
+                        }
+                    }
+
+                    /* Seed GET fast channels with SCMI-visible values. */
+                    if ((j == MOD_SCMI_PERF_FAST_CHANNEL_LEVEL_GET) &&
+                        (domain_ctx->curr_level != 0U)) {
+                        status = perf_fch_level_to_value(
+                            i, domain_ctx->curr_level, (uint32_t *)fc_elem);
+                        if (status != FWK_SUCCESS) {
+                            return status;
+                        }
+                    }
+
+                    if (j == MOD_SCMI_PERF_FAST_CHANNEL_LIMIT_GET) {
+                        fc_limits =
+                            (struct mod_scmi_perf_fast_channel_limit *)fc_elem;
+                        status = perf_fch_level_to_value(
+                            i,
+                            domain_ctx->level_limits.minimum,
+                            &fc_limits->range_min);
+                        if (status != FWK_SUCCESS) {
+                            return status;
+                        }
+
+                        status = perf_fch_level_to_value(
+                            i,
+                            domain_ctx->level_limits.maximum,
+                            &fc_limits->range_max);
+                        if (status != FWK_SUCCESS) {
+                            return status;
+                        }
+                    }
                 }
             }
         }
     }
+
+    return FWK_SUCCESS;
 }
 #endif
 
@@ -703,9 +860,7 @@ int perf_fch_start(fwk_id_t id)
 #ifdef BUILD_HAS_SCMI_PERF_PLUGIN_HANDLER
     return initialize_fch_channels_plugins_handler();
 #else
-    initialize_fch_channels();
-
-    return FWK_SUCCESS;
+    return initialize_fch_channels();
 #endif
 }
 
