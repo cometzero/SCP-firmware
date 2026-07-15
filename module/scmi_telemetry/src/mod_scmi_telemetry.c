@@ -864,7 +864,7 @@ static int scmi_telemetry_list_update_intervals_handler(
 
     /* Validate the requested index */
     if (index >= num_intervals) {
-        return_values.status = SCMI_NOT_FOUND;
+        return_values.status = SCMI_OUT_OF_RANGE;
         goto exit;
     }
 
@@ -1221,7 +1221,7 @@ static int scmi_telemetry_de_configure_handler(
         return_values.status = SCMI_INVALID_PARAMETERS;
     } else if (status == FWK_E_BUSY) {
         return_values.status = SCMI_BUSY;
-    } else if (status == FWK_E_RANGE) {
+    } else if ((status == FWK_E_RANGE) || (status == FWK_E_NOMEM)) {
         return_values.status = SCMI_OUT_OF_RANGE;
     }
 exit:
@@ -1301,7 +1301,7 @@ static int scmi_telemetry_de_enabled_list_handler(
 
     /* Validate the requested first enabled event index */
     if (start_index >= scmi_telemetry_ctx.total_de_enabled_count) {
-        return_values.status = SCMI_NOT_FOUND;
+        return_values.status = SCMI_OUT_OF_RANGE;
         goto exit;
     }
 

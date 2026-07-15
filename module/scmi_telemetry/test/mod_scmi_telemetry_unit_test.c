@@ -274,6 +274,26 @@ static int test_get_enabled_de_status(
     return FWK_SUCCESS;
 }
 
+static int test_get_update_intervals_info(
+    uint32_t *num_intervals,
+    enum mod_telemetry_update_interval_formats *interval_format)
+{
+    *num_intervals = 1U;
+    *interval_format = MOD_TELEMETRY_UPDATE_INTERVALS_DISCRETE;
+
+    return FWK_SUCCESS;
+}
+
+static int test_enable_de_non_ts(
+    uint32_t de_id,
+    uint32_t shmti_id,
+    telemetry_de_handle_st *de_handle,
+    uint32_t *shmti_de_offset,
+    uint32_t *blk_ts_offset)
+{
+    return FWK_E_NOMEM;
+}
+
 static const struct mod_scmi_from_protocol_api test_scmi_api = {
     .get_agent_id = test_get_agent_id,
     .get_max_payload_size = test_get_max_payload_size,
@@ -287,6 +307,8 @@ static const struct mod_telemetry_protocol_support_api test_telemetry_api = {
     .is_de_id_valid = test_is_de_id_valid,
     .disable_de = test_disable_de,
     .get_enabled_de_status = test_get_enabled_de_status,
+    .get_update_intervals_info = test_get_update_intervals_info,
+    .enable_de_non_ts = test_enable_de_non_ts,
     .telemetry_disable = test_telemetry_disable,
     .telemetry_reset = test_telemetry_reset,
 };
@@ -498,6 +520,80 @@ void test_de_configure_disables_enabled_de(void)
     TEST_ASSERT_EQUAL(sizeof(captured_de_configure), captured_respond_size);
     TEST_ASSERT_EQUAL(SCMI_SUCCESS, captured_de_configure.status);
     TEST_ASSERT_EQUAL(0U, scmi_telemetry_ctx.total_de_enabled_count);
+}
+
+void test_list_update_intervals_out_of_range_index(void)
+{
+    int status;
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const struct scmi_telemetry_list_update_intervals_a2p request = {
+        .index = 1U,
+        .flags = SCMI_TELEMETRY_UPDATE_INTERVALS_GROUP_ID_SELECTOR_ALL,
+    };
+
+    status = scmi_telemetry_list_update_intervals_handler(
+        service_id, (const uint32_t *)&request);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(sizeof(int32_t), captured_respond_size);
+    TEST_ASSERT_EQUAL(SCMI_OUT_OF_RANGE, captured_status);
+}
+
+void test_de_enabled_list_out_of_range_index(void)
+{
+    int status;
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const struct scmi_telemetry_de_enabled_list_a2p request = {
+        .index = 1U,
+        .flags = SCMI_TELEMETRY_DE_ENABLED_LIST_ID_SELECTOR_DE,
+    };
+
+    scmi_telemetry_ctx.total_de_enabled_count = 1U;
+
+    status = scmi_telemetry_de_enabled_list_handler(
+        service_id, (const uint32_t *)&request);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(sizeof(int32_t), captured_respond_size);
+    TEST_ASSERT_EQUAL(SCMI_OUT_OF_RANGE, captured_status);
+}
+
+void test_de_configure_maximum_enabled_de_count_returns_out_of_range(void)
+{
+    int status;
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const struct scmi_telemetry_de_configure_a2p request = {
+        .id = TEST_DE_ID,
+        .flags = SCMI_TELEMETRY_DE_ENABLE_NON_TS,
+    };
+
+    scmi_telemetry_ctx.total_de_enabled_count =
+        test_scmi_telemetry_config.max_enabled_de_count;
+    test_de_status.de_id = TEST_DE_ID + 1U;
+
+    status = scmi_telemetry_de_configure_handler(
+        service_id, (const uint32_t *)&request);
+
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
+    TEST_ASSERT_EQUAL(sizeof(captured_status), captured_respond_size);
+    TEST_ASSERT_EQUAL(SCMI_OUT_OF_RANGE, captured_status);
+}
+
+void test_de_configure_no_shmti_capacity_returns_out_of_range(void)
+{
+    int status;
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const struct scmi_telemetry_de_configure_a2p request = {
+        .id = TEST_DE_ID,
+        .flags = SCMI_TELEMETRY_DE_ENABLE_NON_TS,
+    };
+
+    status = scmi_telemetry_de_configure_handler(
+        service_id, (const uint32_t *)&request);
+
+    TEST_ASSERT_EQUAL(FWK_E_NOMEM, status);
+    TEST_ASSERT_EQUAL(sizeof(captured_status), captured_respond_size);
+    TEST_ASSERT_EQUAL(SCMI_OUT_OF_RANGE, captured_status);
 }
 
 void test_de_configure_already_disabled_returns_success(void)
@@ -797,6 +893,10 @@ int scmi_telemetry_test_main(void)
     RUN_TEST(test_de_configure_disables_enabled_de);
     RUN_TEST(test_de_configure_already_disabled_returns_success);
     RUN_TEST(test_de_configure_disable_invalid_de_returns_error);
+    RUN_TEST(test_list_update_intervals_out_of_range_index);
+    RUN_TEST(test_de_enabled_list_out_of_range_index);
+    RUN_TEST(test_de_configure_maximum_enabled_de_count_returns_out_of_range);
+    RUN_TEST(test_de_configure_no_shmti_capacity_returns_out_of_range);
     RUN_TEST(test_de_configure_disable_all_with_single_de_succeeds);
     RUN_TEST(test_de_configure_disable_all_with_multiple_de_succeeds);
     RUN_TEST(test_de_configure_disable_all_preserves_partial_failure_state);
