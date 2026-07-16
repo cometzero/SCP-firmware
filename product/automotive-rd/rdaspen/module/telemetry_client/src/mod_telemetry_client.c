@@ -124,7 +124,7 @@ static int init_de_tables(void)
         }
 
         status = ctx->source_api->get_source_desc(
-            de_config->source_idx, &source_desc);
+            de_config->plt_source_id, &source_desc);
         if (status != FWK_SUCCESS) {
             return status;
         }
@@ -377,8 +377,8 @@ static int telemetry_client_get_data(
             ctx->de_data_list[idx].data_qword_count * sizeof(uint64_t));
         memset(ctx->raw_payloads[de_index], 0, raw_payload_size_bytes);
 
-        status =
-            ctx->source_api->get_source_sample(de_config->source_idx, &sample);
+        status = ctx->source_api->get_source_sample(
+            de_config->plt_source_id, &sample);
         if (status != FWK_SUCCESS) {
             return status;
         }

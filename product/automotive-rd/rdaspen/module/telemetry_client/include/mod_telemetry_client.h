@@ -8,6 +8,8 @@
 #ifndef MOD_TELEMETRY_CLIENT_H
 #define MOD_TELEMETRY_CLIENT_H
 
+#include <platform_monitoring_sources.h>
+
 #include <mod_smcf_service.h>
 #include <mod_telemetry.h>
 
@@ -25,8 +27,8 @@ typedef int (*mod_telemetry_client_metric_callback)(
 
 /*! Static configuration for one SCMI Telemetry Data Event. */
 struct mod_telemetry_client_de_config {
-    /*! Source index exported by smcf_service. */
-    uint32_t source_idx;
+    /*! Product-specific platform monitoring source identifier. */
+    enum platform_monitoring_source_id plt_source_id;
 
     /*! Human-readable DE name. */
     const char *name;

@@ -8,6 +8,7 @@
 #include "telemetry_client_metrics.h"
 
 #include <internal/scmi_telemetry.h>
+#include <platform_monitoring_sources.h>
 #include <si0_smcf.h>
 
 #include <mod_smcf_service.h>
@@ -26,7 +27,6 @@ enum si0_telemetry_client_de_idx {
     SI0_TELEMETRY_CLIENT_DE_IDX_COUNT,
 };
 
-#define SI0_TELEMETRY_CLIENT_SENSOR_SOURCE_IDX 0U
 #define SI0_TELEMETRY_CLIENT_METRIC_DATA_SIZE sizeof(uint64_t)
 
 #define SI0_SCMI_TELEMETRY_UNIT_VOLTS          5U
@@ -86,12 +86,12 @@ static const struct mod_telemetry_de_desc telemetry_client_de_desc_table[] = {
 static const struct mod_telemetry_client_de_config
     telemetry_client_de_config_table[] = {
     [SI0_TELEMETRY_CLIENT_DE_IDX_SENSOR_MAX_VALUE] = {
-        .source_idx = SI0_TELEMETRY_CLIENT_SENSOR_SOURCE_IDX,
+        .plt_source_id = PLATFORM_MONITORING_SOURCE_SMD_SENSOR,
         .name = "sensor_max",
         .process_metric = telemetry_client_metrics_sensor_max_value,
     },
     [SI0_TELEMETRY_CLIENT_DE_IDX_SENSOR_AVERAGE_VALUE] = {
-        .source_idx = SI0_TELEMETRY_CLIENT_SENSOR_SOURCE_IDX,
+        .plt_source_id = PLATFORM_MONITORING_SOURCE_SMD_SENSOR,
         .name = "sensor_avg",
         .process_metric = telemetry_client_metrics_sensor_average_value,
     },
