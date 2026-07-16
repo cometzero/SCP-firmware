@@ -12,12 +12,6 @@
 
 #include <arch_interrupt.h>
 
-/*
- * This variable is used to ensure nested calls do not spuriously enable
- * interrupts.
- */
-unsigned int critical_section_nest_level;
-
 FWK_WEAK int platform_init_hook(void *params)
 {
     return FWK_SUCCESS;

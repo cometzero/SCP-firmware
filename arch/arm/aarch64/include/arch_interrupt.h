@@ -12,28 +12,15 @@
 
 #include <arch_reg.h>
 
-/*
- * This variable is used to ensure nested calls do not spuriously enable
- * interrupts.
- */
-extern unsigned int critical_section_nest_level;
-
 /*!
  * \brief Enables global CPU interrupts.
  *
  * \note inline is necessary as this call can be used in performance sensitive
  *     path
  */
-static inline void arch_interrupt_global_enable(unsigned int not_used)
+static inline void arch_interrupt_global_enable(unsigned int flags)
 {
-    /*
-     * Decrement the nesting counter only when in a critical section.
-     */
-    if (critical_section_nest_level > 0) {
-        critical_section_nest_level--;
-    }
-
-    if (critical_section_nest_level == 0) {
+    if ((flags & DAIF_FIQ_MASK) == 0U) {
         __asm__ volatile("msr DAIFClr, %0" ::"i"(DAIF_FIQ) : "memory");
     }
 }
@@ -44,12 +31,14 @@ static inline void arch_interrupt_global_enable(unsigned int not_used)
  * \note inline is necessary as this call can be used in performance sensitive
  *     path
  */
-static inline unsigned int arch_interrupt_global_disable()
+static inline unsigned int arch_interrupt_global_disable(void)
 {
-    __asm__ volatile("msr DAIFSet, %0" ::"i"(DAIF_FIQ) : "memory");
-    critical_section_nest_level++;
+    unsigned long daif;
 
-    return 0;
+    __asm__ volatile("mrs %0, DAIF" : "=r"(daif) : : "memory");
+    __asm__ volatile("msr DAIFSet, %0" ::"i"(DAIF_FIQ) : "memory");
+
+    return (unsigned int)daif;
 }
 
 /*!
