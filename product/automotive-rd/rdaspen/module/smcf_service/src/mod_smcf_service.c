@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
+#include "platform_monitoring_sources.h"
 #include "si0_smcf.h"
 
 #include <si0_cfgd_power_domain.h>
@@ -75,8 +76,13 @@ struct smcf_service_source_cache {
     uint8_t payload[SMCF_SERVICE_SOURCE_PAYLOAD_BYTES];
 };
 
-struct smcf_service_source_ctx {
+/*!
+ * \brief One entry in the service-owned source catalog.
+ */
+struct smcf_service_source_catalog_entry {
+    /*! Descriptor copied to callers through the source API. */
     struct mod_smcf_service_source_desc desc;
+    /*! Runtime cache holding the latest sample for this source. */
     struct smcf_service_source_cache cache;
 };
 
@@ -88,7 +94,7 @@ struct si0_smcf_service_ctx {
     struct amu_api *amu_data_api;
     struct mod_sensor_smcf_drv_multiple_samples_api *sensor_data_api;
     const struct mod_smcf_service_mgi_conf **mgi_conf;
-    struct smcf_service_source_ctx *source_ctx;
+    struct smcf_service_source_catalog_entry *source_catalog;
 } ctx;
 
 static int smcf_service_validate_source_payload_size(
@@ -111,16 +117,8 @@ static int smcf_service_validate_source_payload_size(
     }
 }
 
-/*!
- * \brief Validate that a source index refers to a valid cache entry.
- */
-static int smcf_service_validate_source_idx(uint32_t source_idx)
-{
-    return (source_idx < ctx.source_count) ? FWK_SUCCESS : FWK_E_RANGE;
-}
-
 static bool smcf_service_source_matches_mgi(
-    const struct smcf_service_source_ctx *source,
+    const struct smcf_service_source_catalog_entry *source,
     size_t mgi_idx)
 {
     fwk_id_t smcf_mgi_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_SMCF, mgi_idx);
@@ -129,7 +127,7 @@ static bool smcf_service_source_matches_mgi(
 }
 
 static bool smcf_service_source_matches_mli(
-    const struct smcf_service_source_ctx *source,
+    const struct smcf_service_source_catalog_entry *source,
     size_t mgi_idx,
     size_t mli_idx)
 {
@@ -140,25 +138,80 @@ static bool smcf_service_source_matches_mli(
 }
 
 /*!
- * \brief Translate an MGI/MLI pair into the source index assigned at init.
+ * \brief Return whether a configured platform source ID is in range.
  */
-static int smcf_service_find_source_idx(
-    size_t mgi_idx,
-    size_t mli_idx,
-    uint32_t *source_idx)
+static bool smcf_service_plt_source_id_is_in_range(
+    enum platform_monitoring_source_id plt_source_id)
+{
+    return plt_source_id < PLATFORM_MONITORING_SOURCE_COUNT;
+}
+
+/*!
+ * \brief Return whether a platform source ID already exists in the catalog.
+ */
+static bool smcf_service_plt_source_id_is_duplicate(
+    enum platform_monitoring_source_id plt_source_id,
+    uint32_t source_count)
 {
     uint32_t idx;
 
-    if (source_idx == NULL) {
+    for (idx = 0; idx < source_count; idx++) {
+        if (ctx.source_catalog[idx].desc.plt_source_id == plt_source_id) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/*!
+ * \brief Translate a platform source ID into the private source catalog index.
+ */
+static int smcf_service_find_source_catalog_idx_by_plt_source_id(
+    enum platform_monitoring_source_id plt_source_id,
+    uint32_t *source_catalog_idx)
+{
+    uint32_t idx;
+
+    if (source_catalog_idx == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    if (!smcf_service_plt_source_id_is_in_range(plt_source_id)) {
+        return FWK_E_RANGE;
+    }
+
+    for (idx = 0; idx < ctx.source_count; idx++) {
+        if (ctx.source_catalog[idx].desc.plt_source_id == plt_source_id) {
+            *source_catalog_idx = idx;
+            return FWK_SUCCESS;
+        }
+    }
+
+    return FWK_E_RANGE;
+}
+
+/*!
+ * \brief Translate an MGI/MLI pair into the private source catalog index.
+ */
+static int smcf_service_find_source_catalog_idx_by_mgi_mli(
+    size_t mgi_idx,
+    size_t mli_idx,
+    uint32_t *source_catalog_idx)
+{
+    uint32_t idx;
+
+    if (source_catalog_idx == NULL) {
         return FWK_E_PARAM;
     }
 
     for (idx = 0; idx < ctx.source_count; idx++) {
-        const struct smcf_service_source_ctx *source = &ctx.source_ctx[idx];
+        const struct smcf_service_source_catalog_entry *source =
+            &ctx.source_catalog[idx];
 
         if (smcf_service_source_matches_mgi(source, mgi_idx) &&
             smcf_service_source_matches_mli(source, mgi_idx, mli_idx)) {
-            *source_idx = idx;
+            *source_catalog_idx = idx;
             return FWK_SUCCESS;
         }
     }
@@ -175,10 +228,12 @@ static int smcf_service_find_source_idx(
  */
 static void smcf_service_set_mgi_source_state(size_t mgi_idx, bool enabled)
 {
-    uint32_t source_idx;
+    uint32_t source_catalog_idx;
 
-    for (source_idx = 0; source_idx < ctx.source_count; source_idx++) {
-        struct smcf_service_source_ctx *source = &ctx.source_ctx[source_idx];
+    for (source_catalog_idx = 0; source_catalog_idx < ctx.source_count;
+         source_catalog_idx++) {
+        struct smcf_service_source_catalog_entry *source =
+            &ctx.source_catalog[source_catalog_idx];
 
         if (!smcf_service_source_matches_mgi(source, mgi_idx)) {
             continue;
@@ -205,13 +260,14 @@ static void smcf_service_set_mgi_source_state(size_t mgi_idx, bool enabled)
  */
 static int smcf_service_build_source_catalog(void)
 {
-    uint32_t source_idx;
+    uint32_t source_catalog_idx;
     size_t mgi_idx;
     size_t mli_count;
     int status;
 
     ctx.source_count = 0;
 
+    /* Count all configured MLI streams under all platform MGIs. */
     for (mgi_idx = 0; mgi_idx < ctx.mgi_count; mgi_idx++) {
         status = fwk_module_get_sub_element_count(
             ctx.mgi_conf[mgi_idx]->smcf_mgi_id, &mli_count);
@@ -226,13 +282,18 @@ static int smcf_service_build_source_catalog(void)
         return FWK_SUCCESS;
     }
 
-    ctx.source_ctx =
-        fwk_mm_calloc(ctx.source_count, sizeof(struct smcf_service_source_ctx));
-    if (ctx.source_ctx == NULL) {
+    ctx.source_catalog = fwk_mm_calloc(
+        ctx.source_count, sizeof(struct smcf_service_source_catalog_entry));
+    if (ctx.source_catalog == NULL) {
         return FWK_E_NOMEM;
     }
 
-    source_idx = 0;
+    /*
+     * Validate each MLI configuration and populate the matching catalog entry.
+     * The source_catalog_idx table position is private to this service; clients
+     * use the product-specific plt_source_id stored in the descriptor.
+     */
+    source_catalog_idx = 0;
     for (mgi_idx = 0; mgi_idx < ctx.mgi_count; mgi_idx++) {
         size_t mli_idx;
 
@@ -247,12 +308,16 @@ static int smcf_service_build_source_catalog(void)
             return FWK_E_PARAM;
         }
 
-        for (mli_idx = 0; mli_idx < mli_count; mli_idx++, source_idx++) {
+        for (mli_idx = 0; mli_idx < mli_count;
+             mli_idx++, source_catalog_idx++) {
             const struct mod_smcf_service_mli_conf *mli_cfg =
                 &ctx.mgi_conf[mgi_idx]->mlis[mli_idx];
-            struct smcf_service_source_ctx *source =
-                &ctx.source_ctx[source_idx];
+            struct smcf_service_source_catalog_entry *source =
+                &ctx.source_catalog[source_catalog_idx];
 
+            /* Validate the configured source properties before copying them
+             * into the catalog descriptor.
+             */
             if (mli_cfg->type >= MOD_SMCF_SERVICE_SOURCE_TYPE_COUNT) {
                 FWK_LOG_ERR(MOD_NAME "Configured source type is invalid");
                 return FWK_E_PARAM;
@@ -266,11 +331,31 @@ static int smcf_service_build_source_catalog(void)
                 return status;
             }
 
-            source->desc.source_idx = source_idx;
+            if (!smcf_service_plt_source_id_is_in_range(
+                    mli_cfg->plt_source_id)) {
+                FWK_LOG_ERR(
+                    MOD_NAME "Configured platform source ID is invalid");
+                return FWK_E_PARAM;
+            }
+
+            if (smcf_service_plt_source_id_is_duplicate(
+                    mli_cfg->plt_source_id, source_catalog_idx)) {
+                FWK_LOG_ERR(
+                    MOD_NAME "Configured platform source ID is duplicated");
+                return FWK_E_PARAM;
+            }
+
+            source->desc.plt_source_id = mli_cfg->plt_source_id;
             source->desc.name = (mli_cfg->name != NULL) ?
                 mli_cfg->name :
                 fwk_module_get_element_name(ctx.mgi_conf[mgi_idx]->smcf_mgi_id);
             source->desc.type = mli_cfg->type;
+
+            /*
+             * Keep the SMCF MGI/MLI IDs in the descriptor so refresh code can
+             * reach the backing source without exposing the SMCF topology as
+             * the public client identifier.
+             */
             source->desc.smcf_mgi_id = ctx.mgi_conf[mgi_idx]->smcf_mgi_id;
             source->desc.smcf_mli_id =
                 FWK_ID_SUB_ELEMENT(FWK_MODULE_IDX_SMCF, mgi_idx, mli_idx);
@@ -286,22 +371,24 @@ static int smcf_service_build_source_catalog(void)
  * \brief Copy a cached source payload into the format requested by callers.
  */
 static int smcf_service_get_source_sample(
-    uint32_t source_idx,
+    enum platform_monitoring_source_id plt_source_id,
     struct mod_smcf_service_source_sample *sample)
 {
     int status;
-    const struct smcf_service_source_ctx *source;
+    uint32_t source_catalog_idx;
+    const struct smcf_service_source_catalog_entry *source;
 
     if ((sample == NULL) || (sample->payload == NULL)) {
         return FWK_E_PARAM;
     }
 
-    status = smcf_service_validate_source_idx(source_idx);
+    status = smcf_service_find_source_catalog_idx_by_plt_source_id(
+        plt_source_id, &source_catalog_idx);
     if (status != FWK_SUCCESS) {
         return status;
     }
 
-    source = &ctx.source_ctx[source_idx];
+    source = &ctx.source_catalog[source_catalog_idx];
     if (sample->payload_size_bytes < source->desc.payload_size_bytes) {
         return FWK_E_SIZE;
     }
@@ -326,13 +413,13 @@ static int smcf_service_get_source_sample(
  */
 #ifdef BUILD_HAS_DEBUGGER
 static unsigned int smcf_service_source_mli_idx(
-    const struct smcf_service_source_ctx *source)
+    const struct smcf_service_source_catalog_entry *source)
 {
     return source->desc.smcf_mli_id.sub_element.sub_element_idx;
 }
 
 static void smcf_service_print_cached_source(
-    const struct smcf_service_source_ctx *source)
+    const struct smcf_service_source_catalog_entry *source)
 {
     unsigned int val_idx;
 
@@ -393,7 +480,7 @@ static void smcf_service_print_cached_source(
  * \brief Capture one AMU-backed source into the runtime cache.
  */
 static int smcf_service_capture_amu_source(
-    struct smcf_service_source_ctx *source)
+    struct smcf_service_source_catalog_entry *source)
 {
     uint64_t counter_values[NUM_OF_AMU_COUNTERS];
     int status;
@@ -417,7 +504,7 @@ static int smcf_service_capture_amu_source(
  * \brief Capture one sensor-backed source into the runtime cache.
  */
 static int smcf_service_capture_sensor_source(
-    struct smcf_service_source_ctx *source)
+    struct smcf_service_source_catalog_entry *source)
 {
     uint32_t sensor_values[NUM_OF_SENSOR_VALUES];
     int status;
@@ -447,7 +534,7 @@ static int smcf_service_capture_sensor_source(
  *      path unified.
  */
 static int smcf_service_refresh_source_internal(
-    struct smcf_service_source_ctx *source,
+    struct smcf_service_source_catalog_entry *source,
     bool allow_print)
 {
     int status;
@@ -495,21 +582,23 @@ static int smcf_service_get_source_count(uint32_t *count)
  * \brief Return the descriptor associated with one source.
  */
 static int smcf_service_get_source_desc(
-    uint32_t source_idx,
+    enum platform_monitoring_source_id plt_source_id,
     struct mod_smcf_service_source_desc *desc)
 {
     int status;
+    uint32_t source_catalog_idx;
 
     if (desc == NULL) {
         return FWK_E_PARAM;
     }
 
-    status = smcf_service_validate_source_idx(source_idx);
+    status = smcf_service_find_source_catalog_idx_by_plt_source_id(
+        plt_source_id, &source_catalog_idx);
     if (status != FWK_SUCCESS) {
         return status;
     }
 
-    *desc = ctx.source_ctx[source_idx].desc;
+    *desc = ctx.source_catalog[source_catalog_idx].desc;
     return FWK_SUCCESS;
 }
 
@@ -714,7 +803,7 @@ static int smcf_service_bind(fwk_id_t id, unsigned int round)
 static int smcf_service_process_new_sample(const struct fwk_event *event)
 {
     size_t mgi_idx = (size_t)fwk_id_get_element_idx(event->source_id);
-    uint32_t source_idx;
+    uint32_t source_catalog_idx;
     size_t mli_count;
     int status;
 
@@ -730,13 +819,14 @@ static int smcf_service_process_new_sample(const struct fwk_event *event)
     }
 
     for (size_t mli_idx = 0; mli_idx < mli_count; mli_idx++) {
-        status = smcf_service_find_source_idx(mgi_idx, mli_idx, &source_idx);
+        status = smcf_service_find_source_catalog_idx_by_mgi_mli(
+            mgi_idx, mli_idx, &source_catalog_idx);
         if (status != FWK_SUCCESS) {
             return status;
         }
 
         status = smcf_service_refresh_source_internal(
-            &ctx.source_ctx[source_idx], true);
+            &ctx.source_catalog[source_catalog_idx], true);
         if (status != FWK_SUCCESS) {
             FWK_LOG_ERR(
                 MOD_NAME "Failed to refresh source for MGI %zu MLI %zu",

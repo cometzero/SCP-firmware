@@ -11,6 +11,8 @@
 #ifndef MOD_SMCF_SERVICE_H
 #define MOD_SMCF_SERVICE_H
 
+#include <platform_monitoring_sources.h>
+
 #include <fwk_id.h>
 
 #include <stdbool.h>
@@ -72,8 +74,8 @@ struct mod_smcf_service_debug_api {
  *      from one MGI/MLI combination.
  */
 struct mod_smcf_service_source_desc {
-    /*! Source index assigned by the service at runtime. */
-    uint32_t source_idx;
+    /*! Product-specific platform monitoring source identifier. */
+    enum platform_monitoring_source_id plt_source_id;
 
     /*! Human-readable source name from product configuration. */
     const char *name;
@@ -135,14 +137,14 @@ struct mod_smcf_service_source_api {
     /*! Return the total number of sources exported by the service. */
     int (*get_source_count)(uint32_t *count);
 
-    /*! Copy the descriptor for a specific source. */
+    /*! Copy the descriptor for a platform source ID. */
     int (*get_source_desc)(
-        uint32_t source_idx,
+        enum platform_monitoring_source_id plt_source_id,
         struct mod_smcf_service_source_desc *desc);
 
-    /*! Copy the cached sample and runtime status for a source. */
+    /*! Copy the cached sample and runtime status for a platform source ID. */
     int (*get_source_sample)(
-        uint32_t source_idx,
+        enum platform_monitoring_source_id plt_source_id,
         struct mod_smcf_service_source_sample *sample);
 };
 
@@ -161,6 +163,9 @@ struct mod_smcf_service_mgi_conf {
  * \brief Configuration for one SMCF monitor within an MGI.
  */
 struct mod_smcf_service_mli_conf {
+    /*! Product-specific platform monitoring source identifier. */
+    enum platform_monitoring_source_id plt_source_id;
+
     /*! Source type read through the corresponding low-level driver. */
     enum mod_smcf_service_source_type_idx type;
 

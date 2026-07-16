@@ -77,17 +77,17 @@ The sampling control and debugger-only print path are shown separately:
 
 ### 3.1 Source Catalog
 
-The source catalog is the service inventory exported by `smcf_service`. It
-turns the RD-Aspen MGI/MLI configuration into a flat list that clients can
-enumerate without knowing the platform-specific MGI layout. Each catalog entry
-represents one configured MGI/MLI stream and gives that stream a `source_idx`
-that remains unchanged for the lifetime of the firmware runtime.
+The source catalog is owned and exported by `smcf_service`. It
+turns the RD-Aspen MGI/MLI configuration into platform monitoring sources that
+clients can use without knowing the platform-specific MGI layout. Each catalog
+entry represents one configured MGI/MLI stream and is identified publicly by a
+product-specific platform source ID.
 
-Clients use the catalog in two steps. First, they call `get_source_count()` and
-`get_source_desc()` to discover the available sources, their names, types,
-payload sizes, and backing SMCF IDs. Then they keep their own mapping from
-client data objects to `source_idx` and use that index with `get_source_sample()`
-whenever they need the latest cached payload.
+Clients use the catalog with platform source IDs defined by RD-Aspen product
+configuration. They call `get_source_desc()` with a source ID to
+discover the source name, type, payload size, and backing SMCF IDs. They use
+the same source ID with `get_source_sample()` whenever they need
+the latest cached payload.
 
 The catalog is built once after all module element configuration has been
 registered. It is owned by `smcf_service`; clients receive descriptor copies,
@@ -97,19 +97,19 @@ not pointers to service-owned catalog entries.
 
 The current RD-Aspen configuration exports five sources:
 
-| Source name | Backing data | Type |
-| --- | --- | --- |
-| `smd-sensor` | SMD expansion MGI/MLI | Sensor |
-| `cluster0-amu` | AP cluster 0 MGI/MLI | AMU |
-| `cluster1-amu` | AP cluster 1 MGI/MLI | AMU |
-| `cluster2-amu` | AP cluster 2 MGI/MLI | AMU |
-| `cluster3-amu` | AP cluster 3 MGI/MLI | AMU |
+| Source ID | Source name | Backing data | Type |
+| --- | --- | --- | --- |
+| `PLATFORM_MONITORING_SOURCE_SMD_SENSOR` | `smd-sensor` | SMD expansion MGI/MLI | Sensor |
+| `PLATFORM_MONITORING_SOURCE_AP_CL0_AMU` | `ap-cluster0-amu` | AP Cluster 0 MGI/MLI | AMU |
+| `PLATFORM_MONITORING_SOURCE_AP_CL1_AMU` | `ap-cluster1-amu` | AP Cluster 1 MGI/MLI | AMU |
+| `PLATFORM_MONITORING_SOURCE_AP_CL2_AMU` | `ap-cluster2-amu` | AP Cluster 2 MGI/MLI | AMU |
+| `PLATFORM_MONITORING_SOURCE_AP_CL3_AMU` | `ap-cluster3-amu` | AP Cluster 3 MGI/MLI | AMU |
 
 ### 3.3 Source Descriptor
 
 Each source descriptor contains:
 
-- `source_idx`: source index assigned when the catalog is built
+- `plt_source_id`: product-specific platform monitoring source identifier
 - `name`: human-readable source name from product configuration
 - `type`: AMU or Sensor
 - `smcf_mgi_id`: backing SMCF MGI element ID
@@ -130,6 +130,7 @@ struct mod_smcf_service_mgi_conf {
 };
 
 struct mod_smcf_service_mli_conf {
+    enum platform_monitoring_source_id plt_source_id;
     enum mod_smcf_service_source_type_idx type;
     const char *name;
     size_t payload_size_bytes;
@@ -142,7 +143,8 @@ Configuration members:
 | Member | Description |
 | --- | --- |
 | `smcf_mgi_id` | Backing SMCF MGI element ID. |
-| `mlis` | Per-MLI source configuration array for the MGI. |
+| `mlis` | Array of MLI entries exported as platform monitoring sources. |
+| `plt_source_id` | Product-specific platform monitoring source ID assigned to this MLI. |
 | `type` | Source type used to select the AMU or Sensor refresh path. |
 | `name` | Source name assigned by product configuration. |
 | `payload_size_bytes` | Number of payload bytes copied for this source. |
@@ -228,10 +230,10 @@ The source API is the preferred interface for generic `<client>` modules:
 struct mod_smcf_service_source_api {
     int (*get_source_count)(uint32_t *count);
     int (*get_source_desc)(
-        uint32_t source_idx,
+        enum platform_monitoring_source_id plt_source_id,
         struct mod_smcf_service_source_desc *desc);
     int (*get_source_sample)(
-        uint32_t source_idx,
+        enum platform_monitoring_source_id plt_source_id,
         struct mod_smcf_service_source_sample *sample);
 };
 ```
@@ -385,7 +387,7 @@ that cache. Instead, it passes a caller-owned buffer to `get_source_sample()`.
 
 The function validates:
 
-1. `source_idx` identifies a valid source.
+1. `plt_source_id` identifies a valid platform monitoring source.
 2. `sample` is not `NULL`.
 3. `sample->payload` is not `NULL`.
 4. `sample->payload_size_bytes` is large enough for the source payload.
@@ -437,10 +439,9 @@ to bind to it and map service sources into the client's own data model.
 A typical `<client>` should:
 
 1. Bind to `MOD_SMCF_SERVICE_API_IDX_SOURCE`.
-2. Call `get_source_count()`.
-3. Call `get_source_desc()` for each source.
-4. Build a local mapping from client data objects to assigned `source_idx`
-   values.
+2. Use the product source IDs required by the client data objects.
+3. Call `get_source_desc()` for each required source ID.
+4. Build a local mapping from client data objects to `plt_source_id` values.
 5. Allocate payload buffers sized from `payload_size_bytes`.
 6. Call `get_source_sample()` when it needs a source snapshot.
 7. Use `valid`, `enabled`, `sequence`, and `timestamp_enabled` before
@@ -570,9 +571,10 @@ fwk_module_bind(
     &source_api);
 
 source_api->get_source_count(&source_count);
-source_api->get_source_desc(0, &desc);
+source_api->get_source_desc(PLATFORM_MONITORING_SOURCE_SMD_SENSOR, &desc);
 
 sample.payload = payload;
 sample.payload_size_bytes = sizeof(payload);
-source_api->get_source_sample(0, &sample);
+source_api->get_source_sample(
+    PLATFORM_MONITORING_SOURCE_SMD_SENSOR, &sample);
 ```

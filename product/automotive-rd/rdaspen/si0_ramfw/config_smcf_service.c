@@ -6,6 +6,7 @@
  */
 
 #include "platform_core.h"
+#include "platform_monitoring_sources.h"
 #include "si0_irq.h"
 #include "si0_mmap.h"
 #include "smcf_utils.h"
@@ -36,6 +37,7 @@ static const struct fwk_element element_table[SI0_SMCF_MGI_IDX_COUNT+1] = {
             .mlis = (struct mod_smcf_service_mli_conf[]) {
                 [SI0_SMCF_SMD_SMCF_EXPANSION_MGI_MLI_IDX_0] =
                     {
+                        .plt_source_id = PLATFORM_MONITORING_SOURCE_SMD_SENSOR,
                         .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_SENSOR,
                         .name = "smd-sensor",
                         .payload_size_bytes =
@@ -56,8 +58,9 @@ static const struct fwk_element element_table[SI0_SMCF_MGI_IDX_COUNT+1] = {
             .mlis = (struct mod_smcf_service_mli_conf[]) {
                 [SI0_SMCF_AP_CLUSTER_MGI_MLI_IDX_0] =
                     {
+                        .plt_source_id = PLATFORM_MONITORING_SOURCE_AP_CL0_AMU,
                         .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_AMU,
-                        .name = "cluster0-amu",
+                        .name = "ap-cluster0-amu",
                         .payload_size_bytes =
                             NUM_OF_AMU_COUNTERS *
                             MOD_SMCF_SERVICE_AMU_COUNTER_VALUE_SIZE,
@@ -76,8 +79,9 @@ static const struct fwk_element element_table[SI0_SMCF_MGI_IDX_COUNT+1] = {
             .mlis = (struct mod_smcf_service_mli_conf[]) {
                 [SI0_SMCF_AP_CLUSTER_MGI_MLI_IDX_0] =
                     {
+                        .plt_source_id = PLATFORM_MONITORING_SOURCE_AP_CL1_AMU,
                         .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_AMU,
-                        .name = "cluster1-amu",
+                        .name = "ap-cluster1-amu",
                         .payload_size_bytes =
                             NUM_OF_AMU_COUNTERS *
                             MOD_SMCF_SERVICE_AMU_COUNTER_VALUE_SIZE,
@@ -96,8 +100,9 @@ static const struct fwk_element element_table[SI0_SMCF_MGI_IDX_COUNT+1] = {
             .mlis = (struct mod_smcf_service_mli_conf[]) {
                 [SI0_SMCF_AP_CLUSTER_MGI_MLI_IDX_0] =
                     {
+                        .plt_source_id = PLATFORM_MONITORING_SOURCE_AP_CL2_AMU,
                         .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_AMU,
-                        .name = "cluster2-amu",
+                        .name = "ap-cluster2-amu",
                         .payload_size_bytes =
                             NUM_OF_AMU_COUNTERS *
                             MOD_SMCF_SERVICE_AMU_COUNTER_VALUE_SIZE,
@@ -116,8 +121,9 @@ static const struct fwk_element element_table[SI0_SMCF_MGI_IDX_COUNT+1] = {
             .mlis = (struct mod_smcf_service_mli_conf[]) {
                 [SI0_SMCF_AP_CLUSTER_MGI_MLI_IDX_0] =
                     {
+                        .plt_source_id = PLATFORM_MONITORING_SOURCE_AP_CL3_AMU,
                         .type = MOD_SMCF_SERVICE_SOURCE_TYPE_IDX_AMU,
-                        .name = "cluster3-amu",
+                        .name = "ap-cluster3-amu",
                         .payload_size_bytes =
                             NUM_OF_AMU_COUNTERS *
                             MOD_SMCF_SERVICE_AMU_COUNTER_VALUE_SIZE,
