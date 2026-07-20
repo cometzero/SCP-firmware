@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2015-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2015-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -162,6 +162,39 @@ static void scmi_sys_power_state_notify(fwk_id_t service_id,
             &return_values, sizeof(return_values));
     }
 }
+
+static int scmi_sys_power_notify_cold_reset(void)
+{
+    unsigned int i;
+    fwk_id_t service_id;
+    bool notified = false;
+    struct scmi_sys_power_state_notifier notification = {
+        .agent_id = MOD_SCMI_PLATFORM_ID,
+        .system_state = SCMI_SYSTEM_STATE_COLD_RESET,
+        .flags = 0U,
+    };
+
+    for (i = 0U; i < scmi_sys_power_ctx.agent_count; i++) {
+        service_id = scmi_sys_power_ctx.system_power_notifications[i];
+        if (fwk_id_is_equal(service_id, FWK_ID_NONE)) {
+            continue;
+        }
+
+        scmi_sys_power_ctx.scmi_api->notify(
+            service_id,
+            MOD_SCMI_PROTOCOL_ID_SYS_POWER,
+            SCMI_SYS_POWER_STATE_SET_NOTIFY,
+            &notification,
+            sizeof(notification));
+        notified = true;
+    }
+
+    return notified ? FWK_SUCCESS : FWK_E_STATE;
+}
+
+static const struct mod_scmi_system_power_reset_api scmi_sys_power_reset_api = {
+    .notify_cold_reset = scmi_sys_power_notify_cold_reset,
+};
 #endif
 
 static void graceful_timer_callback(uintptr_t mod_scmi_system_state)
@@ -791,17 +824,30 @@ static int scmi_sys_power_bind(fwk_id_t id, unsigned int round)
 static int scmi_sys_power_process_bind_request(fwk_id_t source_id,
     fwk_id_t _target_id, fwk_id_t api_id, const void **api)
 {
-    if (!fwk_id_is_equal(source_id, FWK_ID_MODULE(FWK_MODULE_IDX_SCMI))) {
-        return FWK_E_ACCESS;
-    }
+    switch (fwk_id_get_api_idx(api_id)) {
+    case MOD_SCMI_SYSTEM_POWER_API_IDX_PROTOCOL:
+        if (!fwk_id_is_equal(source_id, FWK_ID_MODULE(FWK_MODULE_IDX_SCMI))) {
+            return FWK_E_ACCESS;
+        }
 
-    *api = &scmi_sys_power_mod_scmi_to_protocol;
+        *api = &scmi_sys_power_mod_scmi_to_protocol;
+        break;
+
+#ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    case MOD_SCMI_SYSTEM_POWER_API_IDX_RESET:
+        *api = &scmi_sys_power_reset_api;
+        break;
+#endif
+
+    default:
+        return FWK_E_PARAM;
+    }
 
     return FWK_SUCCESS;
 }
 
 const struct fwk_module module_scmi_system_power = {
-    .api_count = 1,
+    .api_count = MOD_SCMI_SYSTEM_POWER_API_IDX_COUNT,
     .type = FWK_MODULE_TYPE_PROTOCOL,
     .init = scmi_sys_power_init,
     .bind = scmi_sys_power_bind,

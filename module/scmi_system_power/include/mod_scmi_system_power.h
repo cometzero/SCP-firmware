@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2015-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2015-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -33,6 +33,35 @@ enum mod_scmi_system_view {
     MOD_SCMI_SYSTEM_VIEW_FULL,
 
     MOD_SCMI_SYSTEM_VIEW_COUNT,
+};
+
+/*!
+ * \brief API indices.
+ */
+enum mod_scmi_system_power_api_idx {
+    /*! SCMI protocol API. */
+    MOD_SCMI_SYSTEM_POWER_API_IDX_PROTOCOL,
+
+#ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    /*! Platform-originated reset notification API. */
+    MOD_SCMI_SYSTEM_POWER_API_IDX_RESET,
+#endif
+
+    /*! Number of exposed APIs. */
+    MOD_SCMI_SYSTEM_POWER_API_IDX_COUNT,
+};
+
+/*!
+ * \brief Platform-originated reset notification API.
+ */
+struct mod_scmi_system_power_reset_api {
+    /*!
+     * \brief Notify subscribed agents of a cold reset.
+     *
+     * \retval ::FWK_SUCCESS The notification was sent.
+     * \retval ::FWK_E_STATE No agent is subscribed to notifications.
+     */
+    int (*notify_cold_reset)(void);
 };
 
 /*!
