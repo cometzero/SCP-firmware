@@ -419,9 +419,11 @@ static int32_t handle_node_record(
     uintptr_t node_base,
     bool ns)
 {
+    int reset_status;
     int status;
     struct cmn_s3_node_ras_reg *ras_reg = get_node_ras_reg(node_base);
     uint64_t record[CPER_RAS_NODE_ERROR_REGISTERS_COUNT];
+    bool ueu;
 
     if (node_name == NULL) {
         return FWK_E_PARAM;
@@ -433,6 +435,12 @@ static int32_t handle_node_record(
     }
 
     log_node_record(node_name, ldid, ns, record);
+    ueu = ((record[ARM_RAS_ERROR_REG_INDEX_STATUS] & CMN_S3_ERRSTATUS_UE) !=
+           0U) &&
+        (((record[ARM_RAS_ERROR_REG_INDEX_STATUS] &
+           ARM_ERROR_STATUS_UET_MASK) >>
+          ARM_ERROR_STATUS_UET_BIT) == ARM_ERROR_STATUS_UET_UEU);
+
     if (ns) {
         status = generate_cper_for_record(record);
     } else {
@@ -449,6 +457,22 @@ static int32_t handle_node_record(
     } else {
         ras_reg->ERRSTATUS = record[ARM_RAS_ERROR_REG_INDEX_STATUS] &
             ~CMN_S3_ERRSTATUS_SERR_MASK;
+    }
+
+    if (ueu) {
+        FWK_LOG_CRIT(
+            CMN_S3_RAS_NAME "%s LDID=%u %s UEU detected, requesting cold reset",
+            node_name,
+            ldid,
+            ns ? "NS" : "Root");
+
+        reset_status = mod_ras_request_cold_reset();
+        if (reset_status != FWK_SUCCESS) {
+            FWK_LOG_ERR(
+                CMN_S3_RAS_NAME "cold reset request failed status=%d",
+                reset_status);
+            return reset_status;
+        }
     }
 
     return status;

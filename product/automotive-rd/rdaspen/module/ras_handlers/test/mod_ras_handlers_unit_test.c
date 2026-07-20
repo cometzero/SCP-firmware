@@ -53,6 +53,18 @@ static int bind_callback(
         TEST_ASSERT_EQUAL_PTR(&ras_ctx.cmn_ras_api, api);
         break;
 
+    case 2:
+        TEST_ASSERT_EQUAL_UINT(FWK_ID_TYPE_MODULE, target_id.common.type);
+        TEST_ASSERT_EQUAL_UINT(
+            FWK_MODULE_IDX_SCMI_SYSTEM_POWER, target_id.common.module_idx);
+        TEST_ASSERT_EQUAL_UINT(FWK_ID_TYPE_API, api_id.common.type);
+        TEST_ASSERT_EQUAL_UINT(
+            FWK_MODULE_IDX_SCMI_SYSTEM_POWER, api_id.common.module_idx);
+        TEST_ASSERT_EQUAL_UINT(
+            MOD_SCMI_SYSTEM_POWER_API_IDX_RESET, api_id.api.api_idx);
+        TEST_ASSERT_EQUAL_PTR(&system_power_reset_api, api);
+        break;
+
     default:
         TEST_FAIL_MESSAGE("Unexpected fwk_module_bind call");
         break;

@@ -52,13 +52,13 @@ static int32_t ras_process_bind_request(
     fwk_id_t api_id,
     const void **api);
 
-static int32_t ras_take_snapshot_and_clear_status(
-    struct mod_fmu_fault_notification_params *params,
-    bool *proc_in_progress);
-
 static int32_t ras_process_event(
     const struct fwk_event *event,
     struct fwk_event *resp_event);
+
+static int32_t ras_take_snapshot_and_clear_status(
+    struct mod_fmu_fault_notification_params *params,
+    bool *proc_in_progress);
 
 static const struct mod_ras_api ras_api = {
     .take_snapshot_and_clear_status = ras_take_snapshot_and_clear_status,
@@ -440,6 +440,19 @@ static int32_t ras_handler_bind(fwk_id_t id, uint32_t round)
     if (status != FWK_SUCCESS) {
         FWK_LOG_WARN(
             MOD_NAME "CMN RAS API bind failed with status = %d", status);
+        return status;
+    }
+
+    status = fwk_module_bind(
+        FWK_ID_MODULE(FWK_MODULE_IDX_SCMI_SYSTEM_POWER),
+        FWK_ID_API(
+            FWK_MODULE_IDX_SCMI_SYSTEM_POWER,
+            MOD_SCMI_SYSTEM_POWER_API_IDX_RESET),
+        &system_power_reset_api);
+    if (status != FWK_SUCCESS) {
+        FWK_LOG_WARN(
+            MOD_NAME "SCMI system power API bind failed with status = %d",
+            status);
         return status;
     }
 
