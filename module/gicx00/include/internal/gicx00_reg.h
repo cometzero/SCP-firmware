@@ -57,6 +57,7 @@
 #define ICC_SRE_DIB    FWK_BIT(2)
 #define ICC_SRE_ENABLE FWK_BIT(3)
 
+#define ICC_IGRPEN0_DISABLE 0x00
 #define ICC_IGRPEN0_ENABLE FWK_BIT(0)
 
 #define ICC_PMR_MAX 0xFFu

@@ -191,6 +191,7 @@ int32_t process_active_gict_records(struct gic_context *gic_ctx)
         cper_input.type = CPER_TYPE_ARM_RAS_NODE;
         cper_input.power_status = 0x00;
         cper_input.component_type = CPER_RAS_COMPONENT_TYPE_GIC_ERROR;
+        cper_input.record_id = record_id;
 
         if ((cper_input.buffer == NULL) ||
             (cper_input.buffer_size != sizeof(cper_record_t))) {

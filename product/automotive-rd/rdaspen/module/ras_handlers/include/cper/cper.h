@@ -97,6 +97,9 @@ typedef struct cper_input_data {
     cper_ras_component_type_t component_type; /* relevant only for RAS node */
     uint8_t
         power_status; /* relevant only for ARMCPU should be taken from PPU */
+    uint8_t
+        record_id; /* relevant only for ARM RAS NODE indicates the record id*/
+
 } cper_generate_params_t;
 
 /*!

@@ -30,6 +30,7 @@ extern int32_t cper_generate_ras_node(
     cper_record_t *cper_record,
     const uint64_t *error_records,
     size_t num_error_records,
+    uint8_t record_id,
     cper_ras_component_type_t component_type);
 
 /*!
@@ -140,6 +141,7 @@ int cper_generate(cper_generate_params_t params)
             cper_record,
             params.error_records,
             params.num_error_records,
+            params.record_id,
             params.component_type);
 
     default:

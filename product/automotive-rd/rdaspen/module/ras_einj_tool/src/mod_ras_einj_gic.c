@@ -281,7 +281,7 @@ static int32_t validate_cli_params(const struct einj_gic_cli_params *params)
 
         if (params->iterations > 1) {
             cli_printf(NONE, "iterations param is not supported for SI GIC\n");
-            return FWK_E_PARAM;    
+            return FWK_E_PARAM;
         }
     }
 

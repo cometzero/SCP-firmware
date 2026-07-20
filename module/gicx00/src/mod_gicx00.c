@@ -135,8 +135,23 @@ static int gicx00_init(
     return FWK_SUCCESS;
 }
 
+static int gicx00_stop(fwk_id_t id)
+{
+    (void)id;
+
+    /* Disable Group 0 interrupt delivery before the SI GIC is reset. */
+    write_igrpen0_el1(ICC_IGRPEN0_DISABLE);
+#ifndef BUILD_TESTS
+    BARRIER_DSYNC_FENCE_FULL();
+    BARRIER_ISYNC_FENCE_FULL();
+#endif
+
+    return FWK_SUCCESS;
+}
+
 /* Module description */
 const struct fwk_module module_gicx00 = {
     .type = FWK_MODULE_TYPE_DRIVER,
     .init = gicx00_init,
+    .stop = gicx00_stop,
 };

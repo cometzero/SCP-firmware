@@ -184,6 +184,7 @@ int32_t ap_cpu_intr_handler(const struct mod_ras_isr_desc *desc)
         (sizeof(struct ext_cpu_ras_cluster_regs) / sizeof(uint64_t));
     cper_input.type = CPER_TYPE_ARM_PROCESSOR;
     cper_input.power_status = power_status;
+    cper_input.record_id = 0x00;
 
     if ((cper_input.buffer == NULL) ||
         (cper_input.buffer_size != sizeof(cper_record_t))) {

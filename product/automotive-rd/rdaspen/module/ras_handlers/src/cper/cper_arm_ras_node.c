@@ -18,6 +18,7 @@ int32_t cper_generate_ras_node(
     cper_record_t *cper_record,
     const uint64_t *error_records,
     size_t num_error_records,
+    uint8_t record_id,
     cper_ras_component_type_t component_type)
 {
     uint64_t *err_offset;
@@ -38,6 +39,7 @@ int32_t cper_generate_ras_node(
         CPER_RAS_SYNDROME_ARR_MAX;
     cper_record->arm_node_section.err_syndrome_arr_offset =
         offsetof(arm_ras_node_section_t, error_syndrome);
+    cper_record->arm_node_section.error_syndrome.error_record_index = record_id;
 
     /* copy the error records*/
     memcpy(

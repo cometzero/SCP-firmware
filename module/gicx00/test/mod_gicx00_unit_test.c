@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2024-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -90,11 +90,26 @@ void test_mod_gicx00_init(void)
     TEST_ASSERT_EQUAL(irouter, 0x7);
 }
 
+void test_mod_gicx00_stop(void)
+{
+    fwk_id_t id;
+    int status;
+
+    id = FWK_ID_MODULE(FWK_MODULE_IDX_GICX00);
+
+    write_igrpen0_el1_Expect(ICC_IGRPEN0_DISABLE);
+
+    status = gicx00_stop(id);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+}
+
 int template_test_main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_mod_gicx00_init);
     RUN_TEST(test_mod_gicx00_init_gic720ae);
+    RUN_TEST(test_mod_gicx00_stop);
+
     return UNITY_END();
 }
 
