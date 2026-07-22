@@ -11,6 +11,7 @@
 
 #include <fwk_module.h>
 
+#define AP_CMN_PMU_IRQ          49
 #define AP_NS_TIMER_IRQ         81
 #define AP_NS_WDOG_IRQ          82
 #define AP_NS_UART_IRQ          84
@@ -101,6 +102,7 @@ static const struct mod_gicx00_multiview_redistributor_map
 /* Application Processor SPI to view mapping table */
 static const struct mod_gicx00_multiview_spi_map ap_spi_map[] = {
     /* Application Processor SPI for view 1 */
+    { AP_CMN_PMU_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
     { AP_NS_TIMER_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
     { AP_NS_WDOG_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
     { AP_NS_UART_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
