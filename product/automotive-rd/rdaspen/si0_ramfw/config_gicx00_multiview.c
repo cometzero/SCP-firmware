@@ -11,28 +11,29 @@
 
 #include <fwk_module.h>
 
-#define AP_CMN_PMU_IRQ          49
-#define AP_NS_TIMER_IRQ         81
-#define AP_NS_WDOG_IRQ          82
-#define AP_NS_UART_IRQ          84
-#define AP_CPU_RAS_FFH_IRQ      89
-#define AP_SCP_RAS_FFH_IRQ      90
-#define AP_SMMU_NS_COMBINED_IRQ 100
-#define AP_MHU3_AP2SI0_NS_IRQ   144
-#define AP_MHU3_SI02AP_NS_IRQ   145
-#define AP_MHU3_AP2SI1_NS_IRQ   152
-#define AP_MHU3_SI12AP_NS_IRQ   153
-#define AP_CLUSTER0_DSU_PMU_IRQ 216
-#define AP_CLUSTER1_DSU_PMU_IRQ 217
-#define AP_CLUSTER2_DSU_PMU_IRQ 218
-#define AP_CLUSTER3_DSU_PMU_IRQ 219
-#define AP_VIRTIO_BLOCK_0_IRQ   289
-#define AP_VIRTIO_BLOCK_1_IRQ   290
-#define AP_VIRTIO_BLOCK_2_IRQ   291
-#define AP_VIRTIO_BLOCK_3_IRQ   292
-#define AP_VIRTIO_NET_IRQ       293
-#define AP_VIRTIO_RNG_IRQ       295
-#define AP_RTC_IRQ              300
+#define AP_CMN_PMU_IRQ               49
+#define AP_NS_TIMER_IRQ              81
+#define AP_NS_WDOG_IRQ               82
+#define AP_NS_UART_IRQ               84
+#define AP_CPU_RAS_FFH_IRQ           89
+#define AP_SCP_RAS_FFH_IRQ           90
+#define AP_SMMU_PMCG_NS_COMBINED_IRQ 96
+#define AP_SMMU_NS_COMBINED_IRQ      100
+#define AP_MHU3_AP2SI0_NS_IRQ        144
+#define AP_MHU3_SI02AP_NS_IRQ        145
+#define AP_MHU3_AP2SI1_NS_IRQ        152
+#define AP_MHU3_SI12AP_NS_IRQ        153
+#define AP_CLUSTER0_DSU_PMU_IRQ      216
+#define AP_CLUSTER1_DSU_PMU_IRQ      217
+#define AP_CLUSTER2_DSU_PMU_IRQ      218
+#define AP_CLUSTER3_DSU_PMU_IRQ      219
+#define AP_VIRTIO_BLOCK_0_IRQ        289
+#define AP_VIRTIO_BLOCK_1_IRQ        290
+#define AP_VIRTIO_BLOCK_2_IRQ        291
+#define AP_VIRTIO_BLOCK_3_IRQ        292
+#define AP_VIRTIO_NET_IRQ            293
+#define AP_VIRTIO_RNG_IRQ            295
+#define AP_RTC_IRQ                   300
 
 /* Safety Island Cluster redistributor to view mapping table */
 static const struct mod_gicx00_multiview_redistributor_map
@@ -108,6 +109,7 @@ static const struct mod_gicx00_multiview_spi_map ap_spi_map[] = {
     { AP_NS_UART_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
     { AP_CPU_RAS_FFH_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
     { AP_SCP_RAS_FFH_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
+    { AP_SMMU_PMCG_NS_COMBINED_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
     { AP_SMMU_NS_COMBINED_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
     { AP_MHU3_AP2SI0_NS_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
     { AP_MHU3_SI02AP_NS_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
