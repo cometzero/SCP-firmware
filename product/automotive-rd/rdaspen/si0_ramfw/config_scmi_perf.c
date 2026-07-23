@@ -9,6 +9,7 @@
 #include "si0_cfgd_scmi.h"
 #include "si0_cfgd_timer.h"
 #include "si0_cfgd_transport.h"
+#include "si0_scmi_perf.h"
 
 #include <internal/scmi_perf.h>
 #include <si0_mmap.h>
@@ -24,6 +25,11 @@
 static const struct mod_scmi_perf_domain_config
     domains[DVFS_ELEMENT_IDX_COUNT] = {
         [DVFS_ELEMENT_IDX_CLUSTER0] = {
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+            .qos_domain_id = FWK_ID_ELEMENT_INIT(
+                FWK_MODULE_IDX_SCMI_PERF_QOS_DOMAIN,
+                SCMI_PERF_QOS_DOMAIN_IDX_CLUSTER0),
+#endif
 #ifdef BUILD_HAS_SCMI_PERF_FAST_CHANNELS
          .fch_config = (struct scmi_perf_fch_config[]) {
             [MOD_SCMI_PERF_FAST_CHANNEL_LEVEL_SET] =
@@ -39,6 +45,11 @@ static const struct mod_scmi_perf_domain_config
 #endif
         },
         [DVFS_ELEMENT_IDX_CLUSTER1] = {
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+            .qos_domain_id = FWK_ID_ELEMENT_INIT(
+                FWK_MODULE_IDX_SCMI_PERF_QOS_DOMAIN,
+                SCMI_PERF_QOS_DOMAIN_IDX_CLUSTER1),
+#endif
 #ifdef BUILD_HAS_SCMI_PERF_FAST_CHANNELS
          .fch_config = (struct scmi_perf_fch_config[]) {
             [MOD_SCMI_PERF_FAST_CHANNEL_LEVEL_SET] =
@@ -54,6 +65,11 @@ static const struct mod_scmi_perf_domain_config
 #endif
         },
         [DVFS_ELEMENT_IDX_CLUSTER2] = {
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+            .qos_domain_id = FWK_ID_ELEMENT_INIT(
+                FWK_MODULE_IDX_SCMI_PERF_QOS_DOMAIN,
+                SCMI_PERF_QOS_DOMAIN_IDX_CLUSTER2),
+#endif
 #ifdef BUILD_HAS_SCMI_PERF_FAST_CHANNELS
          .fch_config = (struct scmi_perf_fch_config[]) {
             [MOD_SCMI_PERF_FAST_CHANNEL_LEVEL_SET] =
@@ -69,6 +85,11 @@ static const struct mod_scmi_perf_domain_config
 #endif
         },
         [DVFS_ELEMENT_IDX_CLUSTER3] = {
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+            .qos_domain_id = FWK_ID_ELEMENT_INIT(
+                FWK_MODULE_IDX_SCMI_PERF_QOS_DOMAIN,
+                SCMI_PERF_QOS_DOMAIN_IDX_CLUSTER3),
+#endif
 #ifdef BUILD_HAS_SCMI_PERF_FAST_CHANNELS
          .fch_config = (struct scmi_perf_fch_config[]) {
             [MOD_SCMI_PERF_FAST_CHANNEL_LEVEL_SET] =

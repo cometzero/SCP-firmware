@@ -94,7 +94,7 @@ int version_handler_respond_callback(
     return_values = (struct scmi_protocol_version_p2a *)payload;
 
     TEST_ASSERT_EQUAL((int32_t)SCMI_SUCCESS, return_values->status);
-    TEST_ASSERT_EQUAL(SCMI_PROTOCOL_VERSION_PERF_V4, return_values->version);
+    TEST_ASSERT_EQUAL(SCMI_PROTOCOL_VERSION_PERF_V4_1, return_values->version);
 
     return FWK_SUCCESS;
 }

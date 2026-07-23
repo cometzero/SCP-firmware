@@ -28,6 +28,7 @@
 #define SCMI_PROTOCOL_VERSION_PERF_V2 UINT32_C(0x20000)
 #define SCMI_PROTOCOL_VERSION_PERF_V3 UINT32_C(0x30000)
 #define SCMI_PROTOCOL_VERSION_PERF_V4 UINT32_C(0x40000)
+#define SCMI_PROTOCOL_VERSION_PERF_V4_1 UINT32_C(0x40001)
 
 #define SCMI_PERF_SUPPORTS_STATS_SHARED_MEM_REGION  0
 #define SCMI_PERF_STATS_SHARED_MEM_REGION_ADDR_LOW  0
@@ -252,6 +253,16 @@ struct scmi_perf_domain_attributes_p2a {
     uint32_t sustained_freq;
     uint32_t sustained_perf_level;
     uint8_t name[DOMAIN_NAME_LEGACY_MAX_LENGTH];
+};
+
+struct scmi_perf_qos_capability_subtypes_a2p {
+    uint32_t domain_id;
+    uint32_t capability_type;
+};
+
+struct scmi_perf_qos_capability_subtypes_p2a {
+    int32_t status;
+    uint32_t capability_subtypes;
 };
 
 /*

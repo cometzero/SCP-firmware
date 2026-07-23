@@ -26,6 +26,9 @@
 
 #include <mod_dvfs.h>
 #include <mod_scmi_perf.h>
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+#    include <mod_scmi_perf_qos_domain.h>
+#endif
 
 #include <fwk_element.h>
 #include <fwk_macros.h>
@@ -80,6 +83,43 @@ static const struct mod_dvfs_domain_api dvfs_domain_api = {
     .set_level = mod_dvfs_domain_api_set_level,
 };
 
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+
+#    define TEST_QOS_CAPABILITY_COUNT 3U
+
+static struct mod_qos_domain_capability
+    test_qos_capabilities[TEST_QOS_CAPABILITY_COUNT];
+
+static size_t test_qos_capability_count;
+static int32_t expected_qos_status;
+static uint32_t expected_qos_subtypes;
+
+static int test_qos_get_capability_by_idx(
+    fwk_id_t domain_id,
+    size_t capability_idx,
+    struct mod_qos_domain_capability *capability_config)
+{
+    (void)domain_id;
+
+    if (capability_config == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    if (capability_idx >= test_qos_capability_count) {
+        return FWK_E_RANGE;
+    }
+
+    *capability_config = test_qos_capabilities[capability_idx];
+
+    return FWK_SUCCESS;
+}
+
+static const struct mod_qos_domain_discovery_api test_qos_discovery_api = {
+    .get_capability_by_idx = test_qos_get_capability_by_idx,
+};
+
+#endif
+
 char *name = "Test Name";
 char *extended_name = "Test Domain Name Greater Than Sixteen Bytes";
 
@@ -101,6 +141,14 @@ void setUp(void)
     memset(perf_ops_table, 0, sizeof(perf_ops_table));
     test_agent_id_value = TEST_SCMI_AGENT_IDX_0;
     level_id_return_count = 0U;
+
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    scmi_perf_ctx.qos_domain_discovery_api = NULL;
+    memset(test_qos_capabilities, 0, sizeof(test_qos_capabilities));
+    test_qos_capability_count = 0U;
+    expected_qos_status = (int32_t)SCMI_SUCCESS;
+    expected_qos_subtypes = 0U;
+#endif
 
     for (i = 0; i < FWK_ARRAY_SIZE(perf_ops_table); i++) {
         perf_ops_table[i].service_id = FWK_ID_NONE;
@@ -155,7 +203,7 @@ int version_handler_respond_callback(
     return_values = (struct scmi_protocol_version_p2a *)payload;
 
     TEST_ASSERT_EQUAL((int32_t)SCMI_SUCCESS, return_values->status);
-    TEST_ASSERT_EQUAL(SCMI_PROTOCOL_VERSION_PERF_V4, return_values->version);
+    TEST_ASSERT_EQUAL(SCMI_PROTOCOL_VERSION_PERF_V4_1, return_values->version);
 
     return FWK_SUCCESS;
 }
@@ -684,6 +732,141 @@ void utest_scmi_perf_domain_name_get_handler_invalid_param(void)
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
+
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+
+static int qos_capability_subtypes_respond_callback(
+    fwk_id_t service_id,
+    const void *payload,
+    size_t size,
+    int NumCalls)
+{
+    const struct scmi_perf_qos_capability_subtypes_p2a *return_values =
+        (const struct scmi_perf_qos_capability_subtypes_p2a *)payload;
+
+    (void)service_id;
+    (void)NumCalls;
+
+    TEST_ASSERT_EQUAL(expected_qos_status, return_values->status);
+
+    if (expected_qos_status == (int32_t)SCMI_SUCCESS) {
+        TEST_ASSERT_EQUAL(sizeof(*return_values), size);
+        TEST_ASSERT_EQUAL(
+            expected_qos_subtypes, return_values->capability_subtypes);
+    } else {
+        TEST_ASSERT_EQUAL(sizeof(return_values->status), size);
+    }
+
+    return FWK_SUCCESS;
+}
+
+static int send_qos_capability_subtypes_request(
+    uint32_t domain_id,
+    uint32_t capability_type)
+{
+    fwk_id_t service_id =
+        FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_SCMI_AGENT_IDX_0);
+
+    struct scmi_perf_qos_capability_subtypes_a2p payload = {
+        .domain_id = domain_id,
+        .capability_type = capability_type,
+    };
+
+    mod_scmi_from_protocol_api_respond_Stub(
+        qos_capability_subtypes_respond_callback);
+
+    mod_scmi_from_protocol_api_scmi_frame_validation_ExpectAnyArgsAndReturn(
+        SCMI_SUCCESS);
+
+    return to_protocol_api->message_handler(
+        (fwk_id_t)MOD_SCMI_PROTOCOL_ID_PERF,
+        service_id,
+        (const uint32_t *)&payload,
+        payload_size_table[MOD_SCMI_PERF_QOS_CAPABILITY_SUBTYPES],
+        MOD_SCMI_PERF_QOS_CAPABILITY_SUBTYPES);
+}
+
+/* The requested Performance domain does not exist. */
+void utest_scmi_perf_qos_capability_subtypes_invalid_domain(void)
+{
+    scmi_perf_ctx.qos_domain_discovery_api = &test_qos_discovery_api;
+
+    expected_qos_status = (int32_t)SCMI_NOT_FOUND;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_capability_subtypes_request(
+            scmi_perf_ctx.domain_count, UINT32_C(0x1)));
+}
+
+/* Performance protocol v4.0 does not support this v4.1 command. */
+void utest_scmi_perf_qos_capability_subtypes_unsupported_version(void)
+{
+    scmi_perf_ctx.qos_domain_discovery_api = &test_qos_discovery_api;
+
+    expect_test_agent_id();
+
+    expected_qos_status = (int32_t)SCMI_NOT_SUPPORTED;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, send_qos_capability_subtypes_request(0U, UINT32_C(0x1)));
+}
+
+/* More than one capability type cannot be requested. */
+void utest_scmi_perf_qos_capability_subtypes_invalid_type(void)
+{
+    scmi_perf_ctx.qos_domain_discovery_api = &test_qos_discovery_api;
+
+    perf_prot_ctx.agent_version[TEST_SCMI_AGENT_IDX_0] =
+        SCMI_PROTOCOL_VERSION_PERF_V4_1;
+
+    expect_test_agent_id();
+
+    expected_qos_status = (int32_t)SCMI_INVALID_PARAMETERS;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, send_qos_capability_subtypes_request(0U, UINT32_C(0x3)));
+}
+
+/* Matching subtype bitmaps are combined in the response. */
+void utest_scmi_perf_qos_capability_subtypes_success(void)
+{
+    scmi_perf_ctx.qos_domain_discovery_api = &test_qos_discovery_api;
+
+    perf_prot_ctx.agent_version[TEST_SCMI_AGENT_IDX_0] =
+        SCMI_PROTOCOL_VERSION_PERF_V4_1;
+
+    /*
+     * Type 1, subtype 0.
+     * Encoded type is stored in bits [23:16].
+     */
+    test_qos_capabilities[0].capability = UINT32_C(0x00010001);
+
+    /*
+     * Type 2, subtype 1.
+     * This entry must be ignored because Type 1 is requested.
+     */
+    test_qos_capabilities[1].capability = UINT32_C(0x00020002);
+
+    /*
+     * Type 1, subtype 2.
+     */
+    test_qos_capabilities[2].capability = UINT32_C(0x00010004);
+
+    test_qos_capability_count = TEST_QOS_CAPABILITY_COUNT;
+
+    expect_test_agent_id();
+
+    fwk_id_is_type_ExpectAnyArgsAndReturn(true);
+
+    expected_qos_status = (int32_t)SCMI_SUCCESS;
+    expected_qos_subtypes = UINT32_C(0x5);
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, send_qos_capability_subtypes_request(0U, UINT32_C(0x1)));
+}
+
+#endif
 
 int limits_get_handler_respond_callback(
     fwk_id_t service_id,
@@ -1567,6 +1750,12 @@ int scmi_perf_protocol_ops_test_main(void)
 #if (SCMI_PROTOCOL_VERSION_PERF_V4 > 0x20000)
     RUN_TEST(utest_scmi_perf_domain_name_get_handler_valid_param);
     RUN_TEST(utest_scmi_perf_domain_name_get_handler_invalid_param);
+#endif
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    RUN_TEST(utest_scmi_perf_qos_capability_subtypes_invalid_domain);
+    RUN_TEST(utest_scmi_perf_qos_capability_subtypes_unsupported_version);
+    RUN_TEST(utest_scmi_perf_qos_capability_subtypes_invalid_type);
+    RUN_TEST(utest_scmi_perf_qos_capability_subtypes_success);
 #endif
 
     RUN_TEST(utest_scmi_perf_limits_get_handler_level_indexing_v4);

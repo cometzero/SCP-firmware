@@ -13,6 +13,9 @@
 #include <mod_dvfs.h>
 #include <mod_scmi.h>
 #include <mod_scmi_perf.h>
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+#    include <mod_scmi_perf_qos_domain.h>
+#endif
 
 #ifdef BUILD_HAS_SCMI_PERF_PLUGIN_HANDLER
 #    include "perf_plugins_handler.h"
@@ -93,6 +96,12 @@ static int scmi_perf_domain_name_get_handler(
     fwk_id_t service_id,
     const uint32_t *payload);
 
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+static int scmi_perf_qos_capability_subtypes_handler(
+    fwk_id_t service_id,
+    const uint32_t *payload);
+#endif
+
 static int scmi_perf_negotiate_protocol_version_handler(
     fwk_id_t service_id,
     const uint32_t *payload);
@@ -116,6 +125,12 @@ static handler_table_t handler_table[MOD_SCMI_PERF_COMMAND_COUNT] = {
     [MOD_SCMI_PERF_NOTIFY_LEVEL] = scmi_perf_level_notify,
 #endif
     [MOD_SCMI_PERF_DOMAIN_NAME_GET] = scmi_perf_domain_name_get_handler,
+
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    [MOD_SCMI_PERF_QOS_CAPABILITY_SUBTYPES] =
+        scmi_perf_qos_capability_subtypes_handler,
+#endif
+
     [MOD_SCMI_NEGOTIATE_PROTOCOL_VERSION] =
         scmi_perf_negotiate_protocol_version_handler,
 };
@@ -146,6 +161,12 @@ static size_t payload_size_table[MOD_SCMI_PERF_COMMAND_COUNT] = {
     [MOD_SCMI_PERF_NOTIFY_LEVEL] = sizeof(struct scmi_perf_notify_level_a2p),
 #endif
     [MOD_SCMI_PERF_DOMAIN_NAME_GET] = sizeof(struct scmi_perf_domain_name_a2p),
+
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    [MOD_SCMI_PERF_QOS_CAPABILITY_SUBTYPES] =
+        sizeof(struct scmi_perf_qos_capability_subtypes_a2p),
+#endif
+
     [MOD_SCMI_NEGOTIATE_PROTOCOL_VERSION] =
         sizeof(struct scmi_perf_negotiate_version_a2p),
 };
@@ -264,7 +285,7 @@ static int scmi_perf_protocol_version_handler(
 {
     struct scmi_protocol_version_p2a return_values = {
         .status = (int32_t)SCMI_SUCCESS,
-        .version = SCMI_PROTOCOL_VERSION_PERF_V4,
+        .version = SCMI_PROTOCOL_VERSION_PERF_V4_1,
     };
 
     return perf_prot_ctx.scmi_perf_ctx->scmi_api->respond(
@@ -1169,6 +1190,130 @@ exit:
                                                  sizeof(return_values.status));
 }
 
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+static int scmi_perf_qos_capability_subtypes_handler(
+    fwk_id_t service_id,
+    const uint32_t *payload)
+{
+    struct mod_scmi_perf_ctx *scmi_perf_ctx = perf_prot_ctx.scmi_perf_ctx;
+
+    struct scmi_perf_qos_capability_subtypes_p2a return_values = {
+        .status = (int32_t)SCMI_NOT_FOUND,
+        .capability_subtypes = 0U,
+    };
+
+    const struct scmi_perf_qos_capability_subtypes_a2p *parameters;
+    const struct mod_scmi_perf_domain_config *domain_config;
+    struct mod_qos_domain_capability capability_config;
+
+    size_t capability_idx;
+    uint32_t type_bitmap;
+    uint32_t stored_type_bitmap;
+    uint32_t subtype_bitmap;
+    unsigned int agent_id;
+    int status;
+
+    parameters = (const struct scmi_perf_qos_capability_subtypes_a2p *)payload;
+
+    /* Validate the requested Performance domain identifier. */
+    if (parameters->domain_id >= scmi_perf_ctx->domain_count) {
+        goto exit;
+    }
+
+    /* Resolve the SCMI agent that issued the request. */
+    status = scmi_perf_ctx->scmi_api->get_agent_id(service_id, &agent_id);
+    if (status != FWK_SUCCESS) {
+        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
+        goto exit;
+    }
+
+    /* Validate the agent before accessing its negotiated version. */
+    if (agent_id > MOD_SCMI_AGENT_ID_MAX) {
+        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
+        goto exit;
+    }
+
+    /* The QoS capability command requires Performance protocol v4.1. */
+    if (perf_prot_ctx.agent_version[agent_id] <
+        SCMI_PROTOCOL_VERSION_PERF_V4_1) {
+        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
+        goto exit;
+    }
+
+    /* Reserved bits and range encoding are not accepted. */
+    if ((parameters->capability_type &
+         SCMI_PERF_QOS_CAPABILITY_TYPE_RESERVED_MASK) != 0U) {
+        return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
+        goto exit;
+    }
+
+    if ((parameters->capability_type &
+         SCMI_PERF_QOS_CAPABILITY_TYPE_RANGE_MASK) != 0U) {
+        return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
+        goto exit;
+    }
+
+    type_bitmap =
+        parameters->capability_type & SCMI_PERF_QOS_CAPABILITY_TYPE_BITMAP_MASK;
+
+    /* The request must select exactly one capability type. */
+    if ((type_bitmap == 0U) || ((type_bitmap & (type_bitmap - 1U)) != 0U)) {
+        return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
+        goto exit;
+    }
+
+    domain_config = &(*scmi_perf_ctx->config->domains)[parameters->domain_id];
+
+    /* Verify that the Performance domain is associated with a QoS domain. */
+    if (!fwk_id_is_type(domain_config->qos_domain_id, FWK_ID_TYPE_ELEMENT)) {
+        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
+        goto exit;
+    }
+
+    /* Collect subtype bits from capabilities matching the requested type. */
+    for (capability_idx = 0U;; capability_idx++) {
+        status = scmi_perf_ctx->qos_domain_discovery_api->get_capability_by_idx(
+            domain_config->qos_domain_id, capability_idx, &capability_config);
+
+        /* FWK_E_RANGE indicates the end of the capability table. */
+        if (status == FWK_E_RANGE) {
+            break;
+        }
+
+        if (status != FWK_SUCCESS) {
+            return_values.status = (int32_t)SCMI_GENERIC_ERROR;
+            goto exit;
+        }
+
+        stored_type_bitmap = capability_config.capability &
+            MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_MASK;
+
+        /*
+         * The request encodes Type in bits [7:0], while the internal
+         * capability representation stores Type in bits [23:16].
+         */
+        stored_type_bitmap >>= 16;
+
+        if (stored_type_bitmap != type_bitmap) {
+            continue;
+        }
+
+        subtype_bitmap = capability_config.capability &
+            MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_SUBTYPE_MASK;
+
+        return_values.capability_subtypes |= subtype_bitmap;
+        return_values.status = (int32_t)SCMI_SUCCESS;
+    }
+
+exit:
+    return scmi_perf_ctx->scmi_api->respond(
+        service_id,
+        &return_values,
+        (return_values.status == SCMI_SUCCESS) ? sizeof(return_values) :
+                                                 sizeof(return_values.status));
+}
+#endif
+
 static int scmi_perf_negotiate_protocol_version_handler(
     fwk_id_t service_id,
     const uint32_t *payload)
@@ -1201,6 +1346,7 @@ static int scmi_perf_negotiate_protocol_version_handler(
     case SCMI_PROTOCOL_VERSION_PERF_V2:
     case SCMI_PROTOCOL_VERSION_PERF_V3:
     case SCMI_PROTOCOL_VERSION_PERF_V4:
+    case SCMI_PROTOCOL_VERSION_PERF_V4_1:
         perf_prot_ctx.agent_version[agent_id] = parameters->version;
         return_values.status = (int32_t)SCMI_SUCCESS;
         break;
@@ -1603,7 +1749,7 @@ int perf_prot_ops_init(
     }
 
     for (i = 0; i < FWK_ARRAY_SIZE(perf_prot_ctx.agent_version); i++) {
-        perf_prot_ctx.agent_version[i] = SCMI_PROTOCOL_VERSION_PERF_V4;
+        perf_prot_ctx.agent_version[i] = SCMI_PROTOCOL_VERSION_PERF_V4_1;
     }
 
     return FWK_SUCCESS;

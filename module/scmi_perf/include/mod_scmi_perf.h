@@ -135,6 +135,8 @@ struct mod_scmi_perf_domain_config {
 
     /*! Flag indicating whether level indexing mode is enabled */
     bool level_indexing_enabled;
+    /*! QoS domain associated with this Performance domain. */
+    fwk_optional_id_t qos_domain_id;
 };
 
 /*!

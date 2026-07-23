@@ -118,7 +118,7 @@ static const struct mod_qos_domain_capability cluster_qos_capabilities[] = {
         .qos_attribute_1 = 3,
         .qos_attribute_1_min = 0,
         .qos_attribute_1_max = 3,
-        .name = "rel-prio-boost",
+        .name = "Boost",
     },
     {
         /*
@@ -132,7 +132,7 @@ static const struct mod_qos_domain_capability cluster_qos_capabilities[] = {
         .qos_attribute_1 = 3,
         .qos_attribute_1_min = 0,
         .qos_attribute_1_max = 3,
-        .name = "rel-prio-throttle",
+        .name = "Throttle",
     },
     {
         /*
@@ -147,7 +147,7 @@ static const struct mod_qos_domain_capability cluster_qos_capabilities[] = {
         .qos_attribute_1 = 3,
         .qos_attribute_1_min = 0,
         .qos_attribute_1_max = 3,
-        .name = "rel-prio-boost-throttle",
+        .name = "Boost+Throttle",
     },
     {
         /*
@@ -162,7 +162,7 @@ static const struct mod_qos_domain_capability cluster_qos_capabilities[] = {
         .qos_attribute_1 = 100,
         .qos_attribute_1_min = 1,
         .qos_attribute_1_max = 100,
-        .name = "prop-prio-boost",
+        .name = "Boost",
     },
     {
         /*
@@ -177,7 +177,7 @@ static const struct mod_qos_domain_capability cluster_qos_capabilities[] = {
         .qos_attribute_1 = 100,
         .qos_attribute_1_min = 1,
         .qos_attribute_1_max = 100,
-        .name = "prop-prio-throttle",
+        .name = "Throttle",
     },
     {
         /*
@@ -192,7 +192,7 @@ static const struct mod_qos_domain_capability cluster_qos_capabilities[] = {
         .qos_attribute_1 = 100,
         .qos_attribute_1_min = 1,
         .qos_attribute_1_max = 100,
-        .name = "prop-prio-boost-throttle",
+        .name = "Boost+Throttle",
     },
     {
         /*
@@ -207,7 +207,7 @@ static const struct mod_qos_domain_capability cluster_qos_capabilities[] = {
         .qos_attribute_1 = 255,
         .qos_attribute_1_min = 0,
         .qos_attribute_1_max = 255,
-        .name = "edp-8bit",
+        .name = "8-bit EDP",
     },
     {
         /*

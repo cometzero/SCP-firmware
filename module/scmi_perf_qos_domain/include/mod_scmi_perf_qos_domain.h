@@ -18,6 +18,38 @@
 #define MOD_SCMI_PERF_QOS_MAX_AGENTS UINT32_C(0xFF)
 /*! Maximum number of QoS capabilities supported by a domain. */
 #define MOD_SCMI_PERF_QOS_MAX_CAPABILITIES UINT32_C(8)
+/*! QoS capability subtype bitmap mask. */
+#define MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_SUBTYPE_MASK UINT32_C(0x000000FF)
+/*! QoS capability reserved subtype bits mask. */
+#define MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_SUBTYPE_RESERVED_MASK \
+    UINT32_C(0x00007F00)
+/*! QoS capability subtype range mask. */
+#define MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_SUBTYPE_RANGE_MASK \
+    UINT32_C(0x00008000)
+/*! QoS capability type bitmap mask. */
+#define MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_MASK UINT32_C(0x00FF0000)
+/*! QoS capability reserved type bits mask. */
+#define MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_RESERVED_MASK \
+    UINT32_C(0x7F000000)
+/*! QoS capability type range mask. */
+#define MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_RANGE_MASK UINT32_C(0x80000000)
+/*!
+ * \brief SCMI QoS capability type bitmap mask.
+ *
+ * The QOS_CAPABILITY_SUBTYPES command encodes the requested capability
+ * type in bits [7:0].
+ */
+#define SCMI_PERF_QOS_CAPABILITY_TYPE_BITMAP_MASK UINT32_C(0x000000FF)
+
+/*!
+ * \brief SCMI QoS capability type reserved bits mask.
+ */
+#define SCMI_PERF_QOS_CAPABILITY_TYPE_RESERVED_MASK UINT32_C(0xFFFF7F00)
+
+/*!
+ * \brief SCMI QoS capability type range flag mask.
+ */
+#define SCMI_PERF_QOS_CAPABILITY_TYPE_RANGE_MASK UINT32_C(0x00008000)
 
 /*! QoS capability configuration. */
 struct mod_qos_domain_capability {

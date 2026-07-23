@@ -1,6 +1,6 @@
 #
 # Arm SCP/MCP Software
-# Copyright (c) 2022-2024, Arm Limited and Contributors. All rights reserved.
+# Copyright (c) 2022-2026, Arm Limited and Contributors. All rights reserved.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 #
@@ -26,6 +26,7 @@ set(MODULE_INC ${MODULE_ROOT}/${TEST_MODULE}/test/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/dvfs/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/scmi/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/timer/include)
+list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/scmi_perf_qos_domain/include)
 
 set(MODULE_UT_SRC ${CMAKE_CURRENT_LIST_DIR})
 set(MODULE_UT_INC ${CMAKE_CURRENT_LIST_DIR})
@@ -41,7 +42,8 @@ include(${SCP_ROOT}/unit_test/module_common.cmake)
 target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC
     "BUILD_HAS_SCMI_PERF_PROTOCOL_OPS")
 target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC
-    "BUILD_HAS_MOD_TRANSPORT")
+    "BUILD_HAS_MOD_TRANSPORT"
+    "BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN")
 #
 # BUILD_HAS_SCMI_PERF_FAST_CHANNELS target
 #
