@@ -150,6 +150,37 @@ static const struct fwk_element fmu_devices[SI0_FMU_COUNT + 1] = {
         FMU_API(SI0_ATW11_NI710AE_FMU_GIC_BASE, &mod_fmu_gic_api),
         FMU_ROUTING(FMU_ROUTE(CRI, 78), FMU_ROUTE(ERI, 77))),
 
+    /* Children of SI0_FMU_3 */
+    FMU_ELEMENT(
+        SI0_R82AE_CL0_COMPLEX_FHI_FMU,
+        FMU_TREE_NODE(SI0_FMU_3),
+        FMU_API(SI0_FMU3_BASE, &mod_fmu_system_api),
+        FMU_ROUTING(FMU_ROUTE(FHI, 0))),
+
+    FMU_ELEMENT(
+        SI0_R82AE_CL0_COMPLEX_ERI_FMU,
+        FMU_TREE_NODE(SI0_FMU_3),
+        FMU_API(SI0_FMU3_BASE, &mod_fmu_system_api),
+        FMU_ROUTING(FMU_ROUTE(ERI, 1))),
+
+    FMU_ELEMENT(
+        SI0_R82AE_CL0_COMPLEX_CRI_FMU,
+        FMU_TREE_NODE(SI0_FMU_3),
+        FMU_API(SI0_FMU3_BASE, &mod_fmu_system_api),
+        FMU_ROUTING(FMU_ROUTE(CRI, 2))),
+
+    FMU_ELEMENT(
+        SI0_R82AE_CL0_CORE_FHI_FMU,
+        FMU_TREE_NODE(SI0_FMU_3),
+        FMU_API(SI0_FMU3_BASE, &mod_fmu_system_api),
+        FMU_ROUTING(FMU_ROUTE(FHI, 23))),
+
+    FMU_ELEMENT(
+        SI0_R82AE_CL0_CORE_ERI_FMU,
+        FMU_TREE_NODE(SI0_FMU_3),
+        FMU_API(SI0_FMU3_BASE, &mod_fmu_system_api),
+        FMU_ROUTING(FMU_ROUTE(ERI, 24))),
+
     /* Children of SI0_FMU_4 */
     FMU_ELEMENT(
         SI0_GIC_FMU,

@@ -125,6 +125,16 @@ static struct mod_armv8r_mpu_region mem_regions[] = {
           PRLAR_EN_ENABLED) },
 #endif /* RD_ASPEN_VARIANT_CFG1 */
     { .prbar = PRBAR_VALUE(
+          SI0_CLUSTER_UTILITY_BUS_BASE,
+          PRBAR_SH_NON_SHAREABLE,
+          PRBAR_AP_RW_EL2,
+          PRBAR_XN_NOT_PERMITTED),
+      .prlar = PRLAR_VALUE(
+          SI0_CLUSTER_UTILITY_BUS_BASE + SI0_CLUSTER_UTILITY_BUS_SIZE - 1,
+          PRLAR_NS_SECURE,
+          MPU_ATTR_1,
+          PRLAR_EN_ENABLED) },
+    { .prbar = PRBAR_VALUE(
           SI1_CLUSTER_UTILITY_BUS_BASE,
           PRBAR_SH_NON_SHAREABLE,
           PRBAR_AP_RW_EL2,

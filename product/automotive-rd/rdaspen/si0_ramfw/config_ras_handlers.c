@@ -10,6 +10,7 @@
 #include "internal/gic_720ae/gic_720ae_ras_handler.h"
 #include "si0_cfgd_ssu.h"
 #include "si0_cfgd_transport.h"
+#include "si0_fmu_idx.h"
 #include "si0_mmap.h"
 
 #include <mod_fmu.h>
@@ -42,6 +43,15 @@
 #define CMN_S3_FMU_FAULTNS_NODE_IDX 63U
 #define CMN_S3_FMU_SM_IDX           0x10U
 
+/* R82AE FMU RAS notification node and device indexes definitions */
+#define SI0_R82AE_FMU_SM_IDX (0x10)
+
+#define SI0_R82AE_CL0_COMPLEX_FHI_NODE_IDX (0x00)
+#define SI0_R82AE_CL0_COMPLEX_ERI_NODE_IDX (0x01)
+#define SI0_R82AE_CL0_COMPLEX_CRI_NODE_IDX (0x02)
+#define SI0_R82AE_CL0_CORE_FHI_NODE_IDX    (0x17)
+#define SI0_R82AE_CL0_CORE_ERI_NODE_IDX    (0x18)
+
 /*
  * RAS Components
  */
@@ -55,6 +65,11 @@ enum ras_ip_idx {
     SI_GIC_FMU,
     CMN_S3_FMU_ERR,
     CMN_S3_FMU_FAULT,
+    SI_R82AE_CL0_CORE_FHI_FMU,
+    SI_R82AE_CL0_CORE_ERI_FMU,
+    SI_R82AE_CL0_COMPLEX_FHI_FMU,
+    SI_R82AE_CL0_COMPLEX_ERI_FMU,
+    SI_R82AE_CL0_COMPLEX_CRI_FMU,
     COMPONENT_END,
 };
 
@@ -209,7 +224,8 @@ static const struct fwk_element ras_config_table[] = {
                 .base = SI0_GIC_BASE,
             },
         }),
-    },    [CMN_S3_FMU_ERR] = {
+    },
+    [CMN_S3_FMU_ERR] = {
         .name = "CMN S3(AE) FMU ERR",
         .data = &((struct mod_ras_desc) {
             .type = MOD_RAS_DESC_TYPE_NOTIFICATION,
@@ -238,6 +254,86 @@ static const struct fwk_element ras_config_table[] = {
                 .snapshot_func = cmn_s3_ras_take_snapshot_and_clear_status,
                 .init_func = cmn_s3_ras_start,
                 .base = SI0_CMN_BASE,
+            },
+        }),
+    },
+    [SI_R82AE_CL0_CORE_FHI_FMU] = {
+        .name = "SI CL0 R82AE core FHI FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = SI0_R82AE_CL0_CORE_FHI_FMU,
+                .node_ce_idx = SI0_R82AE_CL0_CORE_FHI_NODE_IDX,
+                .node_nce_idx = SI0_R82AE_CL0_CORE_FHI_NODE_IDX,
+                .sm_idx = SI0_R82AE_FMU_SM_IDX,
+                .notify_func = NULL,
+                .snapshot_func = NULL,
+                .init_func = NULL,
+                .base = SI0_CL0_CORE0_RAS_BASE,
+            },
+        }),
+    },
+    [SI_R82AE_CL0_CORE_ERI_FMU] = {
+        .name = "SI CL0 R82AE core ERI FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = SI0_R82AE_CL0_CORE_ERI_FMU,
+                .node_ce_idx = SI0_R82AE_CL0_CORE_ERI_NODE_IDX,
+                .node_nce_idx = SI0_R82AE_CL0_CORE_ERI_NODE_IDX,
+                .sm_idx = SI0_R82AE_FMU_SM_IDX,
+                .notify_func = NULL,
+                .snapshot_func = NULL,
+                .init_func = NULL,
+                .base = SI0_CL0_CORE0_RAS_BASE,
+            },
+        }),
+    },
+    [SI_R82AE_CL0_COMPLEX_FHI_FMU] = {
+        .name = "SI CL0 R82AE complex FHI FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = SI0_R82AE_CL0_COMPLEX_FHI_FMU,
+                .node_ce_idx = SI0_R82AE_CL0_COMPLEX_FHI_NODE_IDX,
+                .node_nce_idx = SI0_R82AE_CL0_COMPLEX_FHI_NODE_IDX,
+                .sm_idx = SI0_R82AE_FMU_SM_IDX,
+                .notify_func = NULL,
+                .snapshot_func = NULL,
+                .init_func = NULL,
+                .base = SI0_CL0_CORE0_RAS_BASE,
+            },
+        }),
+    },
+    [SI_R82AE_CL0_COMPLEX_ERI_FMU] = {
+        .name = "SI CL0 R82AE complex ERI FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = SI0_R82AE_CL0_COMPLEX_ERI_FMU,
+                .node_ce_idx = SI0_R82AE_CL0_COMPLEX_ERI_NODE_IDX,
+                .node_nce_idx = SI0_R82AE_CL0_COMPLEX_ERI_NODE_IDX,
+                .sm_idx = SI0_R82AE_FMU_SM_IDX,
+                .notify_func = NULL,
+                .snapshot_func = NULL,
+                .init_func = NULL,
+                .base = SI0_CL0_CORE0_RAS_BASE,
+            },
+        }),
+    },
+    [SI_R82AE_CL0_COMPLEX_CRI_FMU] = {
+        .name = "SI CL0 R82AE complex CRI FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = SI0_R82AE_CL0_COMPLEX_CRI_FMU,
+                .node_ce_idx = SI0_R82AE_CL0_COMPLEX_CRI_NODE_IDX,
+                .node_nce_idx = SI0_R82AE_CL0_COMPLEX_CRI_NODE_IDX,
+                .sm_idx = SI0_R82AE_FMU_SM_IDX,
+                .notify_func = NULL,
+                .snapshot_func = NULL,
+                .init_func = NULL,
+                .base = SI0_CL0_CORE0_RAS_BASE,
             },
         }),
     },
