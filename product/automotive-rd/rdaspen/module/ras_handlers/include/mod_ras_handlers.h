@@ -50,6 +50,17 @@ enum mod_ras_api_idx {
     MOD_RAS_API_IDX_COUNT,
 };
 
+enum mod_ras_start_mode {
+    MOD_RAS_START_MODE_IMMEDIATE,
+    MOD_RAS_START_MODE_ON_EVENT,
+};
+
+enum mod_ras_event_type {
+    MOD_RAS_EVENT_POWER_ON,
+    MOD_RAS_EVENT_FAULT,
+    MOD_RAS_EVENT_COUNT,
+};
+
 /* forward type declarations */
 struct ras_context;
 struct mod_ras_desc;
@@ -150,6 +161,8 @@ struct mod_fmu_ras_notification_desc {
     start_handler_func start_func;
     /*! Handle */
     mod_ras_handle ras_handle;
+    /*! start mode */
+    enum mod_ras_start_mode start_mode;
     /*! Base address of the GICT registers (AP/SI) */
     uintptr_t base;
 };

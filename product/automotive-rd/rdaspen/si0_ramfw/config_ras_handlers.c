@@ -12,6 +12,7 @@
 #include "si0_cfgd_ssu.h"
 #include "si0_cfgd_transport.h"
 #include "si0_fmu_idx.h"
+#include "si0_fmu_idx.h"
 #include "si0_mmap.h"
 
 #include <mod_fmu.h>
@@ -71,6 +72,17 @@ enum ras_ip_idx {
     SI_R82AE_CL0_COMPLEX_FHI_FMU,
     SI_R82AE_CL0_COMPLEX_ERI_FMU,
     SI_R82AE_CL0_COMPLEX_CRI_FMU,
+    SI_R82AE_CL1_CORE0_FHI_FMU,
+    SI_R82AE_CL1_CORE0_ERI_FMU,
+    SI_R82AE_CL1_CORE1_FHI_FMU,
+    SI_R82AE_CL1_CORE1_ERI_FMU,
+    SI_R82AE_CL1_CORE2_FHI_FMU,
+    SI_R82AE_CL1_CORE2_ERI_FMU,
+    SI_R82AE_CL1_CORE3_FHI_FMU,
+    SI_R82AE_CL1_CORE3_ERI_FMU,
+    SI_R82AE_CL1_COMPLEX_FHI_FMU,
+    SI_R82AE_CL1_COMPLEX_ERI_FMU,
+    SI_R82AE_CL1_COMPLEX_CRI_FMU,
     COMPONENT_END,
 };
 
@@ -86,8 +98,6 @@ static const struct fwk_element ras_config_table[] = {
                 .interrupt_priority = RAS_INTR_PRIORITY,
                 .intr_func = ap_cpu_intr_handler,
                 .init_func = ap_cpu_ras_init,
-                .start_func = NULL,
-                .ras_handle = NULL,
                 .cpu = {
                     .pe_ids = ap_cpu_cluster_data[0].pe_ids,
                     .pe_count = FWK_ARRAY_SIZE(ap_cpu_cluster_data[0].pe_ids),
@@ -110,8 +120,6 @@ static const struct fwk_element ras_config_table[] = {
                 .interrupt_priority = RAS_INTR_PRIORITY,
                 .intr_func = ap_cpu_intr_handler,
                 .init_func = ap_cpu_ras_init,
-                .start_func = NULL,
-                .ras_handle = NULL,
                 .cpu = {
                     .pe_ids = ap_cpu_cluster_data[1].pe_ids,
                     .pe_count = FWK_ARRAY_SIZE(ap_cpu_cluster_data[1].pe_ids),
@@ -134,8 +142,6 @@ static const struct fwk_element ras_config_table[] = {
                 .interrupt_priority = RAS_INTR_PRIORITY,
                 .intr_func = ap_cpu_intr_handler,
                 .init_func = ap_cpu_ras_init,
-                .start_func = NULL,
-                .ras_handle = NULL,
                 .cpu = {
                     .pe_ids = ap_cpu_cluster_data[2].pe_ids,
                     .pe_count = FWK_ARRAY_SIZE(ap_cpu_cluster_data[2].pe_ids),
@@ -158,8 +164,6 @@ static const struct fwk_element ras_config_table[] = {
                 .interrupt_priority = RAS_INTR_PRIORITY,
                 .intr_func = ap_cpu_intr_handler,
                 .init_func = ap_cpu_ras_init,
-                .start_func = NULL,
-                .ras_handle = NULL,
                 .cpu = {
                     .pe_ids = ap_cpu_cluster_data[3].pe_ids,
                     .pe_count = FWK_ARRAY_SIZE(ap_cpu_cluster_data[3].pe_ids),
@@ -171,7 +175,7 @@ static const struct fwk_element ras_config_table[] = {
             },
         }),
     },
-    [A720AE_AP_GIC_FAULT] = {
+        [A720AE_AP_GIC_FAULT] = {
         .name = "A720AE_AP_GIC_FAULT_IRQ",
         .data = &((struct mod_ras_desc) {
             .type = RAS_DESC_TYPE_ISR,
@@ -259,7 +263,7 @@ static const struct fwk_element ras_config_table[] = {
         }),
     },
     [SI_R82AE_CL0_CORE_FHI_FMU] = {
-        .name = "SI CL0 R82AE core FHI FMU",
+        .name = "SI CL0 R82AE CORE FHI FMU",
         .data = &((struct mod_ras_desc) {
             .type = RAS_DESC_TYPE_NOTIFICATION,
             .notify_desc = {
@@ -271,12 +275,13 @@ static const struct fwk_element ras_config_table[] = {
                 .snapshot_func = r82ae_take_snapshot_and_clear_status,
                 .init_func = r82ae_ras_init,
                 .start_func = r82ae_ras_start,
+                .start_mode = MOD_RAS_START_MODE_IMMEDIATE,
                 .base = SI0_CL0_CORE0_RAS_BASE,
             },
         }),
     },
     [SI_R82AE_CL0_CORE_ERI_FMU] = {
-        .name = "SI CL0 R82AE core ERI FMU",
+        .name = "SI CL0 R82AE CORE ERI FMU",
         .data = &((struct mod_ras_desc) {
             .type = RAS_DESC_TYPE_NOTIFICATION,
             .notify_desc = {
@@ -288,6 +293,7 @@ static const struct fwk_element ras_config_table[] = {
                 .snapshot_func = r82ae_take_snapshot_and_clear_status,
                 .init_func = r82ae_ras_init,
                 .start_func = r82ae_ras_start,
+                .start_mode = MOD_RAS_START_MODE_IMMEDIATE,
                 .base = SI0_CL0_CORE0_RAS_BASE,
             },
         }),
@@ -305,6 +311,7 @@ static const struct fwk_element ras_config_table[] = {
                 .snapshot_func = r82ae_take_snapshot_and_clear_status,
                 .init_func = r82ae_ras_init,
                 .start_func = r82ae_ras_start,
+                .start_mode = MOD_RAS_START_MODE_IMMEDIATE,
                 .base = SI0_CL0_CORE0_RAS_BASE,
             },
         }),
@@ -322,6 +329,7 @@ static const struct fwk_element ras_config_table[] = {
                 .snapshot_func = r82ae_take_snapshot_and_clear_status,
                 .init_func = r82ae_ras_init,
                 .start_func = r82ae_ras_start,
+                .start_mode = MOD_RAS_START_MODE_IMMEDIATE,
                 .base = SI0_CL0_CORE0_RAS_BASE,
             },
         }),
@@ -339,7 +347,206 @@ static const struct fwk_element ras_config_table[] = {
                 .snapshot_func = r82ae_take_snapshot_and_clear_status,
                 .init_func = r82ae_ras_init,
                 .start_func = r82ae_ras_start,
+                .start_mode = MOD_RAS_START_MODE_IMMEDIATE,
                 .base = SI0_CL0_CORE0_RAS_BASE,
+            },
+        }),
+    },
+    [SI_R82AE_CL1_CORE0_FHI_FMU] = {
+        .name = "SI CL1 R82AE CORE0 FHI FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = 0x1C,
+                .node_ce_idx = 0x9A,
+                .node_nce_idx = 0x9A,
+                .sm_idx = 0x10,
+                .notify_func = r82ae_notify_handler,
+                .snapshot_func = r82ae_take_snapshot_and_clear_status,
+                .init_func = r82ae_ras_init,
+                .start_func = r82ae_ras_start,
+                .start_mode = MOD_RAS_START_MODE_ON_EVENT,
+                .base = SI0_CL1_CORE0_RAS_BASE,
+            },
+        }),
+    },
+    [SI_R82AE_CL1_CORE0_ERI_FMU] = {
+        .name = "SI CL1 R82AE CORE0 ERI FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = 0x1D,
+                .node_ce_idx = 0x9B,
+                .node_nce_idx = 0x9B,
+                .sm_idx = 0x10,
+                .notify_func = r82ae_notify_handler,
+                .snapshot_func = r82ae_take_snapshot_and_clear_status,
+                .init_func = r82ae_ras_init,
+                .start_func = r82ae_ras_start,
+                .start_mode = MOD_RAS_START_MODE_ON_EVENT,
+                .base = SI0_CL1_CORE0_RAS_BASE,
+            },
+        }),
+    },
+    [SI_R82AE_CL1_CORE1_FHI_FMU] = {
+        .name = "SI CL1 R82AE CORE1 FHI FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = 0x1E,
+                .node_ce_idx = 0xA0,
+                .node_nce_idx = 0xA0,
+                .sm_idx = 0x10,
+                .notify_func = r82ae_notify_handler,
+                .snapshot_func = r82ae_take_snapshot_and_clear_status,
+                .init_func = r82ae_ras_init,
+                .start_func = r82ae_ras_start,
+                .start_mode = MOD_RAS_START_MODE_ON_EVENT,
+                .base = SI0_CL1_CORE1_RAS_BASE,
+            },
+        }),
+    },
+    [SI_R82AE_CL1_CORE1_ERI_FMU] = {
+        .name = "SI CL1 R82AE CORE1 ERI FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = 0x1F,
+                .node_ce_idx = 0xA1,
+                .node_nce_idx = 0xA1,
+                .sm_idx = 0x10,
+                .notify_func = r82ae_notify_handler,
+                .snapshot_func = r82ae_take_snapshot_and_clear_status,
+                .init_func = r82ae_ras_init,
+                .start_func = r82ae_ras_start,
+                .start_mode = MOD_RAS_START_MODE_ON_EVENT,
+                .base = SI0_CL1_CORE1_RAS_BASE,
+            },
+        }),
+    },
+    [SI_R82AE_CL1_CORE2_FHI_FMU] = {
+        .name = "SI CL1 R82AE CORE2 FHI FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = 0x20,
+                .node_ce_idx = 0xA6,
+                .node_nce_idx = 0xA6,
+                .sm_idx = 0x10,
+                .notify_func = r82ae_notify_handler,
+                .snapshot_func = r82ae_take_snapshot_and_clear_status,
+                .init_func = r82ae_ras_init,
+                .start_func = r82ae_ras_start,
+                .start_mode = MOD_RAS_START_MODE_ON_EVENT,
+                .base = SI0_CL1_CORE2_RAS_BASE,
+            },
+        }),
+    },
+    [SI_R82AE_CL1_CORE2_ERI_FMU] = {
+        .name = "SI CL1 R82AE CORE2 ERI FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = 0x21,
+                .node_ce_idx = 0xA7,
+                .node_nce_idx = 0xA7,
+                .sm_idx = 0x10,
+                .notify_func = r82ae_notify_handler,
+                .snapshot_func = r82ae_take_snapshot_and_clear_status,
+                .init_func = r82ae_ras_init,
+                .start_func = r82ae_ras_start,
+                .start_mode = MOD_RAS_START_MODE_ON_EVENT,
+                .base = SI0_CL1_CORE2_RAS_BASE,
+            },
+        }),
+    },
+    [SI_R82AE_CL1_CORE3_FHI_FMU] = {
+        .name = "SI CL1 R82AE CORE3 FHI FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = 0x22,
+                .node_ce_idx = 0xAC,
+                .node_nce_idx = 0xAC,
+                .sm_idx = 0x10,
+                .notify_func = r82ae_notify_handler,
+                .snapshot_func = r82ae_take_snapshot_and_clear_status,
+                .init_func = r82ae_ras_init,
+                .start_func = r82ae_ras_start,
+                .start_mode = MOD_RAS_START_MODE_ON_EVENT,
+                .base = SI0_CL1_CORE3_RAS_BASE,
+            },
+        }),
+    },
+    [SI_R82AE_CL1_CORE3_ERI_FMU] = {
+        .name = "SI CL1 R82AE CORE3 ERI FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = 0x23,
+                .node_ce_idx = 0xAD,
+                .node_nce_idx = 0xAD,
+                .sm_idx = 0x10,
+                .notify_func = r82ae_notify_handler,
+                .snapshot_func = r82ae_take_snapshot_and_clear_status,
+                .init_func = r82ae_ras_init,
+                .start_func = r82ae_ras_start,
+                .start_mode = MOD_RAS_START_MODE_ON_EVENT,
+                .base = SI0_CL1_CORE3_RAS_BASE,
+            },
+        }),
+    },
+    [SI_R82AE_CL1_COMPLEX_FHI_FMU] = {
+        .name = "SI CL1 R82AE complex FHI FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = 0x24,
+                .node_ce_idx = 0x80,
+                .node_nce_idx = 0x80,
+                .sm_idx = 0x10,
+                .notify_func = r82ae_notify_handler,
+                .snapshot_func = r82ae_take_snapshot_and_clear_status,
+                .init_func = r82ae_ras_init,
+                .start_func = r82ae_ras_start,
+                .start_mode = MOD_RAS_START_MODE_ON_EVENT,
+                .base = SI0_CL1_CORE0_RAS_BASE,
+            },
+        }),
+    },
+    [SI_R82AE_CL1_COMPLEX_ERI_FMU] = {
+        .name = "SI CL1 R82AE complex ERI FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = 0x25,
+                .node_ce_idx = 0x81,
+                .node_nce_idx = 0x81,
+                .sm_idx = 0x10,
+                .notify_func = r82ae_notify_handler,
+                .snapshot_func = r82ae_take_snapshot_and_clear_status,
+                .init_func = r82ae_ras_init,
+                .start_func = r82ae_ras_start,
+                .start_mode = MOD_RAS_START_MODE_ON_EVENT,
+                .base = SI0_CL1_CORE0_RAS_BASE,
+            },
+        }),
+    },
+    [SI_R82AE_CL1_COMPLEX_CRI_FMU] = {
+        .name = "SI CL1 R82AE complex CRI FMU",
+        .data = &((struct mod_ras_desc) {
+            .type = RAS_DESC_TYPE_NOTIFICATION,
+            .notify_desc = {
+                .device_idx = 0x26,
+                .node_ce_idx = 0x82,
+                .node_nce_idx = 0x82,
+                .sm_idx = 0x10,
+                .notify_func = r82ae_notify_handler,
+                .snapshot_func = r82ae_take_snapshot_and_clear_status,
+                .init_func = r82ae_ras_init,
+                .start_func = r82ae_ras_start,
+                .start_mode = MOD_RAS_START_MODE_ON_EVENT,
+                .base = SI0_CL1_CORE0_RAS_BASE,
             },
         }),
     },
