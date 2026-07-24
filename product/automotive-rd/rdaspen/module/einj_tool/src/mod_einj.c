@@ -11,6 +11,7 @@
 #include <mod_einj_cmn.h>
 #include <mod_einj_fmu.h>
 #include <mod_einj_gic.h>
+#include <mod_ras_einj_r82ae.h>
 
 #include <fwk_id.h>
 #include <fwk_log.h>
@@ -34,6 +35,7 @@ enum einj_ips {
     EINJ_IP_GIC_720AE,
     EINJ_IP_FMU,
     EINJ_IP_CMN,
+    EINJ_IP_R82AE,
     EINJ_IP_MAX,
 };
 
@@ -110,12 +112,12 @@ static int parse_cli_params(int argc, char **argv, enum einj_ips *einj_ip)
         return FWK_E_PARAM;
     }
 
-    if (strncmp(argv[1], "-h", strlen("-h")) == 0) {
+    if (strcmp(argv[1], "-h") == 0) {
         print_einj_help();
         return FWK_E_PARAM;
     }
 
-    if (strncmp(argv[1], "-ip", strlen("-ip")) != 0) {
+    if (strcmp(argv[1], "-ip") != 0) {
         cli_printf(NONE, "First arguments must be '-ip <module>'.\n");
         print_einj_help();
         return FWK_E_PARAM;
