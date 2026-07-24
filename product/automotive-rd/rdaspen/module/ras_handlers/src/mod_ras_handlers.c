@@ -299,6 +299,7 @@ static int32_t ras_notification_handler(
 {
     const struct mod_fmu_fault_notification_params *params;
     const struct mod_fmu_ras_notification_desc *desc;
+    int32_t status;
 
     (void)resp_event;
 
@@ -331,10 +332,13 @@ static int32_t ras_notification_handler(
         }
 
         if (desc->notify_func == NULL) {
-            return FWK_SUCCESS;
+            continue;
         }
 
-        return desc->notify_func(desc->ras_handle);
+        status = desc->notify_func(desc->ras_handle);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
     }
 
     return FWK_SUCCESS;
