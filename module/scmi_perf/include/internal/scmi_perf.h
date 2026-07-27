@@ -265,6 +265,17 @@ struct scmi_perf_qos_capability_subtypes_p2a {
     uint32_t capability_subtypes;
 };
 
+struct scmi_perf_qos_attributes_a2p {
+    uint32_t domain_id;
+    uint32_t capability;
+};
+
+struct scmi_perf_qos_attributes_p2a {
+    int32_t status;
+    uint32_t qos_attribute_1;
+    uint8_t name[DOMAIN_NAME_LEGACY_MAX_LENGTH];
+};
+
 /*
  * PERFORMANCE_DESCRIBE_LEVELS
  */

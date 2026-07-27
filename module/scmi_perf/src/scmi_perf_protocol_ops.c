@@ -100,6 +100,9 @@ static int scmi_perf_domain_name_get_handler(
 static int scmi_perf_qos_capability_subtypes_handler(
     fwk_id_t service_id,
     const uint32_t *payload);
+static int scmi_perf_qos_attributes_handler(
+    fwk_id_t service_id,
+    const uint32_t *payload);
 #endif
 
 static int scmi_perf_negotiate_protocol_version_handler(
@@ -129,6 +132,7 @@ static handler_table_t handler_table[MOD_SCMI_PERF_COMMAND_COUNT] = {
 #ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
     [MOD_SCMI_PERF_QOS_CAPABILITY_SUBTYPES] =
         scmi_perf_qos_capability_subtypes_handler,
+    [MOD_SCMI_PERF_QOS_ATTRIBUTES] = scmi_perf_qos_attributes_handler,
 #endif
 
     [MOD_SCMI_NEGOTIATE_PROTOCOL_VERSION] =
@@ -165,6 +169,8 @@ static size_t payload_size_table[MOD_SCMI_PERF_COMMAND_COUNT] = {
 #ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
     [MOD_SCMI_PERF_QOS_CAPABILITY_SUBTYPES] =
         sizeof(struct scmi_perf_qos_capability_subtypes_a2p),
+    [MOD_SCMI_PERF_QOS_ATTRIBUTES] =
+        sizeof(struct scmi_perf_qos_attributes_a2p),
 #endif
 
     [MOD_SCMI_NEGOTIATE_PROTOCOL_VERSION] =
@@ -1311,6 +1317,146 @@ exit:
         &return_values,
         (return_values.status == SCMI_SUCCESS) ? sizeof(return_values) :
                                                  sizeof(return_values.status));
+}
+
+static int scmi_perf_qos_attributes_handler(
+    fwk_id_t service_id,
+    const uint32_t *payload)
+{
+    struct mod_scmi_perf_ctx *scmi_perf_ctx = perf_prot_ctx.scmi_perf_ctx;
+    struct scmi_perf_qos_attributes_p2a return_values = {
+        .status = (int32_t)SCMI_GENERIC_ERROR,
+    };
+    size_t response_size = sizeof(return_values.status);
+
+    const struct scmi_perf_qos_attributes_a2p *parameters;
+    const struct mod_scmi_perf_domain_config *domain_config;
+    struct mod_qos_domain_capability capability_config;
+    unsigned int agent_id;
+    uint32_t capability;
+    uint32_t type_bitmap;
+    uint32_t subtype_bitmap;
+    int status;
+
+    parameters = (const struct scmi_perf_qos_attributes_a2p *)payload;
+
+    /* Validate the requested Performance domain identifier. */
+    if (parameters->domain_id >= scmi_perf_ctx->domain_count) {
+        return_values.status = (int32_t)SCMI_NOT_FOUND;
+        goto exit;
+    }
+
+    /* Resolve the SCMI agent that issued the request. */
+    status = scmi_perf_ctx->scmi_api->get_agent_id(service_id, &agent_id);
+    if (status != FWK_SUCCESS) {
+        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
+        goto exit;
+    }
+
+    /* Validate the agent before accessing its negotiated version. */
+    if (agent_id > MOD_SCMI_AGENT_ID_MAX) {
+        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
+        goto exit;
+    }
+
+    /* PERFORMANCE_QOS_ATTRIBUTES requires Performance protocol v4.1. */
+    if (perf_prot_ctx.agent_version[agent_id] <
+        SCMI_PROTOCOL_VERSION_PERF_V4_1) {
+        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
+        goto exit;
+    }
+
+    capability = parameters->capability;
+
+    /*
+     * Reserved Type and Subtype bits must be zero.
+     *
+     * Type-range and Subtype-range bits are permitted because this command
+     * accepts both architected and platform-defined capability selectors.
+     */
+    if ((capability & MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_RESERVED_MASK) !=
+            0U ||
+        (capability &
+         MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_SUBTYPE_RESERVED_MASK) != 0U) {
+        return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
+        goto exit;
+    }
+
+    type_bitmap = capability & MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_MASK;
+
+    subtype_bitmap =
+        capability & MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_SUBTYPE_MASK;
+
+    /*
+     * Exactly one Type bit must be selected.
+     *
+     * A zero Subtype is valid for capabilities without a subtype. If a
+     * Subtype is supplied, it must contain exactly one set bit.
+     */
+    if ((type_bitmap == 0U) || ((type_bitmap & (type_bitmap - 1U)) != 0U) ||
+        ((subtype_bitmap != 0U) &&
+         ((subtype_bitmap & (subtype_bitmap - 1U)) != 0U))) {
+        return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
+        goto exit;
+    }
+
+    domain_config = &(*scmi_perf_ctx->config->domains)[parameters->domain_id];
+
+    /* Verify that the Performance domain is associated with a QoS domain. */
+    if (!fwk_id_is_type(domain_config->qos_domain_id, FWK_ID_TYPE_ELEMENT)) {
+        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
+        goto exit;
+    }
+
+    /*
+     * Look up the exact Type-range, Type, Subtype-range and Subtype
+     * combination in the QoS-domain capability table.
+     */
+    status = scmi_perf_ctx->qos_domain_discovery_api->get_capability_attributes(
+        domain_config->qos_domain_id, capability, &capability_config);
+
+    /* The selector is valid but is not supported by this QoS domain. */
+    if (status == FWK_E_SUPPORT) {
+        return_values.status = (int32_t)SCMI_NOT_FOUND;
+        goto exit;
+    }
+
+    /* Any other QoS-domain lookup failure is an internal error. */
+    if (status != FWK_SUCCESS) {
+        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
+        goto exit;
+    }
+
+    /*
+     * The successful SCMI response includes the capability name, so reject
+     * an incomplete QoS-domain configuration rather than dereferencing NULL.
+     */
+    if (capability_config.name == NULL) {
+        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
+        goto exit;
+    }
+
+    return_values.qos_attribute_1 = capability_config.qos_attribute_1;
+
+    /*
+     * return_values was zero-initialized. Copying at most 15 characters
+     * therefore leaves the final byte NUL and zero-pads shorter names.
+     */
+    fwk_str_strncpy(
+        (char *)return_values.name,
+        capability_config.name,
+        sizeof(return_values.name) - 1U);
+
+    return_values.status = (int32_t)SCMI_SUCCESS;
+    response_size = sizeof(return_values);
+
+exit:
+    /*
+     * Error responses contain only the status word. Return the complete
+     * attributes structure only after a successful capability lookup.
+     */
+    return scmi_perf_ctx->scmi_api->respond(
+        service_id, &return_values, response_size);
 }
 #endif
 
