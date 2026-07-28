@@ -683,6 +683,10 @@ void test_shmti_free_pool_success(void)
         FWK_SUCCESS, shmti_alloc_pool(&test_shmti_ctx, 24U, &first_offset));
     TEST_ASSERT_EQUAL(
         FWK_SUCCESS, shmti_alloc_pool(&test_shmti_ctx, 24U, &arg_offset));
+    *(uint32_t *)(test_shmti_info.start_addr + first_offset) =
+        METADATA_DATA_LINE_USES_LINE_TIMESTAMP;
+    *(uint32_t *)(test_shmti_info.start_addr + arg_offset) =
+        METADATA_DATA_LINE_USES_LINE_TIMESTAMP;
     TEST_ASSERT_EQUAL_UINT32(6U, *payload_qwords);
 
     TEST_ASSERT_EQUAL(
@@ -692,6 +696,61 @@ void test_shmti_free_pool_success(void)
     TEST_ASSERT_EQUAL(
         FWK_SUCCESS, shmti_free_pool(&test_shmti_ctx, 24U, first_offset));
     TEST_ASSERT_EQUAL_UINT32(0U, *payload_qwords);
+}
+
+void test_shmti_free_pool_invalidates_middle_non_timestamped_line(void)
+{
+    uint32_t first_offset;
+    uint32_t second_offset;
+    uint32_t *first_metadata;
+    uint32_t *second_metadata;
+    uint32_t *payload_qwords =
+        (uint32_t *)(test_shmti_info.start_addr + SHMTI_HEADER_METADATA_OFFSET);
+
+    fwk_mm_alloc_ExpectAnyArgsAndReturn(test_bitmap);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, shmti_create(&test_shmti_ctx));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, shmti_alloc_pool(&test_shmti_ctx, 16U, &first_offset));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, shmti_alloc_pool(&test_shmti_ctx, 16U, &second_offset));
+    first_metadata = (uint32_t *)(test_shmti_info.start_addr + first_offset);
+    second_metadata = (uint32_t *)(test_shmti_info.start_addr + second_offset);
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, shmti_free_pool(&test_shmti_ctx, 16U, first_offset));
+
+    TEST_ASSERT_BITS_HIGH(METADATA_DATA_LINE_INVALID, *first_metadata);
+    TEST_ASSERT_EQUAL_HEX32(0U, *second_metadata);
+    TEST_ASSERT_EQUAL_UINT32(4U, *payload_qwords);
+}
+
+void test_shmti_free_pool_invalidates_middle_timestamped_line(void)
+{
+    uint32_t first_offset;
+    uint32_t second_offset;
+    uint32_t *first_metadata;
+    uint32_t *second_metadata;
+    uint32_t *payload_qwords =
+        (uint32_t *)(test_shmti_info.start_addr + SHMTI_HEADER_METADATA_OFFSET);
+
+    fwk_mm_alloc_ExpectAnyArgsAndReturn(test_bitmap);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, shmti_create(&test_shmti_ctx));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, shmti_alloc_pool(&test_shmti_ctx, 24U, &first_offset));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, shmti_alloc_pool(&test_shmti_ctx, 16U, &second_offset));
+    first_metadata = (uint32_t *)(test_shmti_info.start_addr + first_offset);
+    second_metadata = (uint32_t *)(test_shmti_info.start_addr + second_offset);
+    *first_metadata = METADATA_DATA_LINE_USES_LINE_TIMESTAMP;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, shmti_free_pool(&test_shmti_ctx, 24U, first_offset));
+
+    TEST_ASSERT_BITS_HIGH(
+        METADATA_DATA_LINE_USES_LINE_TIMESTAMP | METADATA_DATA_LINE_INVALID,
+        *first_metadata);
+    TEST_ASSERT_EQUAL_HEX32(0U, *second_metadata);
+    TEST_ASSERT_EQUAL_UINT32(5U, *payload_qwords);
 }
 
 void test_shmti_free_pool_size_zero(void)
@@ -717,6 +776,8 @@ void test_shmti_free_pool_uninitialized_shmti(void)
 void run_shmti_free_tests(void)
 {
     RUN_TEST(test_shmti_free_pool_success);
+    RUN_TEST(test_shmti_free_pool_invalidates_middle_non_timestamped_line);
+    RUN_TEST(test_shmti_free_pool_invalidates_middle_timestamped_line);
     RUN_TEST(test_shmti_free_pool_size_zero);
     RUN_TEST(test_shmti_free_pool_invalid_offset);
     RUN_TEST(test_shmti_free_pool_uninitialized_shmti);

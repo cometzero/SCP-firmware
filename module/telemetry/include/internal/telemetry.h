@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -142,9 +142,9 @@ int shmti_alloc_pool(
 /*!
  * \brief Frees an allocated memory block in an SHMTI region.
  *
- * \details This function marks a previously allocated memory block as free
- *          in the SHMTI allocation bitmap, making it available for future
- * allocations.
+ * \details This function marks each TDCF line in the allocation as invalid,
+ *          preserving its line-extension metadata, before releasing the
+ *          corresponding SHMTI allocation bitmap bits for future use.
  *
  * \param[in,out] shmti_ctx Pointer to the SHMTI context structure.
  * \param[in] size The size of the memory block to free.

@@ -9,6 +9,7 @@
  *
  */
 
+#include <internal/shmti_macros.h>
 #include <internal/telemetry.h>
 
 #include <fwk_log.h>
@@ -276,6 +277,35 @@ static void shmti_update_payload_qword_count(
         payload_qwords);
 }
 
+/* Mark every TDCF line in an allocation as invalid while preserving its size.
+ */
+static int shmti_invalidate_payload_lines(uintptr_t start_addr, size_t size)
+{
+    uint32_t *metadata;
+    uintptr_t current_addr = start_addr;
+    size_t line_size;
+    size_t remaining_size = size;
+
+    while (remaining_size > 0U) {
+        metadata = (uint32_t *)current_addr;
+        line_size = ((*metadata & METADATA_DATA_LINE_HAS_EXTENSION) != 0U) ?
+            MOD_TELEMETRY_DE_LINE_SIZE_TS :
+            MOD_TELEMETRY_DE_LINE_SIZE_NON_TS;
+
+        if (line_size > remaining_size) {
+            return FWK_E_DATA;
+        }
+
+        /* Preserve line-extension metadata so the agent skips the right size.
+         */
+        *metadata |= METADATA_DATA_LINE_INVALID;
+        current_addr += line_size;
+        remaining_size -= line_size;
+    }
+
+    return FWK_SUCCESS;
+}
+
 int shmti_create(struct telemetry_shmti_context *shmti_ctx)
 {
     int status;
@@ -412,6 +442,7 @@ int shmti_free_pool(
     size_t size,
     uint32_t offset)
 {
+    int status;
     uint32_t start_bit_num, end_bit_num;
 
     if (size == 0) {
@@ -424,6 +455,17 @@ int shmti_free_pool(
 
     if (offset >= shmti_ctx->shmti_info->length) {
         return FWK_E_PARAM;
+    }
+
+    if (size > (shmti_ctx->shmti_info->length - offset)) {
+        return FWK_E_PARAM;
+    }
+
+    /* Invalidate visible lines before releasing their allocation bits. */
+    status = shmti_invalidate_payload_lines(
+        shmti_ctx->shmti_info->start_addr + offset, size);
+    if (status != FWK_SUCCESS) {
+        return status;
     }
 
     /* Compute start and end offsets in the bitmap */
