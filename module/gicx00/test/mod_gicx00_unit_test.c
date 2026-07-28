@@ -38,8 +38,9 @@ void test_mod_gicx00_init_gic720ae(void)
     id = FWK_ID_MODULE(FWK_MODULE_IDX_GICX00);
 
     write_icc_sre_Expect(0xF);
+    write_igrpen0_el1_Expect(ICC_IGRPEN0_DISABLE);
     write_icc_pmr_Expect(0xFF);
-    write_igrpen0_el1_Expect(0x1);
+    write_igrpen0_el1_Expect(ICC_IGRPEN0_ENABLE);
     read_mpidr_el1_ExpectAndReturn(0x7);
 
     /* Configure as a GIC720AE and initialize the GICR_PWRR register */
@@ -64,8 +65,9 @@ void test_mod_gicx00_init(void)
     id = FWK_ID_MODULE(FWK_MODULE_IDX_GICX00);
 
     write_icc_sre_Expect(0xF);
+    write_igrpen0_el1_Expect(ICC_IGRPEN0_DISABLE);
     write_icc_pmr_Expect(0xFF);
-    write_igrpen0_el1_Expect(0x1);
+    write_igrpen0_el1_Expect(ICC_IGRPEN0_ENABLE);
     read_mpidr_el1_ExpectAndReturn(0x7);
 
     /* Initialize GICR_WAKER */
@@ -90,25 +92,11 @@ void test_mod_gicx00_init(void)
     TEST_ASSERT_EQUAL(irouter, 0x7);
 }
 
-void test_mod_gicx00_stop(void)
-{
-    fwk_id_t id;
-    int status;
-
-    id = FWK_ID_MODULE(FWK_MODULE_IDX_GICX00);
-
-    write_igrpen0_el1_Expect(ICC_IGRPEN0_DISABLE);
-
-    status = gicx00_stop(id);
-    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
-}
-
 int template_test_main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_mod_gicx00_init);
     RUN_TEST(test_mod_gicx00_init_gic720ae);
-    RUN_TEST(test_mod_gicx00_stop);
 
     return UNITY_END();
 }

@@ -90,6 +90,21 @@ static int gicx00_init(
 
     config = data;
 
+    /* Enable CPU interface system registers before accessing ICC_IGRPEN0_EL1.
+     */
+    write_icc_sre(ICC_SRE_ENABLE | ICC_SRE_DIB | ICC_SRE_DFB | ICC_SRE_SRE);
+#ifndef BUILD_TESTS
+    BARRIER_ISYNC_FENCE_FULL();
+#endif
+
+    /* Disable Group 0 interrupt delivery before the SI GIC WAKER is initialized
+     */
+    write_igrpen0_el1(ICC_IGRPEN0_DISABLE);
+
+#ifndef BUILD_TESTS
+    BARRIER_DSYNC_FENCE_FULL();
+    BARRIER_ISYNC_FENCE_FULL();
+#endif
     /* Initialize GICD_CTLR */
     fwk_mmio_write_32(
         config->gicd_base + GICD_CTLR,
@@ -121,7 +136,6 @@ static int gicx00_init(
     initialize_interrupts(config);
 
     /* Enable CPU interface */
-    write_icc_sre(ICC_SRE_ENABLE | ICC_SRE_DIB | ICC_SRE_DFB | ICC_SRE_SRE);
     write_icc_pmr(ICC_PMR_MAX);
     write_igrpen0_el1(ICC_IGRPEN0_ENABLE);
 #ifndef BUILD_TESTS
@@ -135,23 +149,8 @@ static int gicx00_init(
     return FWK_SUCCESS;
 }
 
-static int gicx00_stop(fwk_id_t id)
-{
-    (void)id;
-
-    /* Disable Group 0 interrupt delivery before the SI GIC is reset. */
-    write_igrpen0_el1(ICC_IGRPEN0_DISABLE);
-#ifndef BUILD_TESTS
-    BARRIER_DSYNC_FENCE_FULL();
-    BARRIER_ISYNC_FENCE_FULL();
-#endif
-
-    return FWK_SUCCESS;
-}
-
 /* Module description */
 const struct fwk_module module_gicx00 = {
     .type = FWK_MODULE_TYPE_DRIVER,
     .init = gicx00_init,
-    .stop = gicx00_stop,
 };
