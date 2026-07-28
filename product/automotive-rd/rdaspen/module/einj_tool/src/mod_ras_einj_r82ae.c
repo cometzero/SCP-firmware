@@ -35,7 +35,7 @@
 #define R82AE_RAS_ERR_MISC0_CEC_8B_MASK  (0x7FULL << 32)
 #define R82AE_RAS_ERR_MISC0_CEC_16B_MASK (0x7FFFULL << 32)
 
-#define R82AE_RAS_ERR_PFG_BASE      0x800U
+#define R82AE_RAS_ERR_PFG_BASE 0x800U
 
 #define R82AE_RAS_ERR_PFGF_R   (1ULL << 30)
 #define R82AE_RAS_ERR_PFGF_CE  (1ULL << 6)
@@ -51,7 +51,7 @@
 #define R82AE_RAS_ERR_PFGCTL_UEU   (1ULL << 2)
 #define R82AE_RAS_ERR_PFGCTL_UC    (1ULL << 1)
 
-#define R82AE_RAS_RECORD_STRIDE     (0x40U)
+#define R82AE_RAS_RECORD_STRIDE (0x40U)
 struct r82ae_ras_record_regs {
     FWK_R uint64_t ERRXFR;
     FWK_RW uint64_t ERRXCTLR;
@@ -171,7 +171,8 @@ static int32_t parse_unique_uint_arg(
 
 static const struct r82ae_node_desc *find_node_desc(uint32_t node);
 
-static int32_t validate_cli_params(struct ras_einj_r82ae_cli_params *parsed_params);
+static int32_t validate_cli_params(
+    struct ras_einj_r82ae_cli_params *parsed_params);
 
 static void print_r82ae_usage(void);
 
@@ -232,8 +233,9 @@ int32_t mod_ras_einj_r82ae_parse_cli(int32_t argc, char **argv)
         }
     }
 
-    if ((cluster_provided == false) || (core_provided == false) || (node_provided == false) || 
-        (type_provided == false) || (record_provided == false)) {
+    if ((cluster_provided == false) || (core_provided == false) ||
+        (node_provided == false) || (type_provided == false) ||
+        (record_provided == false)) {
         cli_printf(NONE, "Missing required R82AE argument\n");
         print_r82ae_usage();
         return FWK_E_PARAM;
@@ -294,7 +296,8 @@ int32_t mod_ras_einj_r82ae_inject(void)
     return FWK_SUCCESS;
 }
 
-static int32_t validate_cli_params(struct ras_einj_r82ae_cli_params *parsed_params)
+static int32_t validate_cli_params(
+    struct ras_einj_r82ae_cli_params *parsed_params)
 {
     const struct r82ae_node_desc *node_desc;
     struct r82ae_ras_pfg_regs *pfg_regs;
@@ -344,7 +347,7 @@ static int32_t validate_cli_params(struct ras_einj_r82ae_cli_params *parsed_para
         return FWK_E_SUPPORT;
     }
 
-    parsed_params->pfg_record = node_desc->first_record;
+    parsed_params->pfg_record = parsed_params->record;
 
     pfg_regs = R82AE_CL0_PFG_REGS(parsed_params->pfg_record);
     parsed_params->pfgf = pfg_regs->ERXPFGF;
@@ -477,6 +480,7 @@ static void print_r82ae_usage(void)
     cli_printf(
         NONE,
         "Usage: ras-einj -ip r82ae -cluster 0 -core 0 "
-        "-node <0|1|4|7|8> [-record <0..8>] "
-        "-type <ce|uc|de|uer|ueu|0..4>\n");
+        "-node <0|1|4|7|8> "
+        "-record <0..9> "
+        "-type <ce|uc|de|uer|ueu>\n");
 }

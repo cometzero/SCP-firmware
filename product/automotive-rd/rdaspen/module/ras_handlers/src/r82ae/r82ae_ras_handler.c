@@ -24,17 +24,25 @@
 #include <stdint.h>
 #include <string.h>
 
-#define R82AE_RAS_CONTEXT_COUNT    0x02 /* CL0 and CL1 */
-#define R82AE_RAS_MAX_CORE_COUNT   0x04 /* CL1 has 4 cores */
-#define R82AE_MAX_RAS_NODE_COUNT   0x05 /* CL0 has 5 nodes */
+#define R82AE_RAS_CONTEXT_COUNT  0x02 /* CL0 and CL1 */
+#define R82AE_RAS_MAX_CORE_COUNT 0x04 /* CL1 has 4 cores */
+#define R82AE_RAS_MAX_NODE_COUNT 0x05 /* CL0 has 5 nodes */
+
 #define R82AE_RAS_RECORDS_PER_NODE 0x03 /* Currently MAX 3 records per node */
 #define R82AE_RAS_SNAPSHOT_RECORD_COUNT \
-    (R82AE_RAS_MAX_CORE_COUNT * R82AE_MAX_RAS_NODE_COUNT * \
+    (R82AE_RAS_MAX_CORE_COUNT * R82AE_RAS_MAX_NODE_COUNT * \
      R82AE_RAS_RECORDS_PER_NODE)
 
 #define R82AE_RAS_ERR_CTLR_FMU_NOTIFY_ENABLE \
     (R82AE_RAS_ERR_CTLR_ED | R82AE_RAS_ERR_CTLR_CFI | R82AE_RAS_ERR_CTLR_FI | \
      R82AE_RAS_ERR_CTLR_UI | R82AE_RAS_ERR_CTLR_WCFI)
+
+enum r82ae_ras_state {
+    R82AE_RAS_STATE_UNINITIALIZED = 0,
+    R82AE_RAS_STATE_IDLE,
+    R82AE_RAS_STATE_SNAPSHOT_READY,
+    R82AE_RAS_STATE_PROCESSING,
+};
 
 /* record description */
 struct r82ae_ras_record {
@@ -49,21 +57,33 @@ struct r82ae_ras_node {
     uint32_t id;
     struct r82ae_ras_record records[R82AE_RAS_RECORDS_PER_NODE];
 };
+
+struct r82ae_ras_record_snapshot_regs {
+    uint64_t ERRXFR;
+    uint64_t ERRXCTLR;
+    uint64_t ERRXSTATUS;
+    uint64_t ERRXADDR;
+    uint64_t ERRXMISC0;
+    uint64_t ERRXMISC1;
+    uint64_t ERRXMISC2;
+    uint64_t ERRXMISC3;
+};
+
 struct r82ae_ras_record_snapshot {
     bool valid;
     uint8_t core_id;
     uint8_t node_id;
     uint8_t record_id;
-    struct r82ae_ras_record_regs regs;
+    struct r82ae_ras_record_snapshot_regs regs;
 };
 struct r82ae_ras_core {
     uint8_t id;
     uintptr_t base;
-    struct r82ae_ras_node nodes[R82AE_MAX_RAS_NODE_COUNT];
+    struct r82ae_ras_node nodes[R82AE_RAS_MAX_NODE_COUNT];
 };
 struct r82ae_ras_context {
     bool initialized;
-    bool snapshot_ready;
+    enum r82ae_ras_state ras_state;
     uintptr_t base;
     uint8_t core_count;
     uint32_t snapshot_count;
@@ -85,6 +105,13 @@ static int32_t clear_record_status(
     uint64_t status);
 
 static int32_t handle_record(const struct r82ae_ras_record_snapshot *snapshot);
+
+enum r82ae_ras_state r82ae_context_get_state(
+    const struct r82ae_ras_context *ctx);
+
+void r82ae_context_set_state(
+    struct r82ae_ras_context *ctx,
+    enum r82ae_ras_state state);
 
 mod_ras_handle r82ae_ras_init(
     const struct mod_ras_desc *desc,
@@ -136,6 +163,7 @@ mod_ras_handle r82ae_ras_init(
             return NULL;
         }
         ctx->initialized = true;
+        r82ae_context_set_state(ctx, R82AE_RAS_STATE_IDLE);
     }
 
     return ctx;
@@ -175,6 +203,12 @@ int32_t r82ae_take_snapshot_and_clear_status(
         return FWK_E_PARAM;
     }
 
+    *proc_in_progress = (r82ae_context_get_state(ctx) != R82AE_RAS_STATE_IDLE);
+    if (*proc_in_progress == true) {
+        FWK_LOG_WARN(MOD_NAME "RAS state is not idle");
+        return FWK_SUCCESS;
+    }
+
     memset(ctx->snapshots, 0, sizeof(ctx->snapshots));
     ctx->snapshot_count = 0x00;
 
@@ -203,10 +237,21 @@ int32_t r82ae_take_snapshot_and_clear_status(
                 ctx->snapshots[snapshot_count].node_id = node->id;
                 ctx->snapshots[snapshot_count].record_id = record->id;
 
-                memcpy(
-                    &ctx->snapshots[snapshot_count].regs,
-                    record->regs,
-                    (sizeof(struct r82ae_ras_record_regs)));
+                ctx->snapshots[snapshot_count].regs.ERRXFR =
+                    record->regs->ERRXFR;
+                ctx->snapshots[snapshot_count].regs.ERRXCTLR =
+                    record->regs->ERRXCTLR;
+                ctx->snapshots[snapshot_count].regs.ERRXSTATUS = status;
+                ctx->snapshots[snapshot_count].regs.ERRXADDR =
+                    record->regs->ERRXADDR;
+                ctx->snapshots[snapshot_count].regs.ERRXMISC0 =
+                    record->regs->ERRXMISC0;
+                ctx->snapshots[snapshot_count].regs.ERRXMISC1 =
+                    record->regs->ERRXMISC1;
+                ctx->snapshots[snapshot_count].regs.ERRXMISC2 =
+                    record->regs->ERRXMISC2;
+                ctx->snapshots[snapshot_count].regs.ERRXMISC3 =
+                    record->regs->ERRXMISC3;
 
                 snapshot_count++;
 
@@ -218,7 +263,7 @@ int32_t r82ae_take_snapshot_and_clear_status(
     }
 
     ctx->snapshot_count = snapshot_count;
-    ctx->snapshot_ready = true;
+    r82ae_context_set_state(ctx, R82AE_RAS_STATE_SNAPSHOT_READY);
 
     return FWK_SUCCESS;
 }
@@ -234,10 +279,13 @@ int32_t r82ae_notify_handler(mod_ras_handle handle)
         return FWK_E_PARAM;
     }
 
-    if (ctx->snapshot_ready == false) {
-        FWK_LOG_WARN(MOD_NAME " R82AE notification without snapshot");
-        return FWK_E_STATE;
+    if (r82ae_context_get_state(ctx) != R82AE_RAS_STATE_SNAPSHOT_READY) {
+        FWK_LOG_WARN(MOD_NAME
+                     "r8ae event processing called with no pending snapshot");
+        return FWK_E_PARAM;
     }
+
+    r82ae_context_set_state(ctx, R82AE_RAS_STATE_PROCESSING);
 
     /* the snapshot contains only records with active faults */
     for (uint32_t idx = 0x00; idx < ctx->snapshot_count; idx++) {
@@ -245,14 +293,15 @@ int32_t r82ae_notify_handler(mod_ras_handle handle)
         cper_input.buffer_size = sram_handler_get_buffer_size();
         cper_input.error_records = (uint64_t *)&ctx->snapshots[idx].regs;
         cper_input.num_error_records =
-            (sizeof(struct r82ae_ras_record_regs) / sizeof(uint64_t));
+            (sizeof(struct r82ae_ras_record_snapshot_regs) / sizeof(uint64_t));
         cper_input.type = CPER_TYPE_ARM_PROCESSOR;
         cper_input.power_status = PROC_PPU_POWER_STATUS_ON;
 
         if ((cper_input.buffer == NULL) ||
             (cper_input.buffer_size != sizeof(cper_record_t))) {
             FWK_LOG_WARN(MOD_NAME " invalid R82AE CPER SRAM buffer");
-            return FWK_E_NOMEM;
+            status = FWK_E_PARAM;
+            break;
         }
 
         if (cper_generate(cper_input) != CPER_SUCCESS) {
@@ -260,14 +309,15 @@ int32_t r82ae_notify_handler(mod_ras_handle handle)
                 MOD_NAME " R82AE node %u record %u CPER generation failed",
                 ctx->snapshots[idx].node_id,
                 ctx->snapshots[idx].record_id);
-            return FWK_E_DATA;
+            status = FWK_E_DATA;
+            break;
         }
 
         handle_record(&ctx->snapshots[idx]);
     }
 
     ctx->snapshot_count = 0x00;
-    ctx->snapshot_ready = false;
+    r82ae_context_set_state(ctx, R82AE_RAS_STATE_IDLE);
 
     return status;
 }
@@ -458,4 +508,23 @@ static struct r82ae_ras_context *r82ae_context_get(uintptr_t base)
     }
 
     return NULL;
+}
+
+enum r82ae_ras_state r82ae_context_get_state(
+    const struct r82ae_ras_context *ctx)
+{
+    if (ctx == NULL) {
+        return R82AE_RAS_STATE_UNINITIALIZED;
+    }
+
+    return __atomic_load_n(&ctx->ras_state, __ATOMIC_SEQ_CST);
+}
+
+void r82ae_context_set_state(
+    struct r82ae_ras_context *ctx,
+    enum r82ae_ras_state state)
+{
+    if (ctx != NULL) {
+        __atomic_store_n(&ctx->ras_state, state, __ATOMIC_SEQ_CST);
+    }
 }
