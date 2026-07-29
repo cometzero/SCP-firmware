@@ -276,6 +276,16 @@ struct scmi_perf_qos_attributes_p2a {
     uint8_t name[DOMAIN_NAME_LEGACY_MAX_LENGTH];
 };
 
+struct scmi_perf_qos_config_get_a2p {
+    uint32_t domain_id;
+    uint32_t capability;
+};
+
+struct scmi_perf_qos_config_get_p2a {
+    int32_t status;
+    uint32_t qos_value;
+};
+
 /*
  * PERFORMANCE_DESCRIBE_LEVELS
  */
