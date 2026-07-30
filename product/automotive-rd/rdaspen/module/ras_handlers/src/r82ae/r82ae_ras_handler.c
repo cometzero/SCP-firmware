@@ -172,13 +172,21 @@ mod_ras_handle r82ae_ras_init(
 int32_t r82ae_ras_start(const mod_ras_handle handle)
 {
     struct r82ae_ras_context *ctx = (struct r82ae_ras_context *)handle;
+    int32_t status;
 
     if (ctx == NULL) {
         FWK_LOG_WARN(MOD_NAME " R82AE context is invalid");
         return FWK_E_PARAM;
     }
 
-    return enable_record_reporting(ctx);
+    status = enable_record_reporting(ctx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    r82ae_context_set_state(ctx, R82AE_RAS_STATE_IDLE);
+
+    return FWK_SUCCESS;
 }
 
 int32_t r82ae_take_snapshot_and_clear_status(
