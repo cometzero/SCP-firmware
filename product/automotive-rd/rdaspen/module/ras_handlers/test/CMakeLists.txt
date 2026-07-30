@@ -64,3 +64,13 @@ include(${SCP_ROOT}/unit_test/module_common.cmake)
 target_sources(${UNIT_TEST_TARGET}
                PRIVATE "${MODULE_SRC}/cper/cper_arm_processor.c"
                        "${MODULE_SRC}/cper/cper_arm_ras_node.c")
+
+# Target 3: RAS FFH publisher unit test
+set(TEST_SRC ras_ffh)
+set(TEST_FILE ras_ffh)
+set(UNIT_TEST_TARGET ras_ffh_unit_test)
+
+list(APPEND MOCK_REPLACEMENTS fwk_id)
+list(APPEND MOCK_REPLACEMENTS fwk_module)
+
+include(${SCP_ROOT}/unit_test/module_common.cmake)
