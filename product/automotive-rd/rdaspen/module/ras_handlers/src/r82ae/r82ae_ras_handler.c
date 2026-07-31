@@ -35,7 +35,7 @@
 
 #define R82AE_RAS_ERR_CTLR_FMU_NOTIFY_ENABLE \
     (R82AE_RAS_ERR_CTLR_ED | R82AE_RAS_ERR_CTLR_CFI | R82AE_RAS_ERR_CTLR_FI | \
-     R82AE_RAS_ERR_CTLR_UI | R82AE_RAS_ERR_CTLR_WCFI)
+     R82AE_RAS_ERR_CTLR_UI)
 
 enum r82ae_ras_state {
     R82AE_RAS_STATE_UNINITIALIZED = 0,
@@ -71,11 +71,14 @@ struct r82ae_ras_record_snapshot_regs {
 
 struct r82ae_ras_record_snapshot {
     bool valid;
+    uintptr_t base;
+    uint8_t cluster_id;
     uint8_t core_id;
     uint8_t node_id;
     uint8_t record_id;
     struct r82ae_ras_record_snapshot_regs regs;
 };
+
 struct r82ae_ras_core {
     uint8_t id;
     uintptr_t base;
@@ -85,6 +88,7 @@ struct r82ae_ras_context {
     bool initialized;
     enum r82ae_ras_state ras_state;
     uintptr_t base;
+    uint8_t cluster_id;
     uint8_t core_count;
     uint32_t snapshot_count;
     struct r82ae_ras_core cores[R82AE_RAS_MAX_CORE_COUNT];
@@ -95,7 +99,11 @@ static struct r82ae_ras_context r82ae_ras_contexts[R82AE_RAS_CONTEXT_COUNT];
 
 static struct r82ae_ras_context *r82ae_context_get(uintptr_t base);
 
+static uintptr_t r82ae_context_base_from_desc(uintptr_t base);
+
 static void r82ae_context_init_cl0(struct r82ae_ras_context *ctx);
+
+static void r82ae_context_init_cl1(struct r82ae_ras_context *ctx);
 
 static int32_t enable_record_reporting(struct r82ae_ras_context *ctx);
 
@@ -136,7 +144,7 @@ mod_ras_handle r82ae_ras_init(
         return NULL;
     }
 
-    ctx = r82ae_context_get(notify_desc->base);
+    ctx = r82ae_context_get(r82ae_context_base_from_desc(notify_desc->base));
     if (ctx == NULL) {
         for (uint32_t idx = 0; idx < FWK_ARRAY_SIZE(r82ae_ras_contexts);
              idx++) {
@@ -153,9 +161,11 @@ mod_ras_handle r82ae_ras_init(
 
         memset(ctx, 0, sizeof(*ctx));
 
-        ctx->base = notify_desc->base;
-        if (notify_desc->base == SI0_CL0_CORE0_RAS_BASE) {
+        ctx->base = r82ae_context_base_from_desc(notify_desc->base);
+        if (ctx->base == SI0_CL0_CORE0_RAS_BASE) {
             r82ae_context_init_cl0(ctx);
+        } else if (ctx->base == SI0_CL1_CORE0_RAS_BASE) {
+            r82ae_context_init_cl1(ctx);
         } else {
             FWK_LOG_WARN(
                 MOD_NAME " unsupported R82AE base=0x%lx",
@@ -163,10 +173,23 @@ mod_ras_handle r82ae_ras_init(
             return NULL;
         }
         ctx->initialized = true;
-        r82ae_context_set_state(ctx, R82AE_RAS_STATE_IDLE);
     }
 
     return ctx;
+}
+
+static uintptr_t r82ae_context_base_from_desc(uintptr_t base)
+{
+    if (base == SI0_CL0_CORE0_RAS_BASE) {
+        return SI0_CL0_CORE0_RAS_BASE;
+    }
+
+    if ((base == SI0_CL1_CORE0_RAS_BASE) || (base == SI0_CL1_CORE1_RAS_BASE) ||
+        (base == SI0_CL1_CORE2_RAS_BASE) || (base == SI0_CL1_CORE3_RAS_BASE)) {
+        return SI0_CL1_CORE0_RAS_BASE;
+    }
+
+    return 0U;
 }
 
 int32_t r82ae_ras_start(const mod_ras_handle handle)
@@ -241,10 +264,11 @@ int32_t r82ae_take_snapshot_and_clear_status(
                 }
 
                 ctx->snapshots[snapshot_count].valid = true;
+                ctx->snapshots[snapshot_count].base = core->base;
+                ctx->snapshots[snapshot_count].cluster_id = ctx->cluster_id;
                 ctx->snapshots[snapshot_count].core_id = record->core_id;
                 ctx->snapshots[snapshot_count].node_id = node->id;
                 ctx->snapshots[snapshot_count].record_id = record->id;
-
                 ctx->snapshots[snapshot_count].regs.ERRXFR =
                     record->regs->ERRXFR;
                 ctx->snapshots[snapshot_count].regs.ERRXCTLR =
@@ -260,7 +284,6 @@ int32_t r82ae_take_snapshot_and_clear_status(
                     record->regs->ERRXMISC2;
                 ctx->snapshots[snapshot_count].regs.ERRXMISC3 =
                     record->regs->ERRXMISC3;
-
                 snapshot_count++;
 
                 if (clear_record_status(node, record, status) != FWK_SUCCESS) {
@@ -421,10 +444,35 @@ static void r82ae_context_init_cl0(struct r82ae_ras_context *ctx)
     }
 
     memset(ctx->cores, 0, sizeof(ctx->cores));
+    ctx->cluster_id = 0x00;
     ctx->core_count = 0x01;
 
     r82ae_core_init(ctx, 0x00, ctx->base);
     r82ae_core_init_nodes(&ctx->cores[0x00]);
+}
+
+static void r82ae_context_init_cl1(struct r82ae_ras_context *ctx)
+{
+    static const uintptr_t cl1_core_bases[] = {
+        SI0_CL1_CORE0_RAS_BASE,
+        SI0_CL1_CORE1_RAS_BASE,
+        SI0_CL1_CORE2_RAS_BASE,
+        SI0_CL1_CORE3_RAS_BASE,
+    };
+
+    if (ctx == NULL) {
+        return;
+    }
+
+    memset(ctx->cores, 0, sizeof(ctx->cores));
+    ctx->cluster_id = 0x01;
+    ctx->core_count = FWK_ARRAY_SIZE(cl1_core_bases);
+
+    for (uint32_t core_idx = 0x00; core_idx < FWK_ARRAY_SIZE(cl1_core_bases);
+         core_idx++) {
+        r82ae_core_init(ctx, core_idx, cl1_core_bases[core_idx]);
+        r82ae_core_init_nodes(&ctx->cores[core_idx]);
+    }
 }
 
 static int32_t enable_record_reporting(struct r82ae_ras_context *ctx)
@@ -457,6 +505,9 @@ static int32_t enable_record_reporting(struct r82ae_ras_context *ctx)
             }
         }
     }
+
+    BARRIER_DSYNC_FENCE_FULL();
+    BARRIER_ISYNC_FENCE_FULL();
 
     return FWK_SUCCESS;
 }
@@ -494,11 +545,14 @@ static int32_t handle_record(const struct r82ae_ras_record_snapshot *snapshot)
         (snapshot->node_id == 0x04) || (snapshot->node_id == 0x08);
 
     FWK_LOG_WARN(
-        MOD_NAME
-        " R82AE fault: core_id=%u complex=%d node_id=%u record_id=%u "
-        "status=0x%llx",
+        MOD_NAME " R82AE fault: cluster_id=%u core_id=%u base=0x%lx complex=%d",
+        snapshot->cluster_id,
         snapshot->core_id,
-        is_complex,
+        (unsigned long)snapshot->base,
+        is_complex);
+
+    FWK_LOG_WARN(
+        MOD_NAME " R82AE fault: node_id=%u record_id=%u status=0x%llx",
         snapshot->node_id,
         snapshot->record_id,
         (unsigned long long)snapshot->regs.ERRXSTATUS);

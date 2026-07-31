@@ -51,6 +51,15 @@
 #define R82AE_RAS_ERR_PFGCTL_UEU   (1ULL << 2)
 #define R82AE_RAS_ERR_PFGCTL_UC    (1ULL << 1)
 
+#define R82AE_RAS_ERR_CTLR_ED  (1ULL << 0)
+#define R82AE_RAS_ERR_CTLR_UI  (1ULL << 2)
+#define R82AE_RAS_ERR_CTLR_FI  (1ULL << 3)
+#define R82AE_RAS_ERR_CTLR_CFI (1ULL << 8)
+
+#define R82AE_RAS_ERR_CTLR_INJECTION_ENABLE \
+    (R82AE_RAS_ERR_CTLR_ED | R82AE_RAS_ERR_CTLR_UI | R82AE_RAS_ERR_CTLR_FI | \
+     R82AE_RAS_ERR_CTLR_CFI)
+
 #define R82AE_RAS_RECORD_STRIDE (0x40U)
 struct r82ae_ras_record_regs {
     FWK_R uint64_t ERRXFR;
@@ -70,9 +79,9 @@ struct r82ae_ras_record_regs {
 #define R82AE_CL0_RECORD_REGS(record) \
     R82AE_RAS_RECORD_REGS((uintptr_t)SI0_CL0_CORE0_RAS_BASE, (record))
 
-#define R82AE_CL0_PFG_REGS(record) \
+#define R82AE_PFG_REGS(base, record) \
     ((struct r82ae_ras_pfg_regs \
-          *)((uintptr_t)SI0_CL0_CORE0_RAS_BASE + R82AE_RAS_ERR_PFG_BASE + (R82AE_RAS_RECORD_STRIDE * (record))))
+          *)((base) + R82AE_RAS_ERR_PFG_BASE + (R82AE_RAS_RECORD_STRIDE * (record))))
 
 struct r82ae_ras_pfg_regs {
     FWK_R uint64_t ERXPFGF;
@@ -107,6 +116,7 @@ struct ras_einj_r82ae_cli_params {
     uint32_t node;
     uint32_t record;
     uint32_t pfg_record;
+    uintptr_t ras_base;
     enum ras_einj_r82ae_error_type error_type;
     uint64_t pfgf;
 };
@@ -170,6 +180,8 @@ static int32_t parse_unique_uint_arg(
     uint32_t *result);
 
 static const struct r82ae_node_desc *find_node_desc(uint32_t node);
+
+static uintptr_t r82ae_ras_base_for_core(uint32_t cluster, uint32_t core);
 
 static int32_t validate_cli_params(
     struct ras_einj_r82ae_cli_params *parsed_params);
@@ -258,8 +270,20 @@ int32_t mod_ras_einj_r82ae_inject(void)
     uint64_t errxfr;
     uint64_t cec_type;
 
-    pfg_regs = R82AE_CL0_PFG_REGS(params.pfg_record);
-    status_regs = R82AE_CL0_RECORD_REGS(params.pfg_record);
+    pfg_regs = R82AE_PFG_REGS(params.ras_base, params.pfg_record);
+    status_regs = R82AE_RAS_RECORD_REGS(params.ras_base, params.pfg_record);
+
+    /*
+     * The SCP does not own the SI CL1 lifecycle. Its RAS control registers can
+     * be reset after the RAS module starts, so prepare CL1 records immediately
+     * before injection.
+     */
+    if (params.cluster == 1U) {
+        status_regs->ERRXCTLR =
+            status_regs->ERRXCTLR | R82AE_RAS_ERR_CTLR_INJECTION_ENABLE;
+        BARRIER_DSYNC_FENCE_FULL();
+        BARRIER_ISYNC_FENCE_FULL();
+    }
 
     if (params.error_type == RAS_EINJ_R82AE_ERROR_CE) {
         errxfr = status_regs->ERRXFR;
@@ -307,15 +331,17 @@ static int32_t validate_cli_params(
         return FWK_E_PARAM;
     }
 
-    if (parsed_params->cluster != 0U) {
+    parsed_params->ras_base =
+        r82ae_ras_base_for_core(parsed_params->cluster, parsed_params->core);
+    if (parsed_params->ras_base == 0U) {
         cli_printf(
-            NONE, "Invalid R82AE -cluster: %u\n", parsed_params->cluster);
+            NONE,
+            "Invalid R82AE cluster/core: CL%u core %u\n",
+            parsed_params->cluster,
+            parsed_params->core);
         return FWK_E_PARAM;
     }
-    if (parsed_params->core != 0U) {
-        cli_printf(NONE, "Invalid R82AE -core: %u\n", parsed_params->core);
-        return FWK_E_PARAM;
-    }
+
     if (parsed_params->node > UINT8_MAX) {
         cli_printf(NONE, "Invalid R82AE -node: %u\n", parsed_params->node);
         return FWK_E_PARAM;
@@ -349,7 +375,8 @@ static int32_t validate_cli_params(
 
     parsed_params->pfg_record = parsed_params->record;
 
-    pfg_regs = R82AE_CL0_PFG_REGS(parsed_params->pfg_record);
+    pfg_regs =
+        R82AE_PFG_REGS(parsed_params->ras_base, parsed_params->pfg_record);
     parsed_params->pfgf = pfg_regs->ERXPFGF;
     requested_type = error_descs[parsed_params->error_type].pfgf_bit;
 
@@ -381,6 +408,26 @@ static int32_t validate_cli_params(
     }
 
     return FWK_SUCCESS;
+}
+
+static uintptr_t r82ae_ras_base_for_core(uint32_t cluster, uint32_t core)
+{
+    static const uintptr_t cl1_core_bases[] = {
+        SI0_CL1_CORE0_RAS_BASE,
+        SI0_CL1_CORE1_RAS_BASE,
+        SI0_CL1_CORE2_RAS_BASE,
+        SI0_CL1_CORE3_RAS_BASE,
+    };
+
+    if ((cluster == 0U) && (core == 0U)) {
+        return SI0_CL0_CORE0_RAS_BASE;
+    }
+
+    if ((cluster == 1U) && (core < FWK_ARRAY_SIZE(cl1_core_bases))) {
+        return cl1_core_bases[core];
+    }
+
+    return 0U;
 }
 
 static const struct r82ae_node_desc *find_node_desc(uint32_t node)
@@ -479,7 +526,7 @@ static void print_r82ae_usage(void)
 {
     cli_printf(
         NONE,
-        "Usage: ras-einj -ip r82ae -cluster 0 -core 0 "
+        "Usage: ras-einj -ip r82ae -cluster <0|1> -core <0..3> "
         "-node <0|1|4|7|8> "
         "-record <0..9> "
         "-type <ce|uc|de|uer|ueu>\n");
