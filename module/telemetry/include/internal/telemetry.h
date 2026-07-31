@@ -100,6 +100,8 @@ struct mod_telemetry_context {
     struct telemetry_shmti_context *shmti_ctx_table;
     /*! Internal flag to indicate if telemetry updates are ongoing. */
     bool is_telemetry_update_ongoing;
+    /*! Flag indicating an update event is queued or being handled. */
+    bool is_update_event_pending;
     /*! Alarm API for periodic sampling intervals */
     const struct mod_timer_alarm_api *alarm_api;
 };
@@ -119,6 +121,23 @@ struct mod_telemetry_context {
  * \retval FWK_E_NOMEM if bitmap allocation fails.
  */
 int shmti_create(struct telemetry_shmti_context *shmti_ctx);
+
+/*!
+ * \brief Verifies that no DE payload allocations remain in an SHMTI region.
+ *
+ * \details The Prologue and Epilogue allocation bits remain reserved. All
+ *          payload allocation bits must be free after every active DE has
+ *          been disabled.
+ *
+ * \param[in] shmti_ctx Pointer to the SHMTI context structure.
+ *
+ * \retval FWK_SUCCESS if no payload allocation remains.
+ * \retval FWK_E_PARAM if the SHMTI context is invalid.
+ * \retval FWK_E_STATE if the SHMTI region has not been created or a payload
+ *                     allocation remains.
+ */
+int shmti_verify_no_payload_allocations(
+    const struct telemetry_shmti_context *shmti_ctx);
 
 /*!
  * \brief Allocates a memory pool in an SHMTI region.
@@ -142,16 +161,16 @@ int shmti_alloc_pool(
 /*!
  * \brief Frees an allocated memory block in an SHMTI region.
  *
- * \details This function marks each TDCF line in the allocation as invalid,
- *          preserving its line-extension metadata, before releasing the
- *          corresponding SHMTI allocation bitmap bits for future use.
+ * \details This function clears each TDCF line in the allocation, marks the
+ *          line invalid, preserves its line-extension metadata, and releases
+ *          the corresponding SHMTI allocation bitmap bits for future use.
  *
  * \param[in,out] shmti_ctx Pointer to the SHMTI context structure.
  * \param[in] size The size of the memory block to free.
- * \param[in] addr The starting address of the allocated block.
+ * \param[in] offset The offset of the allocated block in the SHMTI region.
  *
  * \retval FWK_SUCCESS if the memory block is successfully freed.
- * \retval FWK_E_PARAM if the provided SHMTI ID or address is invalid.
+ * \retval FWK_E_PARAM if the SHMTI context, size, or offset is invalid.
  */
 
 int shmti_free_pool(

@@ -12,6 +12,7 @@
 
 enum fwk_module_idx {
     FWK_MODULE_IDX_TELEMETRY,
+    FWK_MODULE_IDX_TIMER,
     FWK_MODULE_IDX_COUNT,
 };
 

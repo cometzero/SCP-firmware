@@ -16,6 +16,8 @@
 #include <internal/shmti_macros.h>
 #include <internal/telemetry.h>
 
+#include <fwk_core.h>
+#include <fwk_event.h>
 #include <fwk_log.h>
 #include <fwk_mm.h>
 #include <fwk_module.h>
@@ -42,6 +44,17 @@ static struct mod_telemetry_context telemetry_ctx;
 /* Forward declaration for telemetry update function */
 static int start_telemetry_update(uint32_t sampling_rate_ms);
 static int telemetry_disable(void);
+
+/* Internal telemetry events handled by the framework event loop. */
+enum mod_telemetry_event_idx {
+    /* Event used to collect source data and update SHMTI. */
+    MOD_TELEMETRY_EVENT_IDX_UPDATE,
+    /* Number of internal telemetry events. */
+    MOD_TELEMETRY_EVENT_IDX_COUNT,
+};
+
+static const fwk_id_t telemetry_update_event_id =
+    FWK_ID_EVENT_INIT(FWK_MODULE_IDX_TELEMETRY, MOD_TELEMETRY_EVENT_IDX_UPDATE);
 
 /*
  * Validate a DE handle and decode it into the source context and source-local
@@ -358,12 +371,25 @@ static bool is_sampling_rate_valid(uint32_t sampling_rate)
     return (sampling_rate >= min_rate && sampling_rate <= max_rate);
 }
 
+static inline bool is_de_using_line_ts(bool enable_ts, bool uses_blk_ts)
+{
+    return enable_ts && !uses_blk_ts;
+}
+
+static inline size_t get_de_line_size(bool enable_ts, bool uses_blk_ts)
+{
+    return is_de_using_line_ts(enable_ts, uses_blk_ts) ?
+        MOD_TELEMETRY_DE_LINE_SIZE_TS :
+        MOD_TELEMETRY_DE_LINE_SIZE_NON_TS;
+}
+
 static inline void write_de_data(
     const struct telemetry_source_context *source_ctx,
     unsigned int de_enabled_index)
 {
     unsigned int i;
-    uint32_t line_size;
+    size_t line_size;
+    bool use_line_ts;
     const struct mod_telemetry_de_data *de_data =
         &source_ctx->de_data_list[de_enabled_index];
     const struct telemetry_de_status *de_status =
@@ -372,31 +398,26 @@ static inline void write_de_data(
     uint8_t *curr_addr =
         (uint8_t
              *)(shmti_ctx->shmti_info->start_addr + de_status->shmti_de_offset);
-    /* Write first QWORD of data */
-    if (de_status->ts_enabled && !source_ctx->config->uses_blk_ts) {
-        line_size = MOD_TELEMETRY_DE_LINE_SIZE_TS;
-        WRITE_DATA_LINE_LINE_TIMESTAMP(
-            curr_addr,
-            de_data->data[0],
-            source_ctx->de_list[de_data->source_de_index].de_id,
-            de_data->timestamp);
-    } else {
-        line_size = MOD_TELEMETRY_DE_LINE_SIZE_NON_TS;
-        WRITE_DATA_LINE_NON_TIMESTAMP(
-            curr_addr,
-            de_data->data[0],
-            source_ctx->de_list[de_data->source_de_index].de_id);
-    }
+    use_line_ts = is_de_using_line_ts(
+        de_status->ts_enabled, source_ctx->config->uses_blk_ts);
+    line_size = get_de_line_size(
+        de_status->ts_enabled, source_ctx->config->uses_blk_ts);
 
-    curr_addr = curr_addr + line_size;
-    line_size = MOD_TELEMETRY_DE_LINE_SIZE_NON_TS;
-    /* Write rest of the data in susequent lines. */
-    for (i = 1; i < de_data->data_qword_count; ++i) {
-        WRITE_DATA_LINE_NON_TIMESTAMP(
-            curr_addr,
-            de_data->data[i],
-            source_ctx->de_list[de_data->source_de_index].de_id);
-        curr_addr = curr_addr + line_size;
+    /* Write each QWORD of DE data as one TDCF line. */
+    for (i = 0; i < de_data->data_qword_count; ++i) {
+        if (use_line_ts) {
+            WRITE_DATA_LINE_LINE_TIMESTAMP(
+                curr_addr,
+                de_data->data[i],
+                source_ctx->de_list[de_data->source_de_index].de_id,
+                de_data->timestamp);
+        } else {
+            WRITE_DATA_LINE_NON_TIMESTAMP(
+                curr_addr,
+                de_data->data[i],
+                source_ctx->de_list[de_data->source_de_index].de_id);
+        }
+        curr_addr += line_size;
     }
 }
 
@@ -441,7 +462,7 @@ restore:
     return FWK_SUCCESS;
 }
 
-static void update_telemetry_data(uintptr_t param)
+static void update_telemetry_data(void)
 {
     int status;
     unsigned int i;
@@ -477,16 +498,66 @@ static void update_telemetry_data(uintptr_t param)
     }
 }
 
+/*
+ * Queue a telemetry update event from the timer interrupt callback.
+ */
+static void telemetry_update_alarm_callback(uintptr_t param)
+{
+    int status;
+    struct fwk_event event = {
+        .id = telemetry_update_event_id,
+        .source_id = FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY),
+        .target_id = FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY),
+    };
+
+    /*
+     * Keep the interrupt callback short. Source reads and SHMTI writes are
+     * handled later by the telemetry update event.
+     */
+    if (!telemetry_ctx.is_telemetry_update_ongoing ||
+        telemetry_ctx.is_update_event_pending) {
+        return;
+    }
+
+    telemetry_ctx.is_update_event_pending = true;
+
+    status = fwk_put_event(&event);
+    if (status != FWK_SUCCESS) {
+        telemetry_ctx.is_update_event_pending = false;
+    }
+}
+
+/*
+ * Handle a queued telemetry update event in framework event context.
+ */
+static int telemetry_process_update_event(const struct fwk_event *event)
+{
+    /*
+     * A queued update event can be handled after telemetry was disabled or
+     * reset. Treat that stale event as consumed so the framework does not see
+     * a false processing error.
+     */
+    if (!telemetry_ctx.telemetry_enabled ||
+        !telemetry_ctx.is_telemetry_update_ongoing ||
+        (telemetry_ctx.total_de_enabled_count == 0U)) {
+        telemetry_ctx.is_update_event_pending = false;
+        return FWK_SUCCESS;
+    }
+
+    update_telemetry_data();
+    telemetry_ctx.is_update_event_pending = false;
+
+    return FWK_SUCCESS;
+}
+
 static int start_telemetry_update(uint32_t sampling_rate_ms)
 {
     int status;
 
-    /* Ensure telemetry is enabled before starting updates */
-    if (!telemetry_ctx.telemetry_enabled) {
-        return FWK_E_STATE;
-    }
-
-    if (telemetry_ctx.alarm_api == NULL) {
+    if (!telemetry_ctx.telemetry_enabled ||
+        telemetry_ctx.is_telemetry_update_ongoing ||
+        (telemetry_ctx.total_de_enabled_count == 0U) ||
+        (telemetry_ctx.alarm_api == NULL)) {
         return FWK_E_STATE;
     }
 
@@ -495,7 +566,7 @@ static int start_telemetry_update(uint32_t sampling_rate_ms)
         telemetry_ctx.config->alarm_id,
         sampling_rate_ms * 1000,
         MOD_TIMER_ALARM_TYPE_PERIODIC,
-        update_telemetry_data,
+        telemetry_update_alarm_callback,
         (uintptr_t)NULL);
 
     if (status != FWK_SUCCESS) {
@@ -503,6 +574,7 @@ static int start_telemetry_update(uint32_t sampling_rate_ms)
     }
 
     telemetry_ctx.is_telemetry_update_ongoing = true;
+    telemetry_ctx.is_update_event_pending = false;
 
     return FWK_SUCCESS;
 }
@@ -511,8 +583,8 @@ static int stop_telemetry_update(void)
 {
     int status;
 
-    /* Ensure telemetry is enabled before attempting to stop updates */
-    if (!telemetry_ctx.telemetry_enabled || telemetry_ctx.alarm_api == NULL) {
+    if (!telemetry_ctx.is_telemetry_update_ongoing ||
+        (telemetry_ctx.alarm_api == NULL)) {
         return FWK_E_STATE;
     }
 
@@ -523,6 +595,7 @@ static int stop_telemetry_update(void)
     }
 
     telemetry_ctx.is_telemetry_update_ongoing = false;
+    telemetry_ctx.is_update_event_pending = false;
 
     return FWK_SUCCESS;
 }
@@ -567,8 +640,9 @@ static int set_sampling_rate(uint32_t sampling_rate_msecs)
         return FWK_SUCCESS;
     }
 
-    /* If telemetry is enabled, restart the update process with the new rate */
-    if (telemetry_ctx.telemetry_enabled) {
+    /* Restart the timer only when periodic updates are active. */
+    if (telemetry_ctx.telemetry_enabled &&
+        telemetry_ctx.is_telemetry_update_ongoing) {
         status = stop_telemetry_update();
         if (status != FWK_SUCCESS) {
             return FWK_E_STATE;
@@ -584,49 +658,56 @@ static int set_sampling_rate(uint32_t sampling_rate_msecs)
     return FWK_SUCCESS;
 }
 
+static inline size_t get_de_line_count(uint32_t de_data_size)
+{
+    const uint32_t data_size_per_line = MOD_TELEMETRY_DE_DATA_SIZE_PER_LINE;
+    uint32_t aligned_data_size;
+
+    if (de_data_size == 0U) {
+        return 0U;
+    }
+
+    aligned_data_size =
+        FWK_ALIGN_TO_NEXT_PWR_OF_2(de_data_size, data_size_per_line);
+
+    return aligned_data_size / data_size_per_line;
+}
+
 static inline size_t calculate_shmti_bytes(
     uint32_t de_data_size,
     bool enable_ts,
     bool uses_blk_ts)
 {
-    size_t sz;
-    uint32_t lines_required =
-        de_data_size / MOD_TELEMETRY_DE_DATA_SIZE_PER_LINE;
-    if (uses_blk_ts || !enable_ts) {
-        sz = MOD_TELEMETRY_DE_LINE_SIZE_NON_TS;
-    } else {
-        sz = MOD_TELEMETRY_DE_LINE_SIZE_TS;
-    }
-    /* Only one line would need timestamp if enabled, NON_TS lines would
-     * suffice for rest of the lines.
-     */
-    return sz + ((lines_required - 1) * MOD_TELEMETRY_DE_LINE_SIZE_NON_TS);
+    size_t lines_required = get_de_line_count(de_data_size);
+
+    return lines_required * get_de_line_size(enable_ts, uses_blk_ts);
 }
 
 static inline void write_de_meta_data(
     uint32_t *addr,
-    uint32_t id,
     uint32_t de_data_size,
     bool ts_enabled,
     bool uses_blk_ts)
 {
-    uint32_t *curr_addr;
-    uint32_t line_size;
-    bool line_ts_needs_to_be_written = false;
-    uint32_t lines_required =
-        de_data_size / MOD_TELEMETRY_DE_DATA_SIZE_PER_LINE;
-    if (ts_enabled && !uses_blk_ts) {
-        line_ts_needs_to_be_written = true;
-        line_size = MOD_TELEMETRY_DE_LINE_SIZE_TS;
-    } else {
-        line_size = MOD_TELEMETRY_DE_LINE_SIZE_NON_TS;
+    uint8_t *curr_addr = (uint8_t *)addr;
+    size_t line_size;
+    uint32_t metadata;
+    size_t lines_required = get_de_line_count(de_data_size);
+
+    if (lines_required == 0U) {
+        return;
     }
 
+    if (is_de_using_line_ts(ts_enabled, uses_blk_ts)) {
+        metadata = METADATA_BUILD(false, false, true, true);
+    } else {
+        metadata = METADATA_BUILD(false, uses_blk_ts, false, true);
+    }
+    line_size = get_de_line_size(ts_enabled, uses_blk_ts);
+
     while (lines_required != 0) {
-        curr_addr =
-            (uint32_t *)(((char *)addr) + ((lines_required - 1) * line_size));
-        *curr_addr = METADATA_BUILD(
-            false, uses_blk_ts, line_ts_needs_to_be_written, true);
+        *(uint32_t *)curr_addr = metadata;
+        curr_addr += line_size;
         --lines_required;
     }
 }
@@ -700,9 +781,8 @@ static int enable_event(
 
     /* Write metadata for the DE in SHMTI. */
     write_de_meta_data(
-        (uint32_t
-             *)(requested_shmti_ctx->shmti_info->start_addr + *shmti_de_offset),
-        id,
+        (uint32_t *)(requested_shmti_ctx->shmti_info->start_addr +
+                     *shmti_de_offset),
         source_ctx->de_list[source_de_list_index].de_data_size,
         enable_ts,
         source_ctx->config->uses_blk_ts);
@@ -710,8 +790,9 @@ static int enable_event(
     /*!
      * If this is the first enabled DE, start telemetry updating.
      */
-    if (telemetry_ctx.total_de_enabled_count == 1 &&
-        telemetry_ctx.telemetry_enabled) {
+    if ((telemetry_ctx.total_de_enabled_count == 1U) &&
+        telemetry_ctx.telemetry_enabled &&
+        !telemetry_ctx.is_telemetry_update_ongoing) {
         status =
             start_telemetry_update(telemetry_ctx.current_sampling_rate_msecs);
         if (status != FWK_SUCCESS) {
@@ -749,13 +830,27 @@ static int telemetry_enable_de_ts(
         de_id, shmti_id, true, de_handle, shmti_de_offset, blk_ts_offset);
 }
 
+/* Clear generic telemetry state after the source DE and SHMTI are disabled. */
+static void clear_disabled_de_state(
+    struct telemetry_source_context *source_ctx,
+    struct telemetry_de_status *de_status)
+{
+    de_status->ts_enabled = false;
+    de_status->curr_shmti_ctx = NULL;
+    de_status->shmti_de_offset = 0U;
+    source_ctx->de_enabled_count--;
+    telemetry_ctx.total_de_enabled_count--;
+}
+
 static int telemetry_disable_de(telemetry_de_handle_st de_handle)
 {
     int status;
+    int disable_status;
     size_t shmti_bytes_allocated;
     struct telemetry_source_context *source_ctx;
     struct telemetry_de_status *de_status;
     uint8_t source_de_index;
+    bool last_de_disable_stops_update;
 
     status =
         get_source_from_de_handle(de_handle, &source_ctx, &source_de_index);
@@ -764,11 +859,26 @@ static int telemetry_disable_de(telemetry_de_handle_st de_handle)
     }
 
     de_status = &source_ctx->de_status_list[source_de_index];
+    last_de_disable_stops_update =
+        (telemetry_ctx.total_de_enabled_count == 1U) &&
+        telemetry_ctx.is_telemetry_update_ongoing;
+
+    /*
+     * Stop the writer before removing the final DE. If this fails, the DE and
+     * its SHMTI allocation remain unchanged so the operation can be retried.
+     */
+    if (last_de_disable_stops_update) {
+        status = stop_telemetry_update();
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+    }
 
     /* Disable the DE in the source. */
     status = source_ctx->api->disable_de(source_de_index);
     if (status != FWK_SUCCESS) {
-        return status;
+        disable_status = status;
+        goto restore_update;
     }
 
     /* Deallocate the DE from shmti. */
@@ -781,22 +891,30 @@ static int telemetry_disable_de(telemetry_de_handle_st de_handle)
         shmti_bytes_allocated,
         de_status->shmti_de_offset);
     if (status != FWK_SUCCESS) {
-        return status;
+        disable_status = status;
+        status = source_ctx->api->enable_de(source_de_index);
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_CRIT(MOD_NAME "Failed to restore telemetry source DE");
+            return FWK_E_STATE;
+        }
+        goto restore_update;
     }
 
-    de_status->curr_shmti_ctx = NULL;
-    de_status->shmti_de_offset = 0;
-    source_ctx->de_enabled_count--;
-    telemetry_ctx.total_de_enabled_count--;
-    if (telemetry_ctx.total_de_enabled_count == 0) {
-        /* Stop telemetry updates */
-        status = stop_telemetry_update();
+    clear_disabled_de_state(source_ctx, de_status);
+
+    return FWK_SUCCESS;
+
+restore_update:
+    if (last_de_disable_stops_update) {
+        status =
+            start_telemetry_update(telemetry_ctx.current_sampling_rate_msecs);
         if (status != FWK_SUCCESS) {
-            return status;
+            FWK_LOG_CRIT(MOD_NAME "Failed to restore telemetry updates");
+            return FWK_E_STATE;
         }
     }
 
-    return FWK_SUCCESS;
+    return disable_status;
 }
 
 static int telemetry_disable(void)
@@ -812,6 +930,41 @@ static int telemetry_disable(void)
     }
     /* Mark telemetry as disabled */
     telemetry_ctx.telemetry_enabled = false;
+
+    return FWK_SUCCESS;
+}
+
+/*
+ * Disable every DE tracked by the generic telemetry module.
+ */
+static int telemetry_disable_all_de(void)
+{
+    int status;
+    uint32_t source_idx;
+    uint32_t de_idx;
+    telemetry_de_handle_st de_handle;
+    struct telemetry_source_context *source_ctx;
+
+    for (source_idx = 0U; source_idx < telemetry_ctx.num_sources;
+         ++source_idx) {
+        source_ctx = &telemetry_ctx.source_ctx_table[source_idx];
+
+        if (source_ctx->de_enabled_count == 0U) {
+            continue;
+        }
+
+        for (de_idx = 0U; de_idx < source_ctx->num_de; ++de_idx) {
+            if (source_ctx->de_status_list[de_idx].curr_shmti_ctx == NULL) {
+                continue;
+            }
+
+            CONSTRUCT_DE_HANDLE(de_handle, source_ctx->index, 0U, de_idx);
+            status = telemetry_disable_de(de_handle);
+            if (status != FWK_SUCCESS) {
+                return status;
+            }
+        }
+    }
 
     return FWK_SUCCESS;
 }
@@ -857,6 +1010,49 @@ static int telemetry_enable(void)
 
 static int telemetry_reset(void)
 {
+    int status;
+    uint32_t de_idx;
+    uint32_t shmti_idx;
+    uint32_t source_idx;
+    struct telemetry_source_context *source_ctx;
+
+    status = telemetry_disable();
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    status = telemetry_disable_all_de();
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    for (shmti_idx = 0U; shmti_idx < telemetry_ctx.shmti_count; ++shmti_idx) {
+        status = shmti_verify_no_payload_allocations(
+            &telemetry_ctx.shmti_ctx_table[shmti_idx]);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+    }
+
+    for (source_idx = 0U; source_idx < telemetry_ctx.num_sources;
+         ++source_idx) {
+        source_ctx = &telemetry_ctx.source_ctx_table[source_idx];
+
+        for (de_idx = 0U; de_idx < source_ctx->num_de; ++de_idx) {
+            source_ctx->de_status_list[de_idx].ts_enabled = false;
+            source_ctx->de_status_list[de_idx].curr_shmti_ctx = NULL;
+            source_ctx->de_status_list[de_idx].shmti_de_offset = 0U;
+        }
+
+        source_ctx->de_enabled_count = 0U;
+        source_ctx->is_data_updated = false;
+    }
+
+    telemetry_ctx.current_sampling_rate_msecs = 0U;
+    telemetry_ctx.total_de_enabled_count = 0U;
+    telemetry_ctx.is_telemetry_update_ongoing = false;
+    telemetry_ctx.is_update_event_pending = false;
+
     return FWK_SUCCESS;
 }
 
@@ -912,6 +1108,7 @@ static int telemetry_init(
     telemetry_ctx.total_de_enabled_count = 0;
     telemetry_ctx.telemetry_enabled = false;
     telemetry_ctx.is_telemetry_update_ongoing = false;
+    telemetry_ctx.is_update_event_pending = false;
 
     return FWK_SUCCESS;
 }
@@ -1000,6 +1197,28 @@ static int telemetry_process_bind_request(
     return FWK_SUCCESS;
 }
 
+/*
+ * Dispatch internal telemetry events.
+ */
+static int telemetry_process_event(
+    const struct fwk_event *event,
+    struct fwk_event *resp_event)
+{
+    enum mod_telemetry_event_idx event_idx;
+
+    if (event == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    event_idx = (enum mod_telemetry_event_idx)event->id.event.event_idx;
+    switch (event_idx) {
+    case MOD_TELEMETRY_EVENT_IDX_UPDATE:
+        return telemetry_process_update_event(event);
+    default:
+        return FWK_E_PARAM;
+    }
+}
+
 static int telemetry_start(fwk_id_t id)
 {
     int status;
@@ -1051,4 +1270,6 @@ const struct fwk_module module_telemetry = {
     .bind = telemetry_bind,
     .process_bind_request = telemetry_process_bind_request,
     .start = telemetry_start,
+    .process_event = telemetry_process_event,
+    .event_count = MOD_TELEMETRY_EVENT_IDX_COUNT,
 };

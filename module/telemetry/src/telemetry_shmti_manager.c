@@ -239,6 +239,36 @@ static int shmti_init_bitmap(
 }
 
 /*!
+ * \brief Initialize the SHMTI allocation map.
+ *
+ * \details Clears the map so all blocks previously allocated to DE payloads
+ *          become available. It then marks the prologue blocks as used
+ *          because they store the start signature, start match sequence, and
+ *          header metadata. The epilogue blocks are also marked as used
+ *          because they store the end match sequence and end signature. This
+ *          prevents DE allocations from overwriting SHMTI control data.
+ */
+static void shmti_init_allocation_map(struct telemetry_shmti_context *shmti_ctx)
+{
+    memset(
+        shmti_ctx->allocation_map,
+        0,
+        BITMAP_GET_MIN_BYTES_FOR_BIT_LEN(shmti_ctx->bitmap_len));
+
+    shmti_bitmap_mark_used(
+        shmti_ctx->allocation_map,
+        0,
+        BITMAP_GET_MIN_BITS_FOR_SIZE(SHMTI_PROLOGUE_SIZE) - 1U,
+        shmti_ctx->bitmap_len);
+    shmti_bitmap_mark_used(
+        shmti_ctx->allocation_map,
+        shmti_ctx->bitmap_len -
+            BITMAP_GET_MIN_BITS_FOR_SIZE(SHMTI_EPILOGUE_SIZE),
+        shmti_ctx->bitmap_len - 1U,
+        shmti_ctx->bitmap_len);
+}
+
+/*!
  * \brief Update the TDCF payload length reported to the agent.
  *
  * Header-Metadata0 contains the number of payload QWORDs that the agent must
@@ -275,30 +305,57 @@ static void shmti_update_payload_qword_count(
     WRITE_SHMTI_HEADER_METADATA(
         shmti_ctx->shmti_info->start_addr + SHMTI_HEADER_METADATA_OFFSET,
         payload_qwords);
+    /* Header-Metadata1 is not configured by this implementation. */
+    WRITE_SHMTI_HEADER_METADATA(
+        shmti_ctx->shmti_info->start_addr + SHMTI_HEADER_METADATA_OFFSET +
+            sizeof(uint32_t),
+        0U);
 }
 
-/* Mark every TDCF line in an allocation as invalid while preserving its size.
+/*
+ * Clear every TDCF line in an allocation and mark it invalid. Preserve the
+ * line-extension bit because it tells the agent that the line is 24 bytes and
+ * includes an extra 8-byte timestamp field.
  */
-static int shmti_invalidate_payload_lines(uintptr_t start_addr, size_t size)
+static int shmti_clear_payload_lines(uintptr_t start_addr, size_t size)
 {
+    uint32_t metadata_value;
+    uint32_t metadata_layout;
     uint32_t *metadata;
     uintptr_t current_addr = start_addr;
     size_t line_size;
     size_t remaining_size = size;
 
+    /*
+     * First check that every stored line fits within the requested allocation
+     * size. This prevents clearing a 24-byte line from a smaller free request.
+     */
     while (remaining_size > 0U) {
         metadata = (uint32_t *)current_addr;
         line_size = ((*metadata & METADATA_DATA_LINE_HAS_EXTENSION) != 0U) ?
             MOD_TELEMETRY_DE_LINE_SIZE_TS :
             MOD_TELEMETRY_DE_LINE_SIZE_NON_TS;
-
         if (line_size > remaining_size) {
             return FWK_E_DATA;
         }
 
-        /* Preserve line-extension metadata so the agent skips the right size.
-         */
-        *metadata |= METADATA_DATA_LINE_INVALID;
+        current_addr += line_size;
+        remaining_size -= line_size;
+    }
+
+    current_addr = start_addr;
+    remaining_size = size;
+
+    while (remaining_size > 0U) {
+        metadata = (uint32_t *)current_addr;
+        metadata_value = *metadata;
+        metadata_layout = metadata_value & METADATA_DATA_LINE_HAS_EXTENSION;
+        line_size = (metadata_layout != 0U) ? MOD_TELEMETRY_DE_LINE_SIZE_TS :
+                                              MOD_TELEMETRY_DE_LINE_SIZE_NON_TS;
+
+        memset((void *)current_addr, 0, line_size);
+        *metadata = metadata_layout | METADATA_DATA_LINE_INVALID;
+
         current_addr += line_size;
         remaining_size -= line_size;
     }
@@ -337,32 +394,13 @@ int shmti_create(struct telemetry_shmti_context *shmti_ctx)
         return status;
     }
 
-    /*!
-     * Mark the beginning of the SHMTI region as used for metadata storage.
-     * This includes the start signature, the start match sequence, and the
-     * header.
-     */
-    shmti_bitmap_mark_used(
-        shmti_ctx->allocation_map,
-        0,
-        BITMAP_GET_MIN_BITS_FOR_SIZE(SHMTI_PROLOGUE_SIZE) - 1,
-        shmti_ctx->bitmap_len);
+    shmti_init_allocation_map(shmti_ctx);
+
     /* Compute the end sequence address */
     shmti_ctx->end_seq_addr = shmti_ctx->shmti_info->start_addr +
         FWK_ALIGN_TO_PREVIOUS_PWR_OF_2(
                                   shmti_ctx->shmti_info->length, QWORD_SIZE) -
         SHMTI_EPILOGUE_SIZE;
-
-    /*!
-     * Mark the last QWORD of the SHMTI region as used for the end match
-     * sequence and the end signature.
-     */
-    shmti_bitmap_mark_used(
-        shmti_ctx->allocation_map,
-        shmti_ctx->bitmap_len -
-            BITMAP_GET_MIN_BITS_FOR_SIZE(SHMTI_EPILOGUE_SIZE),
-        shmti_ctx->bitmap_len - 1,
-        shmti_ctx->bitmap_len);
 
     /* Zero down Prologue and Epilogue. */
     memset((void *)shmti_ctx->shmti_info->start_addr, 0, SHMTI_PROLOGUE_SIZE);
@@ -383,6 +421,45 @@ int shmti_create(struct telemetry_shmti_context *shmti_ctx)
 
     /* Mark SHMTI as successfully created */
     shmti_ctx->shmti_created = true;
+
+    return FWK_SUCCESS;
+}
+
+int shmti_verify_no_payload_allocations(
+    const struct telemetry_shmti_context *shmti_ctx)
+{
+    uint32_t bit_num;
+    uint32_t payload_start_bit;
+    uint32_t payload_end_bit;
+    uint32_t reserved_bit_count;
+
+    if ((shmti_ctx == NULL) || (shmti_ctx->shmti_info == NULL) ||
+        (shmti_ctx->allocation_map == NULL) ||
+        (shmti_ctx->shmti_info->start_addr == (uintptr_t)NULL) ||
+        (shmti_ctx->end_seq_addr == (uintptr_t)NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    if (!shmti_ctx->shmti_created) {
+        return FWK_E_STATE;
+    }
+
+    reserved_bit_count = BITMAP_GET_MIN_BITS_FOR_SIZE(SHMTI_PROLOGUE_SIZE) +
+        BITMAP_GET_MIN_BITS_FOR_SIZE(SHMTI_EPILOGUE_SIZE);
+    if (shmti_ctx->bitmap_len < reserved_bit_count) {
+        return FWK_E_PARAM;
+    }
+
+    payload_start_bit = BIT_NUM_FOR_BYTE_OFFSET(SHMTI_PROLOGUE_SIZE);
+    payload_end_bit = shmti_ctx->bitmap_len -
+        BITMAP_GET_MIN_BITS_FOR_SIZE(SHMTI_EPILOGUE_SIZE) - 1U;
+
+    for (bit_num = payload_start_bit; bit_num <= payload_end_bit; ++bit_num) {
+        if ((shmti_ctx->allocation_map[BITMAP_IDX(bit_num)] &
+             (UINT8_C(1) << BIT_POS(bit_num))) != 0U) {
+            return FWK_E_STATE;
+        }
+    }
 
     return FWK_SUCCESS;
 }
@@ -443,9 +520,14 @@ int shmti_free_pool(
     uint32_t offset)
 {
     int status;
+    uintptr_t payload_addr;
+    uint32_t start_sequence;
     uint32_t start_bit_num, end_bit_num;
 
-    if (size == 0) {
+    if ((shmti_ctx == NULL) || (shmti_ctx->shmti_info == NULL) ||
+        (shmti_ctx->allocation_map == NULL) ||
+        (shmti_ctx->shmti_info->start_addr == (uintptr_t)NULL) ||
+        (shmti_ctx->end_seq_addr == (uintptr_t)NULL) || (size == 0U)) {
         return FWK_E_PARAM;
     }
 
@@ -453,7 +535,8 @@ int shmti_free_pool(
         return FWK_E_STATE;
     }
 
-    if (offset >= shmti_ctx->shmti_info->length) {
+    if ((offset < SHMTI_PROLOGUE_SIZE) ||
+        (offset >= shmti_ctx->shmti_info->length)) {
         return FWK_E_PARAM;
     }
 
@@ -461,10 +544,43 @@ int shmti_free_pool(
         return FWK_E_PARAM;
     }
 
-    /* Invalidate visible lines before releasing their allocation bits. */
-    status = shmti_invalidate_payload_lines(
-        shmti_ctx->shmti_info->start_addr + offset, size);
+    payload_addr = shmti_ctx->shmti_info->start_addr + offset;
+    if ((payload_addr + size) > shmti_ctx->end_seq_addr) {
+        return FWK_E_PARAM;
+    }
+
+    start_sequence = *((uint32_t *)SHMTI_START_MATCH_SEQUENCE_ADDR(
+        shmti_ctx->shmti_info->start_addr));
+    /*
+     * An odd sequence means an SHMTI update is already in progress. This is
+     * not expected in event context, so check defensively before incrementing.
+     */
+    if ((start_sequence & 1U) != 0U) {
+        return FWK_E_STATE;
+    }
+
+    /*
+     * Use an odd sequence while clearing the freed TDCF lines and updating
+     * the allocator state so agents reject reads during the change.
+     */
+    status = shmti_seq_inc(shmti_ctx);
     if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    /*
+     * Clear the payload using the stored line metadata. If the stored layout
+     * does not fit in the requested size, report a data error.
+     */
+    status = shmti_clear_payload_lines(payload_addr, size);
+    if (status != FWK_SUCCESS) {
+        /*
+         * No payload line was cleared if layout validation failed. Close the
+         * sequence window before reporting the error.
+         */
+        if (shmti_seq_inc(shmti_ctx) != FWK_SUCCESS) {
+            return FWK_E_STATE;
+        }
         return status;
     }
 
@@ -481,7 +597,11 @@ int shmti_free_pool(
     /* Shrink the advertised payload when its last allocation is removed. */
     shmti_update_payload_qword_count(shmti_ctx);
 
-    return FWK_SUCCESS;
+    /*
+     * Move the sequence back to an even value so agents can accept reads after
+     * the TDCF lines and payload length are consistent again.
+     */
+    return shmti_seq_inc(shmti_ctx);
 }
 
 int shmti_seq_inc(const struct telemetry_shmti_context *shmti_ctx)

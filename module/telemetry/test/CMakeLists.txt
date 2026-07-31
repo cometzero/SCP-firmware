@@ -23,3 +23,15 @@ list(APPEND MOCK_REPLACEMENTS fwk_module)
 list(APPEND MOCK_REPLACEMENTS fwk_mm)
 
 include(${SCP_ROOT}/unit_test/module_common.cmake)
+
+set(TEST_SRC mod_telemetry)
+set(TEST_FILE mod_telemetry)
+set(UNIT_TEST_TARGET mod_${TEST_MODULE}_unit_test)
+
+list(APPEND MOCK_REPLACEMENTS fwk_id)
+list(APPEND MOCK_REPLACEMENTS fwk_core)
+list(APPEND MOCK_REPLACEMENTS fwk_mm)
+list(APPEND MOCK_REPLACEMENTS fwk_module)
+list(APPEND MOCK_REPLACEMENTS fwk_string)
+
+include(${SCP_ROOT}/unit_test/module_common.cmake)

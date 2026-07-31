@@ -463,6 +463,10 @@ struct mod_telemetry_protocol_support_api {
     /*!
      * \brief Resets the telemetry infrastructure.
      *
+     * \details Stops periodic updates and clears dynamic DE configuration,
+     *          sampling-rate state, and accumulated TDCF data. Static DE and
+     *          SHMTI descriptors remain unchanged.
+     *
      * \retval ::FWK_SUCCESS The operation was successful.
      * \return One of the standard framework error codes.
      */
