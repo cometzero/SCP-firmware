@@ -1591,12 +1591,13 @@ exit:
 }
 
 /*!
- * \brief Handles resetting of current telemetry infrastructure.
+ * \brief Handles a request to reset the telemetry infrastructure.
  *
- * This function processes a request to reset all the telemetry.
+ * Disables each active DE through its normal disable path, resets the lower
+ * telemetry infrastructure, and clears runtime state.
  *
  * \param[in] service_id The SCMI service identifier.
- * \param[in] payload Pointer to the request payload (unused in this function).
+ * \param[in] payload Pointer to the request containing the reserved flags.
  *
  * \retval ::FWK_SUCCESS The operation was successful.
  * \return One of the standard framework error codes.
@@ -1632,14 +1633,20 @@ static int scmi_telemetry_reset_handler(
         goto exit;
     }
 
+    /* Reset generic telemetry state before clearing protocol state. */
     status = scmi_telemetry_ctx.telemetry_api->telemetry_reset();
     if (status != FWK_SUCCESS) {
         return_values.status = SCMI_PROTOCOL_ERROR;
         goto exit;
     }
 
-    /* Resets the sampling rate. */
-    scmi_telemetry_ctx.current_sampling_rate = 0;
+    memset(
+        scmi_telemetry_ctx.de_enabled_list,
+        0,
+        scmi_telemetry_ctx.config->max_enabled_de_count *
+            sizeof(scmi_telemetry_ctx.de_enabled_list[0]));
+    scmi_telemetry_ctx.total_de_enabled_count = 0U;
+    scmi_telemetry_ctx.current_sampling_rate = 0U;
     scmi_telemetry_ctx.telemetry_enable = false;
 
     return_values.status = SCMI_SUCCESS;
