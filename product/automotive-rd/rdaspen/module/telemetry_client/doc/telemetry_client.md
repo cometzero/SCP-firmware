@@ -32,7 +32,7 @@ The module owns:
 - the static DE-to-source configuration
 - metric conversion callbacks
 - per-DE source and output buffers
-- the compact list of enabled DEs
+- the list of DEs currently enabled through this source
 - conversion of source samples into telemetry DE data
 
 The module does not own:
@@ -252,25 +252,37 @@ current generic `telemetry` implementation.
 
 ## 6. Dynamic DE State
 
-The generic `telemetry` module directly calls the following `telemetry_client`
-driver operations:
+The `telemetry_client` driver provides the following dynamic DE operations:
 
-- `enable_de()` adds a DE to the compact enabled-DE list.
+- `enable_de()` adds a DE to the enabled-DE list.
 - `disable_de()` removes one DE and keeps the list contiguous.
-- `disable_de_all()` clears all enabled state.
 - `get_data()` updates entries from the enabled-DE list.
 
 The list management is equivalent to:
 
 ```text
-enable(DE)       -> append DE if it is not already enabled
-disable(DE)      -> remove DE and shift later entries left
-disable_de_all() -> invalidate every entry and reset the enabled count
+enable(DE)  -> append DE if it is not already enabled
+disable(DE) -> remove DE and shift later entries left
 ```
 
 Repeated enable or disable requests succeed without duplicating or corrupting
-the list. A request to read more entries than are currently enabled returns a
-range error.
+the list. Disable-all handling is owned by the generic telemetry module, which
+disables active DEs one at a time through `disable_de()`. A request to read more
+entries than are currently enabled returns a range error.
+
+During `TELEMETRY_RESET`, `scmi_telemetry` calls the generic `telemetry`
+module's `telemetry_reset()` API. The reset operation disables each active DE
+through the normal per-DE disable operation. For RD-Aspen, this reuses the
+existing `telemetry_client` disable callback while the generic `telemetry`
+module releases the SHMTI allocation and updates its enabled-DE counts. No
+reset-specific handling is added in `telemetry_client`.
+
+The same reset operation also stops periodic updates, clears each DE's
+timestamp and SHMTI assignment, verifies that no SHMTI payload allocation
+remains after per-DE cleanup, and resets the number of enabled DEs tracked per
+source and across the telemetry module. It also clears the current sampling
+rate. Static DE and SHMTI configuration remains unchanged, allowing telemetry
+to be configured again after reset.
 
 Enabling or disabling a DE affects telemetry publication only. It does not
 change SMCF sampling state.

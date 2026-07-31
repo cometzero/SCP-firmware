@@ -343,24 +343,6 @@ static int telemetry_client_disable_de(uint32_t de_index)
 }
 
 /*!
- * \brief Disable every configured DE and clear the active data list.
- */
-static int telemetry_client_disable_de_all(void)
-{
-    uint32_t idx;
-
-    for (idx = 0; idx < telemetry_client_ctx.de_count; idx++) {
-        telemetry_client_ctx.de_ctx_table[idx].enabled = false;
-        telemetry_client_ctx.de_data_list[idx].source_de_index =
-            TELEMETRY_CLIENT_INVALID_DE_INDEX;
-    }
-
-    telemetry_client_ctx.de_enabled_count = 0;
-
-    return FWK_SUCCESS;
-}
-
-/*!
  * \brief Collect source samples and process data for enabled DEs.
  */
 static int telemetry_client_get_data(
@@ -429,7 +411,6 @@ static const struct mod_telemetry_driver_api telemetry_driver_api = {
     .get_de_line_ts_rate = telemetry_client_get_de_line_ts_rate,
     .get_de_name = telemetry_client_get_de_name,
     .disable_de = telemetry_client_disable_de,
-    .disable_de_all = telemetry_client_disable_de_all,
     .enable_de = telemetry_client_enable_de,
     .get_data = telemetry_client_get_data,
 };
