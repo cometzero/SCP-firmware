@@ -233,14 +233,6 @@ struct mod_telemetry_driver_api {
     int (*disable_de)(uint32_t de_index);
 
     /*!
-     * \brief Disable all Data Events (DEs).
-     *
-     * \retval ::FWK_SUCCESS The operation was successful.
-     * \return One of the standard framework error codes.
-     */
-    int (*disable_de_all)(void);
-
-    /*!
      * \brief Enable a Data Event (DE) without an individual timestamp.
      *
      * \param[in] de_index Index of the DE to enable.

@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -237,30 +237,6 @@ static int telemetry_disable_de(uint32_t idx)
     return FWK_SUCCESS;
 }
 
-static int telemetry_disable_de_all(void)
-{
-    struct telemetry_source_ctx *ctx = &telemetry_source_ctx;
-    int status;
-    size_t i;
-
-    if ((ctx->config == NULL) || (ctx->de_ctx_table == NULL)) {
-        return FWK_E_STATE;
-    }
-
-    for (i = 0; i < ctx->de_count; i++) {
-        status = telemetry_disable_de((uint32_t)i);
-        if (status != FWK_SUCCESS) {
-            FWK_LOG_CRIT(
-                MOD_NAME " %s:%d failed to disable DE(%u)",
-                __func__,
-                __LINE__,
-                (unsigned int)i);
-        }
-    }
-
-    return FWK_SUCCESS;
-}
-
 static void mock_apply_mutator(
     struct telemetry_source_ctx *ctx,
     uint32_t de_index)
@@ -304,7 +280,6 @@ static const struct mod_telemetry_driver_api telemetry_driver_api = {
     .get_de_name = telemetry_source_get_name,
     .get_de_fch_attr = telemetry_source_get_de_fch_attr,
     .disable_de = telemetry_disable_de,
-    .disable_de_all = telemetry_disable_de_all,
     .enable_de = telemetry_source_enable_de,
     .get_data = telemetry_source_get_data,
 };

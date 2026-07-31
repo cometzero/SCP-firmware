@@ -70,7 +70,6 @@ struct mod_telemetry_driver_api {
         struct mod_telemetry_de_fch_attr *de_fch_attr);
     int (*get_de_name)(uint32_t de_index, char *name);
     int (*disable_de)(uint32_t de_index);
-    int (*disable_de_all)(void);
     int (*enable_de)(uint32_t de_index);
     int (*get_data)(
         struct mod_telemetry_de_data **data_array,
@@ -81,8 +80,7 @@ struct mod_telemetry_driver_api {
 - `get_de_list()` returns the immutable DE descriptor table and count.
 - `get_de_fch_attr()` copies optional FastChannel metadata (zeroed when absent).
 - `get_de_name()` provides the configured human-readable DE name.
-- `enable_de()` / `disable_de()` toggle individual DE sampling; `disable_de_all()`
-  clears every DE at once.
+- `enable_de()` / `disable_de()` toggle individual DE sampling.
 - `get_data()` fills `struct mod_telemetry_de_data` entries with timestamps and
   mock samples for the currently enabled DEs (mutators are applied after each
   read).
@@ -97,8 +95,9 @@ struct mod_telemetry_driver_api {
 2. Subsequent `get_data()` calls refresh timestamps, write the latest mock value
    into each enabled DE buffer, and invoke the configured mutator (if any) to
    adjust the stored value for the next sample.
-3. `disable_de()` (or `disable_de_all()`) clears the enable flag and removes the
-   DE from the active list.
+3. `disable_de()` clears the enable flag and removes the DE from the active
+   list. Disable-all handling is owned by the generic telemetry module, which
+   disables active DEs one at a time.
 
 This cycle allows simple scripts to emulate increasing counters, oscillating
 metrics, or any custom behavior expressible via the mutator callbacks.
