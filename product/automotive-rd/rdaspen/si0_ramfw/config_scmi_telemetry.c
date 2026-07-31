@@ -116,11 +116,11 @@ const struct fwk_module_config config_scmi_telemetry = {
         .max_enabled_de_count = 16U,
         .shmti_count = FWK_ARRAY_SIZE(telemetry_shmti_list),
         .shmti_list = telemetry_shmti_list,
-        /* Note: Below are to be implemented alpha-spec features. */
+        /* Optional protocol features supported by RD-Aspen. */
         .single_sample_async_read_support = false,
         .continuous_update_notification_support = false,
         .event_group_sampling_config_support = false,
-        .telemetry_reset_support = false,
+        .telemetry_reset_support = true,
         .fastchannel_support = false,
     }),
 };
