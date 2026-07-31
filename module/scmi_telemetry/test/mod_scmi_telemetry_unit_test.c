@@ -34,14 +34,17 @@
 #define TEST_SHMTI_LENGTH        0x4000U
 #define TEST_SI_LOCAL_SHMTI_ADDR UINT64_C(0xE022C000)
 #define TEST_AP_PHYS_SHMTI_ADDR  UINT64_C(0x001FC000)
+#define TEST_SPARSE_MESSAGE_ID   UINT32_C(0x0B)
 
 static struct scmi_telemetry_list_shmti_p2a captured_header;
 static struct scmi_telemetry_shmti_desc captured_shmti_desc[TEST_SHMTI_COUNT];
 static struct scmi_telemetry_protocol_attributes_p2a captured_attributes;
+static struct scmi_protocol_message_attributes_p2a captured_message_attributes;
 static struct scmi_telemetry_de_configure_p2a captured_de_configure;
 static int32_t captured_status;
 static struct scmi_telemetry_config_get_p2a captured_config_get;
 static size_t captured_respond_size;
+static size_t captured_validation_table_size;
 static const void *captured_respond_payload;
 static int test_respond_status;
 static int test_disable_status;
@@ -203,6 +206,9 @@ static int test_respond(fwk_id_t service_id, const void *payload, size_t size)
     if ((payload != NULL) && (size == sizeof(captured_attributes))) {
         memcpy(&captured_attributes, payload, size);
     }
+    if ((payload != NULL) && (size == sizeof(captured_message_attributes))) {
+        memcpy(&captured_message_attributes, payload, size);
+    }
     if ((payload != NULL) && (size == sizeof(captured_de_configure))) {
         memcpy(&captured_de_configure, payload, size);
     } else if ((payload != NULL) && (size == sizeof(captured_config_get))) {
@@ -213,6 +219,42 @@ static int test_respond(fwk_id_t service_id, const void *payload, size_t size)
     }
 
     return test_respond_status;
+}
+
+/* Validate test messages using the SCMI range and payload-size rules. */
+static int test_scmi_message_validation(
+    uint8_t protocol_id,
+    fwk_id_t service_id,
+    const uint32_t *payload,
+    size_t payload_size,
+    size_t message_id,
+    const size_t *payload_size_table,
+    size_t command_count,
+    const handler_table_t *handler_table)
+{
+    (void)service_id;
+    (void)payload;
+
+    captured_validation_table_size = command_count;
+
+    if ((protocol_id != MOD_SCMI_PROTOCOL_ID_TELEMETRY) ||
+        (payload_size_table == NULL) || (handler_table == NULL)) {
+        return (int)SCMI_INVALID_PARAMETERS;
+    }
+
+    if (message_id >= command_count) {
+        return (int)SCMI_NOT_FOUND;
+    }
+
+    if (payload_size != payload_size_table[message_id]) {
+        return (int)SCMI_PROTOCOL_ERROR;
+    }
+
+    if (handler_table[message_id] == NULL) {
+        return (int)SCMI_NOT_SUPPORTED;
+    }
+
+    return (int)SCMI_SUCCESS;
 }
 
 static int test_get_num_de(uint32_t *num_de)
@@ -318,6 +360,7 @@ static const struct mod_scmi_from_protocol_api test_scmi_api = {
     .get_max_payload_size = test_get_max_payload_size,
     .write_payload = test_write_payload,
     .respond = test_respond,
+    .scmi_message_validation = test_scmi_message_validation,
 };
 
 static const struct mod_telemetry_protocol_support_api test_telemetry_api = {
@@ -339,6 +382,8 @@ void setUp(void)
     memset(&captured_header, 0, sizeof(captured_header));
     memset(&captured_shmti_desc, 0, sizeof(captured_shmti_desc));
     memset(&captured_attributes, 0, sizeof(captured_attributes));
+    memset(
+        &captured_message_attributes, 0, sizeof(captured_message_attributes));
     memset(&captured_de_configure, 0, sizeof(captured_de_configure));
     memset(&captured_status, 0, sizeof(captured_status));
     memset(&disabled_de_list, 0, sizeof(disabled_de_list));
@@ -346,6 +391,7 @@ void setUp(void)
     memset(&test_enabled_de_list, 0, sizeof(test_enabled_de_list));
     memset(&test_de_status, 0, sizeof(test_de_status));
     captured_respond_size = 0U;
+    captured_validation_table_size = 0U;
     captured_respond_payload = NULL;
     test_respond_status = FWK_SUCCESS;
     test_disable_status = FWK_E_DEVICE;
@@ -370,6 +416,158 @@ void setUp(void)
 
 void tearDown(void)
 {
+}
+
+/* Verify version 1.0 negotiation succeeds through sparse message dispatch. */
+void test_negotiate_protocol_version_accepts_version_1_0(void)
+{
+    int status;
+    fwk_id_t protocol_id = FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SCMI_TELEMETRY);
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const struct scmi_telemetry_negotiate_protocol_version_a2p request = {
+        .version = SCMI_PROTOCOL_VERSION_TELEMETRY,
+    };
+
+    status = scmi_telemetry_message_handler(
+        protocol_id,
+        service_id,
+        (const uint32_t *)&request,
+        sizeof(request),
+        MOD_SCMI_NEGOTIATE_PROTOCOL_VERSION);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(SCMI_SUCCESS, captured_status);
+    TEST_ASSERT_EQUAL(sizeof(captured_status), captured_respond_size);
+    TEST_ASSERT_EQUAL(
+        FWK_ARRAY_SIZE(msg_handler_table), captured_validation_table_size);
+}
+
+/* Verify a different Telemetry minor version is not supported. */
+void test_negotiate_protocol_version_rejects_unsupported_minor(void)
+{
+    int status;
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const struct scmi_telemetry_negotiate_protocol_version_a2p request = {
+        .version = UINT32_C(0x10001),
+    };
+
+    status = negotiate_protocol_version_handler(
+        service_id, (const uint32_t *)&request);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(SCMI_NOT_SUPPORTED, captured_status);
+    TEST_ASSERT_EQUAL(sizeof(captured_status), captured_respond_size);
+}
+
+/* Verify a different Telemetry major version is not supported. */
+void test_negotiate_protocol_version_rejects_unsupported_major(void)
+{
+    int status;
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const struct scmi_telemetry_negotiate_protocol_version_a2p request = {
+        .version = UINT32_C(0x20000),
+    };
+
+    status = negotiate_protocol_version_handler(
+        service_id, (const uint32_t *)&request);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(SCMI_NOT_SUPPORTED, captured_status);
+    TEST_ASSERT_EQUAL(sizeof(captured_status), captured_respond_size);
+}
+
+/* Verify malformed negotiation payload length is rejected before dispatch. */
+void test_negotiate_protocol_version_rejects_malformed_payload(void)
+{
+    int status;
+    fwk_id_t protocol_id = FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SCMI_TELEMETRY);
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const struct scmi_telemetry_negotiate_protocol_version_a2p request = {
+        .version = SCMI_PROTOCOL_VERSION_TELEMETRY,
+    };
+
+    status = scmi_telemetry_message_handler(
+        protocol_id,
+        service_id,
+        (const uint32_t *)&request,
+        sizeof(request) - 1U,
+        MOD_SCMI_NEGOTIATE_PROTOCOL_VERSION);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(SCMI_PROTOCOL_ERROR, captured_status);
+    TEST_ASSERT_EQUAL(sizeof(captured_status), captured_respond_size);
+}
+
+/* Verify message attributes report version negotiation as supported. */
+void test_message_attributes_reports_version_negotiation(void)
+{
+    int status;
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const struct scmi_protocol_message_attributes_a2p request = {
+        .message_id = MOD_SCMI_NEGOTIATE_PROTOCOL_VERSION,
+    };
+
+    status = protocol_message_attributes_handler(
+        service_id, (const uint32_t *)&request);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(
+        sizeof(captured_message_attributes), captured_respond_size);
+    TEST_ASSERT_EQUAL(SCMI_SUCCESS, captured_message_attributes.status);
+    TEST_ASSERT_EQUAL_UINT32(0U, captured_message_attributes.attributes);
+}
+
+/* Verify an unsupported message in the sparse gap is safely rejected. */
+void test_message_handler_rejects_sparse_message_id(void)
+{
+    int status;
+    uint32_t payload = 0U;
+    fwk_id_t protocol_id = FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SCMI_TELEMETRY);
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+
+    status = scmi_telemetry_message_handler(
+        protocol_id, service_id, &payload, 0U, TEST_SPARSE_MESSAGE_ID);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(SCMI_NOT_SUPPORTED, captured_status);
+    TEST_ASSERT_EQUAL(sizeof(captured_status), captured_respond_size);
+}
+
+/* Verify successful version negotiation can be repeated. */
+void test_negotiate_protocol_version_can_be_repeated(void)
+{
+    int status;
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const struct scmi_telemetry_negotiate_protocol_version_a2p request = {
+        .version = SCMI_PROTOCOL_VERSION_TELEMETRY,
+    };
+
+    status = negotiate_protocol_version_handler(
+        service_id, (const uint32_t *)&request);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+
+    status = negotiate_protocol_version_handler(
+        service_id, (const uint32_t *)&request);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(SCMI_SUCCESS, captured_status);
+}
+
+/* Verify negotiation reports a response transport failure. */
+void test_negotiate_protocol_version_propagates_response_failure(void)
+{
+    int status;
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const struct scmi_telemetry_negotiate_protocol_version_a2p request = {
+        .version = SCMI_PROTOCOL_VERSION_TELEMETRY,
+    };
+
+    test_respond_status = FWK_E_DEVICE;
+
+    status = negotiate_protocol_version_handler(
+        service_id, (const uint32_t *)&request);
+
+    TEST_ASSERT_EQUAL(FWK_E_DEVICE, status);
 }
 
 void test_protocol_attributes_reports_default_block_timestamp_rate(void)
@@ -1338,6 +1536,14 @@ void test_reset_propagates_response_failure(void)
 int scmi_telemetry_test_main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_negotiate_protocol_version_accepts_version_1_0);
+    RUN_TEST(test_negotiate_protocol_version_rejects_unsupported_minor);
+    RUN_TEST(test_negotiate_protocol_version_rejects_unsupported_major);
+    RUN_TEST(test_negotiate_protocol_version_rejects_malformed_payload);
+    RUN_TEST(test_message_attributes_reports_version_negotiation);
+    RUN_TEST(test_message_handler_rejects_sparse_message_id);
+    RUN_TEST(test_negotiate_protocol_version_can_be_repeated);
+    RUN_TEST(test_negotiate_protocol_version_propagates_response_failure);
     RUN_TEST(test_protocol_attributes_reports_default_block_timestamp_rate);
     RUN_TEST(test_protocol_message_attributes_rejects_out_of_range_message_id);
     RUN_TEST(test_list_shmti_caps_response_and_reports_agent_physical_address);

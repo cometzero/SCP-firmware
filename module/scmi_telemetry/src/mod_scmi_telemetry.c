@@ -83,6 +83,11 @@ static int protocol_version_handler(
     fwk_id_t service_id,
     const uint32_t *payload); /*!< Handles SCMI Protocol Version request */
 
+static int negotiate_protocol_version_handler(
+    fwk_id_t service_id,
+    const uint32_t *payload); /*!< Handles SCMI Protocol Version Negotiation
+                                request */
+
 static int protocol_attributes_handler(
     fwk_id_t service_id,
     const uint32_t *payload); /*!< Handles SCMI Protocol Attributes request */
@@ -156,6 +161,7 @@ static handler_table_t msg_handler_table[] = {
     [MOD_SCMI_PROTOCOL_ATTRIBUTES] = protocol_attributes_handler,
     [MOD_SCMI_PROTOCOL_MESSAGE_ATTRIBUTES] =
         protocol_message_attributes_handler,
+    [MOD_SCMI_NEGOTIATE_PROTOCOL_VERSION] = negotiate_protocol_version_handler,
     [MOD_SCMI_TELEMETRY_LIST_SHMTI] = scmi_telemetry_list_shmti_handler,
     [MOD_SCMI_TELEMETRY_DE_DESCRIPTION] = scmi_telemetry_de_description_handler,
     [MOD_SCMI_TELEMETRY_LIST_UPDATE_INTERVALS] =
@@ -178,6 +184,8 @@ static size_t payload_size_table[] = {
         0, /*!< No payload for attributes request */
     [MOD_SCMI_PROTOCOL_MESSAGE_ATTRIBUTES] =
         (unsigned int)sizeof(struct scmi_protocol_message_attributes_a2p),
+    [MOD_SCMI_NEGOTIATE_PROTOCOL_VERSION] = (unsigned int)sizeof(
+        struct scmi_telemetry_negotiate_protocol_version_a2p),
     [MOD_SCMI_TELEMETRY_LIST_SHMTI] = (unsigned int)sizeof(uint32_t),
     [MOD_SCMI_TELEMETRY_DE_DESCRIPTION] = (unsigned int)sizeof(uint32_t),
     [MOD_SCMI_TELEMETRY_LIST_UPDATE_INTERVALS] =
@@ -214,6 +222,37 @@ static int protocol_version_handler(
 
     return scmi_telemetry_ctx.scmi_api->respond(
         service_id, &outmsg, sizeof(outmsg));
+}
+
+/*!
+ * \brief Negotiates the SCMI Telemetry protocol version.
+ *
+ * \param[in] service_id SCMI service identifier.
+ * \param[in] payload Requested protocol version.
+ *
+ * \retval ::FWK_E_PARAM The payload is missing.
+ * \return One of the standard framework status codes.
+ */
+static int negotiate_protocol_version_handler(
+    fwk_id_t service_id,
+    const uint32_t *payload)
+{
+    const struct scmi_telemetry_negotiate_protocol_version_a2p *params;
+    int32_t status = SCMI_NOT_SUPPORTED;
+
+    if (payload == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    params =
+        (const struct scmi_telemetry_negotiate_protocol_version_a2p *)payload;
+
+    if (params->version == SCMI_PROTOCOL_VERSION_TELEMETRY) {
+        status = SCMI_SUCCESS;
+    }
+
+    return scmi_telemetry_ctx.scmi_api->respond(
+        service_id, &status, sizeof(status));
 }
 
 static int protocol_attributes_handler(
