@@ -32,8 +32,8 @@ enum test_domain_idx {
 };
 
 enum test_capability {
-    TEST_CAPABILITY_LATENCY = 0x100,
-    TEST_CAPABILITY_BANDWIDTH = 0x200,
+    TEST_CAPABILITY_LATENCY = 0x00010001,
+    TEST_CAPABILITY_BANDWIDTH = 0x00020001,
 };
 
 static struct qos_domain_ctx test_domain_ctx_table[TEST_DOMAIN_COUNT];
@@ -630,9 +630,37 @@ void test_qos_domain_get_capability_attributes_unknown(void)
     initialize_test_domains(1);
 
     status = qos_domain_get_capability_attributes(
-        test_domain_id(TEST_DOMAIN_CLUSTER0), UINT32_MAX, &capability);
+        test_domain_id(TEST_DOMAIN_CLUSTER0),
+        UINT32_C(0x00040001),
+        &capability);
 
     TEST_ASSERT_EQUAL(FWK_E_SUPPORT, status);
+}
+
+void test_qos_domain_get_capability_attributes_malformed(void)
+{
+    int status;
+    struct mod_qos_domain_capability capability;
+
+    initialize_test_domains(1);
+
+    status = qos_domain_get_capability_attributes(
+        test_domain_id(TEST_DOMAIN_CLUSTER0),
+        UINT32_C(0x01010001),
+        &capability);
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
+
+    status = qos_domain_get_capability_attributes(
+        test_domain_id(TEST_DOMAIN_CLUSTER0),
+        UINT32_C(0x00030001),
+        &capability);
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
+
+    status = qos_domain_get_capability_attributes(
+        test_domain_id(TEST_DOMAIN_CLUSTER0),
+        UINT32_C(0x00010003),
+        &capability);
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
 }
 
 void test_qos_domain_get_capability_by_idx(void)
@@ -663,6 +691,78 @@ void test_qos_domain_get_capability_by_idx_equal_count(void)
         &capability);
 
     TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
+}
+
+void test_qos_domain_get_capability_subtypes(void)
+{
+    int status;
+    uint32_t capability_subtypes;
+
+    initialize_test_domains(1);
+
+    status = qos_domain_get_capability_subtypes(
+        test_domain_id(TEST_DOMAIN_CLUSTER0), 1U, &capability_subtypes);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_UINT32(1U, capability_subtypes);
+}
+
+void test_qos_domain_get_capability_subtypes_malformed(void)
+{
+    int status;
+    uint32_t capability_subtypes;
+
+    initialize_test_domains(1);
+
+    status = qos_domain_get_capability_subtypes(
+        test_domain_id(TEST_DOMAIN_CLUSTER0),
+        SCMI_PERF_QOS_CAPABILITY_TYPE_RESERVED_MASK,
+        &capability_subtypes);
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
+
+    status = qos_domain_get_capability_subtypes(
+        test_domain_id(TEST_DOMAIN_CLUSTER0), 0U, &capability_subtypes);
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
+
+    status = qos_domain_get_capability_subtypes(
+        test_domain_id(TEST_DOMAIN_CLUSTER0), 3U, &capability_subtypes);
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
+}
+
+void test_qos_domain_get_capability_subtypes_unsupported(void)
+{
+    int status;
+    uint32_t capability_subtypes;
+
+    initialize_test_domains(1);
+
+    status = qos_domain_get_capability_subtypes(
+        test_domain_id(TEST_DOMAIN_CLUSTER0), 4U, &capability_subtypes);
+
+    TEST_ASSERT_EQUAL(FWK_E_SUPPORT, status);
+    TEST_ASSERT_EQUAL_UINT32(0U, capability_subtypes);
+}
+
+void test_qos_domain_get_capability_subtypes_without_subtype(void)
+{
+    int status;
+    uint32_t capability_subtypes;
+    static const struct mod_qos_domain_capability capability = {
+        .capability = UINT32_C(0x00040000),
+    };
+    static const struct mod_qos_domain_element_config domain_config = {
+        .qos_capabilities = &capability,
+        .qos_capability_count = 1U,
+    };
+
+    initialize_test_domains(1);
+    test_domain_ctx_table[TEST_DOMAIN_CLUSTER0].domain_config = &domain_config;
+
+    status = qos_domain_get_capability_subtypes(
+        test_domain_id(TEST_DOMAIN_CLUSTER0), 4U, &capability_subtypes);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_UINT32(0U, capability_subtypes);
 }
 
 /*
@@ -838,7 +938,7 @@ void test_qos_domain_get_config_invalid_agent(void)
         TEST_CAPABILITY_LATENCY,
         &qos_value);
 
-    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
 }
 
 void test_qos_domain_set_config_unknown_capability(void)
@@ -848,9 +948,72 @@ void test_qos_domain_set_config_unknown_capability(void)
     initialize_test_domains(1);
 
     status = qos_domain_set_config(
-        test_domain_id(TEST_DOMAIN_CLUSTER0), 0, UINT32_MAX, 1);
+        test_domain_id(TEST_DOMAIN_CLUSTER0), 0, UINT32_C(0x00040001), 1);
 
     TEST_ASSERT_EQUAL(FWK_E_SUPPORT, status);
+}
+
+void test_qos_domain_set_config_reserved_type_bits(void)
+{
+    int status;
+    uint32_t qos_value;
+
+    initialize_test_domains(1);
+
+    status = qos_domain_set_config(
+        test_domain_id(TEST_DOMAIN_CLUSTER0), 0, TEST_CAPABILITY_LATENCY, 7);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+
+    status = qos_domain_set_config(
+        test_domain_id(TEST_DOMAIN_CLUSTER0), 0, UINT32_C(0x01010001), 1);
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
+
+    status = qos_domain_get_config(
+        test_domain_id(TEST_DOMAIN_CLUSTER0),
+        0,
+        TEST_CAPABILITY_LATENCY,
+        &qos_value);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_UINT32(7, qos_value);
+}
+
+void test_qos_domain_set_config_reserved_subtype_bits(void)
+{
+    int status;
+
+    initialize_test_domains(1);
+
+    status = qos_domain_set_config(
+        test_domain_id(TEST_DOMAIN_CLUSTER0), 0, UINT32_C(0x00010101), 1);
+
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
+}
+
+void test_qos_domain_set_config_requires_one_type(void)
+{
+    int status;
+
+    initialize_test_domains(1);
+
+    status = qos_domain_set_config(
+        test_domain_id(TEST_DOMAIN_CLUSTER0), 0, UINT32_C(0x00000001), 1);
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
+
+    status = qos_domain_set_config(
+        test_domain_id(TEST_DOMAIN_CLUSTER0), 0, UINT32_C(0x00030001), 1);
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
+}
+
+void test_qos_domain_set_config_allows_at_most_one_subtype(void)
+{
+    int status;
+
+    initialize_test_domains(1);
+
+    status = qos_domain_set_config(
+        test_domain_id(TEST_DOMAIN_CLUSTER0), 0, UINT32_C(0x00010003), 1);
+
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
 }
 
 void test_qos_domain_get_config_unknown_capability(void)
@@ -861,9 +1024,41 @@ void test_qos_domain_get_config_unknown_capability(void)
     initialize_test_domains(1);
 
     status = qos_domain_get_config(
-        test_domain_id(TEST_DOMAIN_CLUSTER0), 0, UINT32_MAX, &qos_value);
+        test_domain_id(TEST_DOMAIN_CLUSTER0),
+        0,
+        UINT32_C(0x00040001),
+        &qos_value);
 
     TEST_ASSERT_EQUAL(FWK_E_SUPPORT, status);
+}
+
+void test_qos_domain_get_config_malformed_capability(void)
+{
+    int status;
+    uint32_t qos_value;
+
+    initialize_test_domains(1);
+
+    status = qos_domain_get_config(
+        test_domain_id(TEST_DOMAIN_CLUSTER0),
+        0,
+        UINT32_C(0x01010001),
+        &qos_value);
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
+
+    status = qos_domain_get_config(
+        test_domain_id(TEST_DOMAIN_CLUSTER0),
+        0,
+        UINT32_C(0x00030001),
+        &qos_value);
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
+
+    status = qos_domain_get_config(
+        test_domain_id(TEST_DOMAIN_CLUSTER0),
+        0,
+        UINT32_C(0x00010003),
+        &qos_value);
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
 }
 
 void test_qos_domain_get_config_null_output(void)
@@ -1071,8 +1266,13 @@ int main(void)
     RUN_TEST(test_qos_domain_get_attributes_null_output);
     RUN_TEST(test_qos_domain_get_capability_attributes);
     RUN_TEST(test_qos_domain_get_capability_attributes_unknown);
+    RUN_TEST(test_qos_domain_get_capability_attributes_malformed);
     RUN_TEST(test_qos_domain_get_capability_by_idx);
     RUN_TEST(test_qos_domain_get_capability_by_idx_equal_count);
+    RUN_TEST(test_qos_domain_get_capability_subtypes);
+    RUN_TEST(test_qos_domain_get_capability_subtypes_malformed);
+    RUN_TEST(test_qos_domain_get_capability_subtypes_unsupported);
+    RUN_TEST(test_qos_domain_get_capability_subtypes_without_subtype);
 
     RUN_TEST(test_qos_domain_get_config_returns_default);
     RUN_TEST(test_qos_domain_set_get_config);
@@ -1081,9 +1281,14 @@ int main(void)
     RUN_TEST(test_qos_domain_set_config_above_maximum);
     RUN_TEST(test_qos_domain_set_failure_preserves_old_value);
     RUN_TEST(test_qos_domain_set_config_invalid_agent);
+    RUN_TEST(test_qos_domain_set_config_reserved_type_bits);
+    RUN_TEST(test_qos_domain_set_config_reserved_subtype_bits);
+    RUN_TEST(test_qos_domain_set_config_requires_one_type);
+    RUN_TEST(test_qos_domain_set_config_allows_at_most_one_subtype);
     RUN_TEST(test_qos_domain_get_config_invalid_agent);
     RUN_TEST(test_qos_domain_set_config_unknown_capability);
     RUN_TEST(test_qos_domain_get_config_unknown_capability);
+    RUN_TEST(test_qos_domain_get_config_malformed_capability);
     RUN_TEST(test_qos_domain_get_config_null_output);
     RUN_TEST(test_qos_domain_per_agent_isolation);
     RUN_TEST(test_qos_domain_per_domain_isolation);

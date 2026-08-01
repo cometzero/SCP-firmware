@@ -51,6 +51,24 @@
  */
 #define SCMI_PERF_QOS_CAPABILITY_TYPE_RANGE_MASK UINT32_C(0x00008000)
 
+/*
+ * PERFORMANCE_QOS_CONFIG_SET
+ */
+#define SCMI_PERF_QOS_CONFIG_IGNORE_DELAYED_RESP_FLAG UINT32_C(0x1)
+#define SCMI_PERF_QOS_CONFIG_ASYNC_FLAG               UINT32_C(0x2)
+#define SCMI_PERF_QOS_CONFIG_DOMAIN_RESET_FLAG        UINT32_C(0x4)
+#define SCMI_PERF_QOS_CONFIG_SIBLING_RESET_FLAG       UINT32_C(0x8)
+#define SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG      UINT32_C(0x10)
+
+#define SCMI_PERF_QOS_CONFIG_RESET_FLAGS \
+    (SCMI_PERF_QOS_CONFIG_DOMAIN_RESET_FLAG | \
+     SCMI_PERF_QOS_CONFIG_SIBLING_RESET_FLAG | \
+     SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG)
+
+#define SCMI_PERF_QOS_CONFIG_VALID_FLAGS \
+    (SCMI_PERF_QOS_CONFIG_IGNORE_DELAYED_RESP_FLAG | \
+     SCMI_PERF_QOS_CONFIG_ASYNC_FLAG | SCMI_PERF_QOS_CONFIG_RESET_FLAGS)
+
 /*! QoS capability configuration. */
 struct mod_qos_domain_capability {
     /*! Capability identifier. */
@@ -134,6 +152,12 @@ struct mod_qos_domain_discovery_api {
         fwk_id_t domain_id,
         size_t capability_idx,
         struct mod_qos_domain_capability *capability_config);
+
+    /*! Get the supported subtypes for a QoS capability type. */
+    int (*get_capability_subtypes)(
+        fwk_id_t domain_id,
+        uint32_t capability_type,
+        uint32_t *capability_subtypes);
 };
 
 /*! QoS domain configuration API. */

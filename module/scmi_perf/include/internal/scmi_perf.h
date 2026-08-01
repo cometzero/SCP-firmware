@@ -286,6 +286,17 @@ struct scmi_perf_qos_config_get_p2a {
     uint32_t qos_value;
 };
 
+struct scmi_perf_qos_config_set_a2p {
+    uint32_t domain_id;
+    uint32_t capability;
+    uint32_t flags;
+    uint32_t qos_value;
+};
+
+struct scmi_perf_qos_config_set_p2a {
+    int32_t status;
+};
+
 /*
  * PERFORMANCE_DESCRIBE_LEVELS
  */

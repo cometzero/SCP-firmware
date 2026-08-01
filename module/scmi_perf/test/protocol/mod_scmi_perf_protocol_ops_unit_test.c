@@ -93,6 +93,8 @@ static struct mod_qos_domain_capability
 static size_t test_qos_capability_count;
 static int32_t expected_qos_status;
 static uint32_t expected_qos_subtypes;
+static uint32_t test_qos_subtypes;
+static int test_qos_get_capability_subtypes_status;
 
 static uint32_t expected_qos_attribute_1;
 static uint32_t expected_qos_capability;
@@ -101,6 +103,11 @@ static int test_qos_get_capability_attributes_status;
 static uint32_t expected_qos_value;
 static uint32_t test_qos_value;
 static int test_qos_get_config_status;
+static int test_qos_set_config_status;
+static unsigned int test_qos_set_config_call_count;
+static unsigned int test_qos_set_agent_id;
+static uint32_t test_qos_set_capability;
+static uint32_t test_qos_set_value;
 
 static int test_qos_get_capability_by_idx(
     fwk_id_t domain_id,
@@ -144,6 +151,27 @@ static int test_qos_get_capability_attributes(
     return FWK_SUCCESS;
 }
 
+static int test_qos_get_capability_subtypes(
+    fwk_id_t domain_id,
+    uint32_t capability_type,
+    uint32_t *capability_subtypes)
+{
+    (void)domain_id;
+    (void)capability_type;
+
+    if (capability_subtypes == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    if (test_qos_get_capability_subtypes_status != FWK_SUCCESS) {
+        return test_qos_get_capability_subtypes_status;
+    }
+
+    *capability_subtypes = test_qos_subtypes;
+
+    return FWK_SUCCESS;
+}
+
 static int test_qos_get_config(
     fwk_id_t domain_id,
     unsigned int agent_id,
@@ -167,13 +195,31 @@ static int test_qos_get_config(
     return FWK_SUCCESS;
 }
 
+static int test_qos_set_config(
+    fwk_id_t domain_id,
+    unsigned int agent_id,
+    uint32_t capability,
+    uint32_t qos_value)
+{
+    (void)domain_id;
+
+    test_qos_set_config_call_count++;
+    test_qos_set_agent_id = agent_id;
+    test_qos_set_capability = capability;
+    test_qos_set_value = qos_value;
+
+    return test_qos_set_config_status;
+}
+
 static const struct mod_qos_domain_discovery_api test_qos_discovery_api = {
     .get_capability_by_idx = test_qos_get_capability_by_idx,
     .get_capability_attributes = test_qos_get_capability_attributes,
+    .get_capability_subtypes = test_qos_get_capability_subtypes,
 };
 
 static const struct mod_qos_domain_configuration_api
     test_qos_configuration_api = {
+        .set_config = test_qos_set_config,
         .get_config = test_qos_get_config,
     };
 
@@ -208,6 +254,8 @@ void setUp(void)
     test_qos_capability_count = 0U;
     expected_qos_status = (int32_t)SCMI_SUCCESS;
     expected_qos_subtypes = 0U;
+    test_qos_subtypes = 0U;
+    test_qos_get_capability_subtypes_status = FWK_SUCCESS;
     expected_qos_attribute_1 = 0U;
     expected_qos_capability = 0U;
     expected_qos_name = NULL;
@@ -215,6 +263,11 @@ void setUp(void)
     expected_qos_value = 0U;
     test_qos_value = 0U;
     test_qos_get_config_status = FWK_SUCCESS;
+    test_qos_set_config_status = FWK_SUCCESS;
+    test_qos_set_config_call_count = 0U;
+    test_qos_set_agent_id = 0U;
+    test_qos_set_capability = 0U;
+    test_qos_set_value = 0U;
 #endif
 
     for (i = 0; i < FWK_ARRAY_SIZE(perf_ops_table); i++) {
@@ -879,6 +932,24 @@ static int qos_config_get_respond_callback(
     return FWK_SUCCESS;
 }
 
+static int qos_config_set_respond_callback(
+    fwk_id_t service_id,
+    const void *payload,
+    size_t size,
+    int NumCalls)
+{
+    const struct scmi_perf_qos_config_set_p2a *return_values =
+        (const struct scmi_perf_qos_config_set_p2a *)payload;
+
+    (void)service_id;
+    (void)NumCalls;
+
+    TEST_ASSERT_EQUAL(sizeof(*return_values), size);
+    TEST_ASSERT_EQUAL(expected_qos_status, return_values->status);
+
+    return FWK_SUCCESS;
+}
+
 static int send_qos_capability_subtypes_request(
     uint32_t domain_id,
     uint32_t capability_type)
@@ -951,6 +1022,33 @@ static int send_qos_config_get_request(uint32_t domain_id, uint32_t capability)
         MOD_SCMI_PERF_QOS_CONFIG_GET);
 }
 
+static int send_qos_config_set_request(
+    uint32_t domain_id,
+    uint32_t capability,
+    uint32_t flags,
+    uint32_t qos_value)
+{
+    fwk_id_t service_id =
+        FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_SCMI_AGENT_IDX_0);
+    struct scmi_perf_qos_config_set_a2p payload = {
+        .domain_id = domain_id,
+        .capability = capability,
+        .flags = flags,
+        .qos_value = qos_value,
+    };
+
+    mod_scmi_from_protocol_api_respond_Stub(qos_config_set_respond_callback);
+    mod_scmi_from_protocol_api_scmi_frame_validation_ExpectAnyArgsAndReturn(
+        SCMI_SUCCESS);
+
+    return to_protocol_api->message_handler(
+        (fwk_id_t)MOD_SCMI_PROTOCOL_ID_PERF,
+        service_id,
+        (const uint32_t *)&payload,
+        payload_size_table[MOD_SCMI_PERF_QOS_CONFIG_SET],
+        MOD_SCMI_PERF_QOS_CONFIG_SET);
+}
+
 /* The requested Performance domain does not exist. */
 void utest_scmi_perf_qos_capability_subtypes_invalid_domain(void)
 {
@@ -986,6 +1084,9 @@ void utest_scmi_perf_qos_capability_subtypes_invalid_type(void)
         SCMI_PROTOCOL_VERSION_PERF_V4_1;
 
     expect_test_agent_id();
+    fwk_id_is_type_ExpectAnyArgsAndReturn(true);
+
+    test_qos_get_capability_subtypes_status = FWK_E_RANGE;
 
     expected_qos_status = (int32_t)SCMI_INVALID_PARAMETERS;
 
@@ -1019,6 +1120,7 @@ void utest_scmi_perf_qos_capability_subtypes_success(void)
     test_qos_capabilities[2].capability = UINT32_C(0x00010004);
 
     test_qos_capability_count = TEST_QOS_CAPABILITY_COUNT;
+    test_qos_subtypes = UINT32_C(0x5);
 
     expect_test_agent_id();
 
@@ -1135,6 +1237,10 @@ void utest_scmi_perf_qos_attributes_invalid_reserved_bits(void)
         SCMI_PROTOCOL_VERSION_PERF_V4_1;
 
     expect_test_agent_id();
+    fwk_id_is_type_ExpectAnyArgsAndReturn(true);
+
+    expected_qos_capability = UINT32_C(0x01010001);
+    test_qos_get_capability_attributes_status = FWK_E_RANGE;
 
     expected_qos_status = (int32_t)SCMI_INVALID_PARAMETERS;
 
@@ -1151,6 +1257,10 @@ void utest_scmi_perf_qos_attributes_invalid_type(void)
         SCMI_PROTOCOL_VERSION_PERF_V4_1;
 
     expect_test_agent_id();
+    fwk_id_is_type_ExpectAnyArgsAndReturn(true);
+
+    expected_qos_capability = UINT32_C(0x00030001);
+    test_qos_get_capability_attributes_status = FWK_E_RANGE;
 
     expected_qos_status = (int32_t)SCMI_INVALID_PARAMETERS;
 
@@ -1167,6 +1277,10 @@ void utest_scmi_perf_qos_attributes_invalid_subtype(void)
         SCMI_PROTOCOL_VERSION_PERF_V4_1;
 
     expect_test_agent_id();
+    fwk_id_is_type_ExpectAnyArgsAndReturn(true);
+
+    expected_qos_capability = UINT32_C(0x00010003);
+    test_qos_get_capability_attributes_status = FWK_E_RANGE;
 
     expected_qos_status = (int32_t)SCMI_INVALID_PARAMETERS;
 
@@ -1280,15 +1394,6 @@ void utest_scmi_perf_qos_config_get_success(void)
         FWK_SUCCESS, send_qos_config_get_request(0U, UINT32_C(0x00010001)));
 }
 
-/* QoS configuration API is unavailable. */
-void utest_scmi_perf_qos_config_get_api_unavailable(void)
-{
-    expected_qos_status = (int32_t)SCMI_NOT_SUPPORTED;
-
-    TEST_ASSERT_EQUAL(
-        FWK_SUCCESS, send_qos_config_get_request(0U, UINT32_C(0x00010001)));
-}
-
 /* The requested Performance domain does not exist. */
 void utest_scmi_perf_qos_config_get_invalid_domain(void)
 {
@@ -1354,6 +1459,9 @@ void utest_scmi_perf_qos_config_get_reserved_type_bits(void)
         SCMI_PROTOCOL_VERSION_PERF_V4_1;
 
     expect_test_agent_id();
+    fwk_id_is_type_ExpectAnyArgsAndReturn(true);
+
+    test_qos_get_config_status = FWK_E_RANGE;
 
     expected_qos_status = (int32_t)SCMI_INVALID_PARAMETERS;
 
@@ -1370,6 +1478,9 @@ void utest_scmi_perf_qos_config_get_reserved_subtype_bits(void)
         SCMI_PROTOCOL_VERSION_PERF_V4_1;
 
     expect_test_agent_id();
+    fwk_id_is_type_ExpectAnyArgsAndReturn(true);
+
+    test_qos_get_config_status = FWK_E_RANGE;
 
     expected_qos_status = (int32_t)SCMI_INVALID_PARAMETERS;
 
@@ -1386,6 +1497,9 @@ void utest_scmi_perf_qos_config_get_zero_type(void)
         SCMI_PROTOCOL_VERSION_PERF_V4_1;
 
     expect_test_agent_id();
+    fwk_id_is_type_ExpectAnyArgsAndReturn(true);
+
+    test_qos_get_config_status = FWK_E_RANGE;
 
     expected_qos_status = (int32_t)SCMI_INVALID_PARAMETERS;
 
@@ -1402,6 +1516,9 @@ void utest_scmi_perf_qos_config_get_multiple_types(void)
         SCMI_PROTOCOL_VERSION_PERF_V4_1;
 
     expect_test_agent_id();
+    fwk_id_is_type_ExpectAnyArgsAndReturn(true);
+
+    test_qos_get_config_status = FWK_E_RANGE;
 
     expected_qos_status = (int32_t)SCMI_INVALID_PARAMETERS;
 
@@ -1418,6 +1535,9 @@ void utest_scmi_perf_qos_config_get_multiple_subtypes(void)
         SCMI_PROTOCOL_VERSION_PERF_V4_1;
 
     expect_test_agent_id();
+    fwk_id_is_type_ExpectAnyArgsAndReturn(true);
+
+    test_qos_get_config_status = FWK_E_RANGE;
 
     expected_qos_status = (int32_t)SCMI_INVALID_PARAMETERS;
 
@@ -1491,7 +1611,7 @@ void utest_scmi_perf_qos_config_get_agent_range_error(void)
     perf_prot_ctx.agent_version[TEST_SCMI_AGENT_IDX_0] =
         SCMI_PROTOCOL_VERSION_PERF_V4_1;
 
-    test_qos_get_config_status = FWK_E_RANGE;
+    test_qos_get_config_status = FWK_E_PARAM;
 
     expect_test_agent_id();
 
@@ -1521,6 +1641,202 @@ void utest_scmi_perf_qos_config_get_generic_error(void)
 
     TEST_ASSERT_EQUAL(
         FWK_SUCCESS, send_qos_config_get_request(0U, UINT32_C(0x00010001)));
+}
+
+static void setup_qos_config_set(void)
+{
+    scmi_perf_ctx.qos_domain_configuration_api = &test_qos_configuration_api;
+    perf_prot_ctx.agent_version[TEST_SCMI_AGENT_IDX_0] =
+        SCMI_PROTOCOL_VERSION_PERF_V4_1;
+    expect_test_agent_id();
+}
+
+static void expect_qos_config_set_domain(void)
+{
+    fwk_id_is_type_ExpectAnyArgsAndReturn(true);
+}
+
+/* A normal synchronous SET is forwarded with the requesting agent. */
+void utest_scmi_perf_qos_config_set_success(void)
+{
+    setup_qos_config_set();
+    expect_qos_config_set_domain();
+    expected_qos_status = (int32_t)SCMI_SUCCESS;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(0U, UINT32_C(0x00010001), 0U, UINT32_C(2)));
+    TEST_ASSERT_EQUAL(1U, test_qos_set_config_call_count);
+    TEST_ASSERT_EQUAL(TEST_SCMI_AGENT_IDX_0, test_qos_set_agent_id);
+    TEST_ASSERT_EQUAL(UINT32_C(0x00010001), test_qos_set_capability);
+    TEST_ASSERT_EQUAL(UINT32_C(2), test_qos_set_value);
+}
+
+/* Ignore-delayed-response is ignored for a synchronous request. */
+void utest_scmi_perf_qos_config_set_sync_ignore_delayed_response(void)
+{
+    setup_qos_config_set();
+    expect_qos_config_set_domain();
+    expected_qos_status = (int32_t)SCMI_SUCCESS;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(
+            0U,
+            UINT32_C(0x00010001),
+            SCMI_PERF_QOS_CONFIG_IGNORE_DELAYED_RESP_FLAG,
+            UINT32_C(2)));
+    TEST_ASSERT_EQUAL(1U, test_qos_set_config_call_count);
+}
+
+/* Minimum and maximum values accepted by the QoS API are successful. */
+void utest_scmi_perf_qos_config_set_min_max(void)
+{
+    setup_qos_config_set();
+    expect_qos_config_set_domain();
+    expected_qos_status = (int32_t)SCMI_SUCCESS;
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(0U, UINT32_C(0x00010001), 0U, UINT32_C(0)));
+
+    setup_qos_config_set();
+    expect_qos_config_set_domain();
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(0U, UINT32_C(0x00010001), 0U, UINT32_C(3)));
+    TEST_ASSERT_EQUAL(2U, test_qos_set_config_call_count);
+}
+
+/* Unsupported values below the range are invalid parameters. */
+void utest_scmi_perf_qos_config_set_below_min(void)
+{
+    setup_qos_config_set();
+    expect_qos_config_set_domain();
+    test_qos_set_config_status = FWK_E_RANGE;
+    expected_qos_status = (int32_t)SCMI_INVALID_PARAMETERS;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(0U, UINT32_C(0x00020001), 0U, UINT32_C(0)));
+}
+
+/* Unsupported values above the range are invalid parameters. */
+void utest_scmi_perf_qos_config_set_above_max(void)
+{
+    setup_qos_config_set();
+    expect_qos_config_set_domain();
+    test_qos_set_config_status = FWK_E_RANGE;
+    expected_qos_status = (int32_t)SCMI_INVALID_PARAMETERS;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(0U, UINT32_C(0x00010001), 0U, UINT32_C(4)));
+}
+
+void utest_scmi_perf_qos_config_set_invalid_domain(void)
+{
+    setup_qos_config_set();
+    expected_qos_status = (int32_t)SCMI_NOT_FOUND;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(
+            scmi_perf_ctx.domain_count, UINT32_C(0x00010001), 0U, UINT32_C(1)));
+}
+
+void utest_scmi_perf_qos_config_set_agent_lookup_failure(void)
+{
+    scmi_perf_ctx.qos_domain_configuration_api = &test_qos_configuration_api;
+    mod_scmi_from_protocol_api_get_agent_id_ExpectAnyArgsAndReturn(FWK_E_STATE);
+    expected_qos_status = (int32_t)SCMI_GENERIC_ERROR;
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(0U, UINT32_C(0x00010001), 0U, UINT32_C(1)));
+}
+
+void utest_scmi_perf_qos_config_set_invalid_agent(void)
+{
+    test_agent_id_value = MOD_SCMI_AGENT_ID_MAX + 1U;
+    scmi_perf_ctx.qos_domain_configuration_api = &test_qos_configuration_api;
+    mod_scmi_from_protocol_api_get_agent_id_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    mod_scmi_from_protocol_api_get_agent_id_ReturnThruPtr_agent_id(
+        &test_agent_id_value);
+    expected_qos_status = (int32_t)SCMI_GENERIC_ERROR;
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(0U, UINT32_C(0x00010001), 0U, UINT32_C(1)));
+}
+
+void utest_scmi_perf_qos_config_set_unsupported_version(void)
+{
+    scmi_perf_ctx.qos_domain_configuration_api = &test_qos_configuration_api;
+    expect_test_agent_id();
+    expected_qos_status = (int32_t)SCMI_NOT_SUPPORTED;
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(0U, UINT32_C(0x00010001), 0U, UINT32_C(1)));
+}
+
+void utest_scmi_perf_qos_config_set_unsupported_capability(void)
+{
+    setup_qos_config_set();
+    expect_qos_config_set_domain();
+    test_qos_set_config_status = FWK_E_SUPPORT;
+    expected_qos_status = (int32_t)SCMI_NOT_FOUND;
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(0U, UINT32_C(0x00010001), 0U, UINT32_C(1)));
+}
+
+/* Unexpected parameter errors from the QoS API are generic errors. */
+void utest_scmi_perf_qos_config_set_api_param_error(void)
+{
+    setup_qos_config_set();
+    expect_qos_config_set_domain();
+    test_qos_set_config_status = FWK_E_PARAM;
+    expected_qos_status = (int32_t)SCMI_GENERIC_ERROR;
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(0U, UINT32_C(0x00010001), 0U, UINT32_C(1)));
+}
+
+void utest_scmi_perf_qos_config_set_missing_qos_domain(void)
+{
+    setup_qos_config_set();
+    fwk_id_is_type_ExpectAnyArgsAndReturn(false);
+    expected_qos_status = (int32_t)SCMI_NOT_SUPPORTED;
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(0U, UINT32_C(0x00010001), 0U, UINT32_C(1)));
+}
+
+void utest_scmi_perf_qos_config_set_api_failure(void)
+{
+    setup_qos_config_set();
+    expect_qos_config_set_domain();
+    test_qos_set_config_status = FWK_E_STATE;
+    expected_qos_status = (int32_t)SCMI_GENERIC_ERROR;
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(0U, UINT32_C(0x00010001), 0U, UINT32_C(1)));
+}
+
+/* Unknown flag bits are rejected. */
+void utest_scmi_perf_qos_config_set_invalid_flags(void)
+{
+    const uint32_t invalid_flags[] = {
+        UINT32_C(0x20),
+    };
+    size_t i;
+
+    expected_qos_status = (int32_t)SCMI_INVALID_PARAMETERS;
+    for (i = 0U; i < FWK_ARRAY_SIZE(invalid_flags); i++) {
+        setup_qos_config_set();
+        TEST_ASSERT_EQUAL(
+            FWK_SUCCESS,
+            send_qos_config_set_request(0U, 0U, invalid_flags[i], 0U));
+    }
+    TEST_ASSERT_EQUAL(0U, test_qos_set_config_call_count);
 }
 
 #endif
@@ -2426,7 +2742,6 @@ int scmi_perf_protocol_ops_test_main(void)
     RUN_TEST(utest_scmi_perf_qos_attributes_null_name);
     RUN_TEST(utest_scmi_perf_qos_attributes_long_name);
     RUN_TEST(utest_scmi_perf_qos_config_get_success);
-    RUN_TEST(utest_scmi_perf_qos_config_get_api_unavailable);
     RUN_TEST(utest_scmi_perf_qos_config_get_invalid_domain);
     RUN_TEST(utest_scmi_perf_qos_config_get_agent_lookup_failure);
     RUN_TEST(utest_scmi_perf_qos_config_get_agent_id_out_of_range);
@@ -2441,6 +2756,20 @@ int scmi_perf_protocol_ops_test_main(void)
     RUN_TEST(utest_scmi_perf_qos_config_get_not_found);
     RUN_TEST(utest_scmi_perf_qos_config_get_agent_range_error);
     RUN_TEST(utest_scmi_perf_qos_config_get_generic_error);
+    RUN_TEST(utest_scmi_perf_qos_config_set_success);
+    RUN_TEST(utest_scmi_perf_qos_config_set_sync_ignore_delayed_response);
+    RUN_TEST(utest_scmi_perf_qos_config_set_min_max);
+    RUN_TEST(utest_scmi_perf_qos_config_set_below_min);
+    RUN_TEST(utest_scmi_perf_qos_config_set_above_max);
+    RUN_TEST(utest_scmi_perf_qos_config_set_invalid_domain);
+    RUN_TEST(utest_scmi_perf_qos_config_set_agent_lookup_failure);
+    RUN_TEST(utest_scmi_perf_qos_config_set_invalid_agent);
+    RUN_TEST(utest_scmi_perf_qos_config_set_unsupported_version);
+    RUN_TEST(utest_scmi_perf_qos_config_set_unsupported_capability);
+    RUN_TEST(utest_scmi_perf_qos_config_set_api_param_error);
+    RUN_TEST(utest_scmi_perf_qos_config_set_missing_qos_domain);
+    RUN_TEST(utest_scmi_perf_qos_config_set_api_failure);
+    RUN_TEST(utest_scmi_perf_qos_config_set_invalid_flags);
 #endif
 
     RUN_TEST(utest_scmi_perf_limits_get_handler_level_indexing_v4);

@@ -56,6 +56,34 @@ static const struct mod_qos_domain_configuration_api
     qos_domain_configuration_api;
 
 /*
+ * Validate the encoding of a QoS capability selector.
+ */
+static int qos_domain_validate_capability(uint32_t capability)
+{
+    uint32_t type_bitmap;
+    uint32_t subtype_bitmap;
+
+    if ((capability & MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_RESERVED_MASK) !=
+            0U ||
+        (capability &
+         MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_SUBTYPE_RESERVED_MASK) != 0U) {
+        return FWK_E_RANGE;
+    }
+
+    type_bitmap = capability & MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_MASK;
+    subtype_bitmap =
+        capability & MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_SUBTYPE_MASK;
+
+    if ((type_bitmap == 0U) || ((type_bitmap & (type_bitmap - 1U)) != 0U) ||
+        ((subtype_bitmap != 0U) &&
+         ((subtype_bitmap & (subtype_bitmap - 1U)) != 0U))) {
+        return FWK_E_RANGE;
+    }
+
+    return FWK_SUCCESS;
+}
+
+/*
  * Return the runtime context associated with a QoS domain identifier.
  */
 static int qos_domain_get_ctx(
@@ -330,6 +358,11 @@ static int qos_domain_get_capability_attributes(
         return status;
     }
 
+    status = qos_domain_validate_capability(capability);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
     status =
         qos_domain_find_capability_idx(domain_ctx, capability, &capability_idx);
     if (status != FWK_SUCCESS) {
@@ -370,6 +403,64 @@ static int qos_domain_get_capability_by_idx(
     return FWK_SUCCESS;
 }
 
+/* Return the supported subtypes for a QoS capability type. */
+static int qos_domain_get_capability_subtypes(
+    fwk_id_t domain_id,
+    uint32_t capability_type,
+    uint32_t *capability_subtypes)
+{
+    int status;
+    size_t capability_idx;
+    uint32_t stored_type;
+    struct qos_domain_ctx *domain_ctx;
+
+    if (capability_subtypes == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    status = qos_domain_get_ctx(domain_id, &domain_ctx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    if (((capability_type & SCMI_PERF_QOS_CAPABILITY_TYPE_RESERVED_MASK) !=
+         0U) ||
+        ((capability_type & SCMI_PERF_QOS_CAPABILITY_TYPE_RANGE_MASK) != 0U)) {
+        return FWK_E_RANGE;
+    }
+
+    capability_type &= SCMI_PERF_QOS_CAPABILITY_TYPE_BITMAP_MASK;
+    if ((capability_type == 0U) ||
+        ((capability_type & (capability_type - 1U)) != 0U)) {
+        return FWK_E_RANGE;
+    }
+
+    *capability_subtypes = 0U;
+    status = FWK_E_SUPPORT;
+
+    for (capability_idx = 0U;
+         capability_idx < domain_ctx->domain_config->qos_capability_count;
+         capability_idx++) {
+        stored_type =
+            domain_ctx->domain_config->qos_capabilities[capability_idx]
+                .capability &
+            MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_MASK;
+        stored_type >>= 16;
+
+        if (stored_type != capability_type) {
+            continue;
+        }
+
+        *capability_subtypes |=
+            domain_ctx->domain_config->qos_capabilities[capability_idx]
+                .capability &
+            MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_SUBTYPE_MASK;
+        status = FWK_SUCCESS;
+    }
+
+    return (status == FWK_SUCCESS) ? FWK_SUCCESS : FWK_E_SUPPORT;
+}
+
 /* Store the QoS configuration value for an agent and capability. */
 static int qos_domain_set_config(
     fwk_id_t domain_id,
@@ -389,6 +480,11 @@ static int qos_domain_set_config(
 
     if (agent_id >= qos_domain_ctx.agent_count) {
         return FWK_E_RANGE;
+    }
+
+    status = qos_domain_validate_capability(capability);
+    if (status != FWK_SUCCESS) {
+        return status;
     }
 
     status =
@@ -444,7 +540,12 @@ static int qos_domain_get_config(
     }
 
     if (agent_id >= qos_domain_ctx.agent_count) {
-        return FWK_E_RANGE;
+        return FWK_E_PARAM;
+    }
+
+    status = qos_domain_validate_capability(capability);
+    if (status != FWK_SUCCESS) {
+        return status;
     }
 
     status =
@@ -500,6 +601,7 @@ static const struct mod_qos_domain_discovery_api qos_domain_discovery_api = {
     .get_attributes = qos_domain_get_attributes,
     .get_capability_attributes = qos_domain_get_capability_attributes,
     .get_capability_by_idx = qos_domain_get_capability_by_idx,
+    .get_capability_subtypes = qos_domain_get_capability_subtypes,
 };
 
 static const struct mod_qos_domain_configuration_api
