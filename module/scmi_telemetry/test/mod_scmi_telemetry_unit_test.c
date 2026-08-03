@@ -274,6 +274,16 @@ static int test_get_enabled_de_status(
     return FWK_SUCCESS;
 }
 
+static int test_telemetry_enable(void)
+{
+    return FWK_E_DEVICE;
+}
+
+static int test_set_sampling_rate(uint32_t sampling_rate_msecs)
+{
+    return FWK_E_PARAM;
+}
+
 static int test_get_update_intervals_info(
     uint32_t *num_intervals,
     enum mod_telemetry_update_interval_formats *interval_format)
@@ -309,6 +319,8 @@ static const struct mod_telemetry_protocol_support_api test_telemetry_api = {
     .get_enabled_de_status = test_get_enabled_de_status,
     .get_update_intervals_info = test_get_update_intervals_info,
     .enable_de_non_ts = test_enable_de_non_ts,
+    .set_sampling_rate = test_set_sampling_rate,
+    .telemetry_enable = test_telemetry_enable,
     .telemetry_disable = test_telemetry_disable,
     .telemetry_reset = test_telemetry_reset,
 };
@@ -558,6 +570,69 @@ void test_de_enabled_list_out_of_range_index(void)
     TEST_ASSERT_EQUAL(SCMI_OUT_OF_RANGE, captured_status);
 }
 
+void test_config_set_preserves_telemetry_enable_failure(void)
+{
+    int status;
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const struct scmi_telemetry_config_set_a2p request = {
+        .control = SCMI_TELEMETRY_CONFIG_CONTROL_EN_MASK |
+            (SCMI_TELEMETRY_CONFIG_CONTROL_ID_SELECTOR_ALL
+             << SCMI_TELEMETRY_CONFIG_CONTROL_ID_SELECTOR_POS),
+    };
+
+    scmi_telemetry_ctx.total_de_enabled_count = 1U;
+
+    status = scmi_telemetry_config_set_handler(
+        service_id, (const uint32_t *)&request);
+
+    /* The HAL failure must be reported instead of being overwritten. */
+    TEST_ASSERT_EQUAL(FWK_E_DEVICE, status);
+    TEST_ASSERT_EQUAL(
+        sizeof(captured_de_configure.status), captured_respond_size);
+    TEST_ASSERT_EQUAL(SCMI_PROTOCOL_ERROR, captured_de_configure.status);
+    TEST_ASSERT_FALSE(scmi_telemetry_ctx.telemetry_enable);
+}
+void test_config_set_enable_without_enabled_de_returns_invalid_parameters(void)
+{
+    int status;
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const struct scmi_telemetry_config_set_a2p request = {
+        .control = SCMI_TELEMETRY_CONFIG_CONTROL_EN_MASK |
+            (SCMI_TELEMETRY_CONFIG_CONTROL_ID_SELECTOR_ALL
+             << SCMI_TELEMETRY_CONFIG_CONTROL_ID_SELECTOR_POS),
+    };
+
+    status = scmi_telemetry_config_set_handler(
+        service_id, (const uint32_t *)&request);
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+    TEST_ASSERT_EQUAL(sizeof(captured_status), captured_respond_size);
+    TEST_ASSERT_EQUAL(SCMI_INVALID_PARAMETERS, captured_status);
+    TEST_ASSERT_FALSE(scmi_telemetry_ctx.telemetry_enable);
+}
+
+void test_config_set_maps_invalid_sampling_rate(void)
+{
+    int status;
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const struct scmi_telemetry_config_set_a2p request = {
+        .control = SCMI_TELEMETRY_CONFIG_CONTROL_EN_MASK |
+            (SCMI_TELEMETRY_CONFIG_CONTROL_ID_SELECTOR_ALL
+             << SCMI_TELEMETRY_CONFIG_CONTROL_ID_SELECTOR_POS),
+        .sampling_rate = UINT32_C(1)
+            << SCMI_TELEMETRY_SAMPLING_RATE_SECONDS_POS,
+    };
+
+    scmi_telemetry_ctx.total_de_enabled_count = 1U;
+
+    status = scmi_telemetry_config_set_handler(
+        service_id, (const uint32_t *)&request);
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+    TEST_ASSERT_EQUAL(sizeof(captured_status), captured_respond_size);
+    TEST_ASSERT_EQUAL(SCMI_INVALID_PARAMETERS, captured_status);
+    TEST_ASSERT_FALSE(scmi_telemetry_ctx.telemetry_enable);
+}
 void test_de_configure_maximum_enabled_de_count_returns_out_of_range(void)
 {
     int status;
@@ -895,6 +970,10 @@ int scmi_telemetry_test_main(void)
     RUN_TEST(test_de_configure_disable_invalid_de_returns_error);
     RUN_TEST(test_list_update_intervals_out_of_range_index);
     RUN_TEST(test_de_enabled_list_out_of_range_index);
+    RUN_TEST(test_config_set_preserves_telemetry_enable_failure);
+    RUN_TEST(
+        test_config_set_enable_without_enabled_de_returns_invalid_parameters);
+    RUN_TEST(test_config_set_maps_invalid_sampling_rate);
     RUN_TEST(test_de_configure_maximum_enabled_de_count_returns_out_of_range);
     RUN_TEST(test_de_configure_no_shmti_capacity_returns_out_of_range);
     RUN_TEST(test_de_configure_disable_all_with_single_de_succeeds);

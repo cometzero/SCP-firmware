@@ -1490,13 +1490,21 @@ static int scmi_telemetry_config_set_handler(
         goto exit;
     }
 
+    if (scmi_telemetry_ctx.total_de_enabled_count == 0U) {
+        return_values.status = SCMI_INVALID_PARAMETERS;
+        status = FWK_E_PARAM;
+        goto exit;
+    }
+
     /* Enable with requested samping rate. */
     sampling_rate_msec = convert_sampling_rate_to_msecs(params->sampling_rate);
     if (sampling_rate_msec != 0) {
         status = scmi_telemetry_ctx.telemetry_api->set_sampling_rate(
             (uint32_t)sampling_rate_msec);
         if (status != FWK_SUCCESS) {
-            return_values.status = SCMI_PROTOCOL_ERROR;
+            return_values.status = (status == FWK_E_PARAM) ?
+                SCMI_INVALID_PARAMETERS :
+                SCMI_PROTOCOL_ERROR;
             goto exit;
         }
         scmi_telemetry_ctx.current_sampling_rate = params->sampling_rate;
@@ -1510,7 +1518,6 @@ static int scmi_telemetry_config_set_handler(
         scmi_telemetry_ctx.telemetry_enable = true;
         return_values.status = SCMI_SUCCESS;
     }
-    return_values.status = SCMI_SUCCESS;
 
 exit:
     /* Determine response size */
