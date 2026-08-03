@@ -142,6 +142,12 @@ struct mod_telemetry_de_status {
     uint32_t de_id;
     /*! Flag to indicate if timestamp is enabled. */
     bool ts_enabled;
+    /*! SHMTI ID containing the Data Event. */
+    uint32_t shmti_id;
+    /*! Offset of the Data Event within the SHMTI. */
+    uint32_t shmti_de_offset;
+    /*! Offset of the block timestamp line within the SHMTI. */
+    uint32_t blk_ts_offset;
 };
 
 /*!
@@ -302,6 +308,16 @@ struct mod_telemetry_protocol_support_api {
      */
     int (
         *get_de_desc)(uint32_t de_index, struct mod_telemetry_de_desc *de_desc);
+
+    /*!
+     * \brief Check whether a Data Event (DE) identifier is registered.
+     *
+     * \param[in] de_id ID of the DE to validate.
+     *
+     * \retval true The DE identifier is valid.
+     * \retval false The DE identifier is not valid.
+     */
+    bool (*is_de_id_valid)(uint32_t de_id);
 
     /*!
      * \brief Retrieve Fast Channel details of a specific Data Event (DE).

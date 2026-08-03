@@ -1241,6 +1241,16 @@ void test_telemetry_reset_propagates_shmti_verify_failure(void)
     TEST_ASSERT_TRUE(test_source_ctx[0].is_data_updated);
 }
 
+/* Verify DE identifiers are validated against every registered source. */
+void test_is_de_id_valid_checks_registered_sources(void)
+{
+    TEST_ASSERT_TRUE(telemetry_is_de_id_valid(test_de_desc[0][0].de_id));
+    TEST_ASSERT_TRUE(telemetry_is_de_id_valid(test_de_desc[1][1].de_id));
+    TEST_ASSERT_FALSE(telemetry_is_de_id_valid(0U));
+    TEST_ASSERT_FALSE(
+        telemetry_is_de_id_valid(TEST_SOURCE_COUNT * TEST_DE_COUNT + 1U));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -1287,6 +1297,7 @@ int main(void)
     RUN_TEST(test_telemetry_reset_propagates_timer_stop_failure);
     RUN_TEST(test_telemetry_reset_propagates_source_disable_failure);
     RUN_TEST(test_telemetry_reset_propagates_shmti_verify_failure);
+    RUN_TEST(test_is_de_id_valid_checks_registered_sources);
 
     return UNITY_END();
 }

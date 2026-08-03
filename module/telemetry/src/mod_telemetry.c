@@ -203,6 +203,13 @@ static struct telemetry_source_context *get_source_for_de_id(
     return NULL;
 }
 
+static bool telemetry_is_de_id_valid(uint32_t de_id)
+{
+    uint32_t source_de_list_index;
+
+    return get_source_for_de_id(de_id, &source_de_list_index) != NULL;
+}
+
 const struct telemetry_source_context *get_source_for_de_index(
     uint32_t de_index,
     uint32_t *source_de_list_index)
@@ -342,6 +349,11 @@ static int telemetry_get_enabled_de_status(
     de_status->de_id = source_ctx->de_list[source_de_index].de_id;
     de_status->ts_enabled =
         source_ctx->de_status_list[source_de_index].ts_enabled;
+    de_status->shmti_id = source_ctx->de_status_list[source_de_index]
+                              .curr_shmti_ctx->shmti_info->shmti_id;
+    de_status->shmti_de_offset =
+        source_ctx->de_status_list[source_de_index].shmti_de_offset;
+    de_status->blk_ts_offset = 0U;
 
     return FWK_SUCCESS;
 }
@@ -1062,6 +1074,7 @@ static struct mod_telemetry_protocol_support_api scmi_protocol_support_api = {
     /* Data Event fetcher APIs. */
     .get_num_de = telemetry_get_num_de,
     .get_de_desc = telemetry_get_de_desc,
+    .is_de_id_valid = telemetry_is_de_id_valid,
     .get_de_fch_desc = telemetry_get_de_fch_attr,
     .get_de_line_ts_rate = telemetry_get_de_line_ts_rate,
     .get_de_name = telemetry_get_de_name,
