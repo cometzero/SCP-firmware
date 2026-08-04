@@ -1498,17 +1498,21 @@ static int scmi_telemetry_config_set_handler(
 
     /* Enable with requested samping rate. */
     sampling_rate_msec = convert_sampling_rate_to_msecs(params->sampling_rate);
-    if (sampling_rate_msec != 0) {
-        status = scmi_telemetry_ctx.telemetry_api->set_sampling_rate(
-            (uint32_t)sampling_rate_msec);
-        if (status != FWK_SUCCESS) {
-            return_values.status = (status == FWK_E_PARAM) ?
-                SCMI_INVALID_PARAMETERS :
-                SCMI_PROTOCOL_ERROR;
-            goto exit;
-        }
-        scmi_telemetry_ctx.current_sampling_rate = params->sampling_rate;
+    if (sampling_rate_msec == 0U) {
+        status = FWK_E_PARAM;
+        return_values.status = SCMI_INVALID_PARAMETERS;
+        goto exit;
     }
+
+    status = scmi_telemetry_ctx.telemetry_api->set_sampling_rate(
+        (uint32_t)sampling_rate_msec);
+    if (status != FWK_SUCCESS) {
+        return_values.status = (status == FWK_E_PARAM) ?
+            SCMI_INVALID_PARAMETERS :
+            SCMI_PROTOCOL_ERROR;
+        goto exit;
+    }
+    scmi_telemetry_ctx.current_sampling_rate = params->sampling_rate;
 
     /* Enable telemetry */
     status = scmi_telemetry_ctx.telemetry_api->telemetry_enable();

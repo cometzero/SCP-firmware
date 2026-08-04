@@ -45,6 +45,7 @@ static const void *captured_respond_payload;
 static int test_respond_status;
 static int test_disable_status;
 static int test_telemetry_disable_status;
+static int test_set_sampling_rate_status;
 static int test_reset_status;
 static unsigned int disable_call_count;
 static unsigned int disable_fail_call;
@@ -281,7 +282,7 @@ static int test_telemetry_enable(void)
 
 static int test_set_sampling_rate(uint32_t sampling_rate_msecs)
 {
-    return FWK_E_PARAM;
+    return test_set_sampling_rate_status;
 }
 
 static int test_get_update_intervals_info(
@@ -340,6 +341,7 @@ void setUp(void)
     test_respond_status = FWK_SUCCESS;
     test_disable_status = FWK_E_DEVICE;
     test_telemetry_disable_status = FWK_SUCCESS;
+    test_set_sampling_rate_status = FWK_SUCCESS;
     test_reset_status = FWK_SUCCESS;
     disable_call_count = 0U;
     disable_fail_call = 0U;
@@ -578,6 +580,8 @@ void test_config_set_preserves_telemetry_enable_failure(void)
         .control = SCMI_TELEMETRY_CONFIG_CONTROL_EN_MASK |
             (SCMI_TELEMETRY_CONFIG_CONTROL_ID_SELECTOR_ALL
              << SCMI_TELEMETRY_CONFIG_CONTROL_ID_SELECTOR_POS),
+        .sampling_rate = UINT32_C(1)
+            << SCMI_TELEMETRY_SAMPLING_RATE_SECONDS_POS,
     };
 
     scmi_telemetry_ctx.total_de_enabled_count = 1U;
@@ -587,9 +591,8 @@ void test_config_set_preserves_telemetry_enable_failure(void)
 
     /* The HAL failure must be reported instead of being overwritten. */
     TEST_ASSERT_EQUAL(FWK_E_DEVICE, status);
-    TEST_ASSERT_EQUAL(
-        sizeof(captured_de_configure.status), captured_respond_size);
-    TEST_ASSERT_EQUAL(SCMI_PROTOCOL_ERROR, captured_de_configure.status);
+    TEST_ASSERT_EQUAL(sizeof(captured_status), captured_respond_size);
+    TEST_ASSERT_EQUAL(SCMI_PROTOCOL_ERROR, captured_status);
     TEST_ASSERT_FALSE(scmi_telemetry_ctx.telemetry_enable);
 }
 void test_config_set_enable_without_enabled_de_returns_invalid_parameters(void)
@@ -624,6 +627,7 @@ void test_config_set_maps_invalid_sampling_rate(void)
     };
 
     scmi_telemetry_ctx.total_de_enabled_count = 1U;
+    test_set_sampling_rate_status = FWK_E_PARAM;
 
     status = scmi_telemetry_config_set_handler(
         service_id, (const uint32_t *)&request);
@@ -633,6 +637,31 @@ void test_config_set_maps_invalid_sampling_rate(void)
     TEST_ASSERT_EQUAL(SCMI_INVALID_PARAMETERS, captured_status);
     TEST_ASSERT_FALSE(scmi_telemetry_ctx.telemetry_enable);
 }
+
+void test_config_set_rejects_sampling_rate_converted_to_zero(void)
+{
+    int status;
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const struct scmi_telemetry_config_set_a2p request = {
+        .control = SCMI_TELEMETRY_CONFIG_CONTROL_EN_MASK |
+            (SCMI_TELEMETRY_CONFIG_CONTROL_ID_SELECTOR_ALL
+             << SCMI_TELEMETRY_CONFIG_CONTROL_ID_SELECTOR_POS),
+        .sampling_rate = 0U,
+    };
+
+    scmi_telemetry_ctx.total_de_enabled_count = 1U;
+    scmi_telemetry_ctx.current_sampling_rate = 1000U;
+
+    status = scmi_telemetry_config_set_handler(
+        service_id, (const uint32_t *)&request);
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+    TEST_ASSERT_EQUAL(sizeof(captured_status), captured_respond_size);
+    TEST_ASSERT_EQUAL(SCMI_INVALID_PARAMETERS, captured_status);
+    TEST_ASSERT_FALSE(scmi_telemetry_ctx.telemetry_enable);
+    TEST_ASSERT_EQUAL_UINT32(1000U, scmi_telemetry_ctx.current_sampling_rate);
+}
+
 void test_de_configure_maximum_enabled_de_count_returns_out_of_range(void)
 {
     int status;
@@ -974,6 +1003,7 @@ int scmi_telemetry_test_main(void)
     RUN_TEST(
         test_config_set_enable_without_enabled_de_returns_invalid_parameters);
     RUN_TEST(test_config_set_maps_invalid_sampling_rate);
+    RUN_TEST(test_config_set_rejects_sampling_rate_converted_to_zero);
     RUN_TEST(test_de_configure_maximum_enabled_de_count_returns_out_of_range);
     RUN_TEST(test_de_configure_no_shmti_capacity_returns_out_of_range);
     RUN_TEST(test_de_configure_disable_all_with_single_de_succeeds);
