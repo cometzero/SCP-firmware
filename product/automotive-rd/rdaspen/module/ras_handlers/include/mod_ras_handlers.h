@@ -70,6 +70,7 @@ struct mod_fmu_fault_notification_params;
 struct mod_ssu_sys_register_api;
 
 typedef void *mod_ras_handle;
+typedef const void *event_params;
 
 /* type definition for the ISR descriptor init function */
 typedef mod_ras_handle (*init_handler_func)(
@@ -83,8 +84,10 @@ typedef int32_t (*start_handler_func)(const mod_ras_handle handle);
 typedef int32_t (*intr_handler_func)(const struct mod_ras_isr_desc *desc);
 
 /* type definition for fmu fault notification function */
-typedef int32_t (*fmu_notification_handler_func)(mod_ras_handle handle);
-
+typedef int32_t (*fmu_notification_handler_func)(
+    mod_ras_handle handle,
+    const enum mod_ras_event_type,
+    const event_params params);
 /* type definition for fmu fault snapshot function */
 typedef int32_t (*fmu_notification_snapshot_func)(
     mod_ras_handle handle,

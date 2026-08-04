@@ -132,7 +132,10 @@ int32_t gic_720ae_ras_interrupt_handler(const struct mod_ras_isr_desc *handle)
     return process_active_gict_records(gic_ctx);
 }
 
-int32_t gic_720ae_fmu_notify_handler(mod_ras_handle handle)
+int32_t gic_720ae_fmu_notify_handler(
+    mod_ras_handle handle,
+    enum mod_ras_event_type event,
+    event_params params)
 {
     struct gic_context *gic_ctx = (struct gic_context *)handle;
 
@@ -141,7 +144,16 @@ int32_t gic_720ae_fmu_notify_handler(mod_ras_handle handle)
         return FWK_E_PARAM;
     }
 
-    return process_active_gict_records(gic_ctx);
+    switch (event) {
+    case MOD_RAS_EVENT_POWER_ON:
+        return FWK_SUCCESS;
+    case MOD_RAS_EVENT_FAULT:
+        return process_active_gict_records(gic_ctx);
+    default:
+        return FWK_E_PARAM;
+    }
+
+    return FWK_SUCCESS;
 }
 
 int32_t process_active_gict_records(struct gic_context *gic_ctx)

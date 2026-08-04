@@ -13,6 +13,7 @@
 
 #include <fwk_id.h>
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /*!
@@ -21,6 +22,25 @@
 enum mod_pfdi_monitor_api_idx {
     MOD_PFDI_MONITOR_API_IDX_PFDI_MONITOR,
     MOD_PFDI_MONITOR_API_IDX_COUNT
+};
+
+/*!
+ * \brief PFDI monitor notification indices.
+ */
+enum mod_pfdi_monitor_notification_idx {
+    /*! Monitored core power domain reached ON state. */
+    PFDI_MONITOR_NOTIFICATION_IDX_POWER_ON,
+
+    /*! Number of notifications defined by the module. */
+    PFDI_MONITOR_NOTIFICATION_COUNT,
+};
+
+/*!
+ * \brief PFDI monitor power-on notification parameters.
+ */
+struct mod_pfdi_monitor_power_on_notification_params {
+    /*! PFDI monitor element whose power domain reached ON state. */
+    fwk_id_t pfdi_monitor_id;
 };
 
 /*!

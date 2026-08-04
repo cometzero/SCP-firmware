@@ -132,6 +132,28 @@ static struct mod_pfdi_monitor_api pfdi_monitor_api = {
     .onl_status = pfdi_monitor_onl_status,
 };
 
+static const fwk_id_t mod_pfdi_monitor_notification_id_power_on =
+    FWK_ID_NOTIFICATION_INIT(
+        FWK_MODULE_IDX_PFDI_MONITOR,
+        PFDI_MONITOR_NOTIFICATION_IDX_POWER_ON);
+
+static int notify_power_on(fwk_id_t pfdi_monitor_id)
+{
+    struct mod_pfdi_monitor_power_on_notification_params *params;
+    unsigned int notification_count;
+    struct fwk_event event = {
+        .source_id = FWK_ID_MODULE(FWK_MODULE_IDX_PFDI_MONITOR),
+        .target_id = FWK_ID_MODULE(FWK_MODULE_IDX_PFDI_MONITOR),
+        .id = mod_pfdi_monitor_notification_id_power_on,
+    };
+
+    params =
+        (struct mod_pfdi_monitor_power_on_notification_params *)event.params;
+    params->pfdi_monitor_id = pfdi_monitor_id;
+
+    return fwk_notification_notify(&event, &notification_count);
+}
+
 static void pfdi_monitor_timeout(uintptr_t id)
 {
     int status;
@@ -518,6 +540,15 @@ static int pfdi_monitor_process_notificiation(
             FWK_LOG_INFO(
                 MOD_NAME "%s has been turned on, switching on PFDI monitoring",
                 fwk_module_get_element_name(event->target_id));
+
+            status = notify_power_on(event->target_id);
+            if (status != FWK_SUCCESS) {
+                FWK_LOG_ERR(
+                    MOD_NAME "Error! Failed to notify power-on state for %s",
+                    fwk_module_get_element_name(event->target_id));
+                return status;
+            }
+
             status = core_ctx->alarm_api->start(
                 core_cfg->alarm_id,
                 core_cfg->boot_timeout_us,
@@ -555,4 +586,5 @@ const struct fwk_module module_pfdi_monitor = {
     .process_event = pfdi_monitor_process_event,
     .process_notification = pfdi_monitor_process_notificiation,
     .event_count = PFDI_MONITOR_EVENT_IDX_COUNT,
+    .notification_count = PFDI_MONITOR_NOTIFICATION_COUNT,
 };

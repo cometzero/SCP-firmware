@@ -14,6 +14,8 @@ list(APPEND OTHER_MODULE_INC
         ${PRODUCT_ROOT}/automotive-rd/module/ssu/include)
 list(APPEND OTHER_MODULE_INC
         ${PRODUCT_ROOT}/automotive-rd/module/fmu/include)
+list(APPEND OTHER_MODULE_INC
+        ${PRODUCT_ROOT}/automotive-rd/rdaspen/module/pfdi_monitor/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/transport/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/timer/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/scmi_system_power/include)
@@ -40,10 +42,12 @@ include(${SCP_ROOT}/unit_test/module_common.cmake)
 
 target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC
                            "BUILD_HAS_MOD_TRANSPORT"
+                           "BUILD_HAS_MOD_PFDI_MONITOR"
                            "BUILD_HAS_NOTIFICATION"
                            "BUILD_HAS_SCMI_NOTIFICATIONS"
                            "FWK_MODULE_IDX_FMU=1"
                            "FWK_MODULE_IDX_SCMI_SYSTEM_POWER=2"
+                           "FWK_MODULE_IDX_PFDI_MONITOR=2"
                            "FWK_MODULE_IDX_SI0_PLATFORM=3")
 
 target_sources(${UNIT_TEST_TARGET}

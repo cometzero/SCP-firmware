@@ -19,6 +19,7 @@ target_sources(${SCP_MODULE_TARGET}
 
 target_link_libraries(${SCP_MODULE_TARGET}
                 PRIVATE module-fmu
+                        module-pfdi-monitor
                         module-ssu
                         module-scmi-system-power
                         module-si0-platform)

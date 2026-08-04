@@ -59,6 +59,9 @@ int32_t r82ae_take_snapshot_and_clear_status(
  * \retval FWK_E_PARAM if the handle is invalid.
  * \retval FWK_E_STATE if there is no pending snapshot.
  */
-int32_t r82ae_notify_handler(mod_ras_handle handle);
+int32_t r82ae_notify_handler(
+    mod_ras_handle handle,
+    enum mod_ras_event_type event,
+    event_params params);
 
 #endif /* R82AE_RAS_HANDLER_H */

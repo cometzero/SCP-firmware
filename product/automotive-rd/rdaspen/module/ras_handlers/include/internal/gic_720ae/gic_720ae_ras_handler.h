@@ -42,10 +42,15 @@ int32_t gic_720ae_ras_start(const mod_ras_handle handle);
  * from the FMU for GIC
  *
  * \param[in] desc notification descriptor
+ * \param[in] event type
+ * \param[in] event params
  * \retval FWK_SUCCESS on success
  * \retval < 0 on failure
  */
-int32_t gic_720ae_fmu_notify_handler(const mod_ras_handle handle);
+int32_t gic_720ae_fmu_notify_handler(
+    const mod_ras_handle handle,
+    enum mod_ras_event_type event,
+    event_params params);
 
 /*!
  * \brief the function is responsible for handling the interrupt received

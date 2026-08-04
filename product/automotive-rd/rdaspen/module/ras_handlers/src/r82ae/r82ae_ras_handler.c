@@ -11,10 +11,14 @@
 #include "internal/r82ae/r82ae_ras_regs.h"
 #include "internal/ras_defines.h"
 #include "internal/sram_handler.h"
+#include "si0_cfgd_pfdi_monitor.h"
 #include "si0_mmap.h"
+
+#include <mod_pfdi_monitor.h>
 
 #include <fwk_log.h>
 #include <fwk_macros.h>
+#include <fwk_module.h>
 #include <fwk_status.h>
 
 #include <arch_reg.h>
@@ -86,6 +90,7 @@ struct r82ae_ras_core {
 };
 struct r82ae_ras_context {
     bool initialized;
+    bool started;
     enum r82ae_ras_state ras_state;
     uintptr_t base;
     uint8_t cluster_id;
@@ -106,6 +111,10 @@ static void r82ae_context_init_cl0(struct r82ae_ras_context *ctx);
 static void r82ae_context_init_cl1(struct r82ae_ras_context *ctx);
 
 static int32_t enable_record_reporting(struct r82ae_ras_context *ctx);
+
+static int32_t enable_core_record_reporting(
+    struct r82ae_ras_context *ctx,
+    uint32_t core_idx);
 
 static int32_t clear_record_status(
     const struct r82ae_ras_node *node,
@@ -173,6 +182,7 @@ mod_ras_handle r82ae_ras_init(
             return NULL;
         }
         ctx->initialized = true;
+        ctx->started = false;
     }
 
     return ctx;
@@ -202,12 +212,17 @@ int32_t r82ae_ras_start(const mod_ras_handle handle)
         return FWK_E_PARAM;
     }
 
+    if (ctx->started == true) {
+        return FWK_SUCCESS;
+    }
+
     status = enable_record_reporting(ctx);
     if (status != FWK_SUCCESS) {
         return status;
     }
 
     r82ae_context_set_state(ctx, R82AE_RAS_STATE_IDLE);
+    ctx->started = true;
 
     return FWK_SUCCESS;
 }
@@ -299,7 +314,10 @@ int32_t r82ae_take_snapshot_and_clear_status(
     return FWK_SUCCESS;
 }
 
-int32_t r82ae_notify_handler(mod_ras_handle handle)
+int32_t r82ae_notify_handler(
+    mod_ras_handle handle,
+    enum mod_ras_event_type event,
+    event_params params)
 {
     struct r82ae_ras_context *ctx = (struct r82ae_ras_context *)handle;
     int32_t status = FWK_SUCCESS;
@@ -310,45 +328,79 @@ int32_t r82ae_notify_handler(mod_ras_handle handle)
         return FWK_E_PARAM;
     }
 
-    if (r82ae_context_get_state(ctx) != R82AE_RAS_STATE_SNAPSHOT_READY) {
-        FWK_LOG_WARN(MOD_NAME
-                     "r8ae event processing called with no pending snapshot");
+    switch (event) {
+    case MOD_RAS_EVENT_POWER_ON:
+        if (params == NULL) {
+            return FWK_E_PARAM;
+        }
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_FVP) && (!RD_ASPEN_VARIANT_CFG1)
+
+        const struct mod_pfdi_monitor_power_on_notification_params
+            *power_notification_params =
+                (const struct mod_pfdi_monitor_power_on_notification_params *)
+                    params;
+        uint32_t pfdi_idx =
+            fwk_id_get_element_idx(power_notification_params->pfdi_monitor_id);
+
+        if (pfdi_idx <= SI0_CFGD_MOD_PFDI_MONITOR_EIDX_SI_CLUSTER1_CORE_3) {
+            if (ctx->started == false) {
+                status = enable_record_reporting(ctx);
+                if (status == FWK_SUCCESS) {
+                    r82ae_context_set_state(ctx, R82AE_RAS_STATE_IDLE);
+                    ctx->started = true;
+                }
+                return status;
+            }
+        }
+#endif
+        break;
+    case MOD_RAS_EVENT_FAULT:
+        if (r82ae_context_get_state(ctx) != R82AE_RAS_STATE_SNAPSHOT_READY) {
+            FWK_LOG_WARN(
+                MOD_NAME
+                "r8ae event processing called with no pending snapshot");
+            return FWK_E_PARAM;
+        }
+        r82ae_context_set_state(ctx, R82AE_RAS_STATE_PROCESSING);
+
+        /* the snapshot contains only records with active faults */
+        for (uint32_t idx = 0x00; idx < ctx->snapshot_count; idx++) {
+            cper_input.buffer = sram_handler_get_buffer();
+            cper_input.buffer_size = sram_handler_get_buffer_size();
+            cper_input.error_records = (uint64_t *)&ctx->snapshots[idx].regs;
+            cper_input.num_error_records =
+                (sizeof(struct r82ae_ras_record_snapshot_regs) /
+                 sizeof(uint64_t));
+            cper_input.type = CPER_TYPE_ARM_PROCESSOR;
+            cper_input.power_status = PROC_PPU_POWER_STATUS_ON;
+
+            if ((cper_input.buffer == NULL) ||
+                (cper_input.buffer_size != sizeof(cper_record_t))) {
+                FWK_LOG_WARN(MOD_NAME " invalid R82AE CPER SRAM buffer");
+                status = FWK_E_PARAM;
+                break;
+            }
+
+            if (cper_generate(cper_input) != CPER_SUCCESS) {
+                FWK_LOG_WARN(
+                    MOD_NAME " R82AE node %u record %u CPER generation failed",
+                    ctx->snapshots[idx].node_id,
+                    ctx->snapshots[idx].record_id);
+                status = FWK_E_DATA;
+                break;
+            }
+
+            handle_record(&ctx->snapshots[idx]);
+        }
+
+        ctx->snapshot_count = 0x00;
+        r82ae_context_set_state(ctx, R82AE_RAS_STATE_IDLE);
+        break;
+
+    default:
+        FWK_LOG_WARN(MOD_NAME " unsupported event received");
         return FWK_E_PARAM;
     }
-
-    r82ae_context_set_state(ctx, R82AE_RAS_STATE_PROCESSING);
-
-    /* the snapshot contains only records with active faults */
-    for (uint32_t idx = 0x00; idx < ctx->snapshot_count; idx++) {
-        cper_input.buffer = sram_handler_get_buffer();
-        cper_input.buffer_size = sram_handler_get_buffer_size();
-        cper_input.error_records = (uint64_t *)&ctx->snapshots[idx].regs;
-        cper_input.num_error_records =
-            (sizeof(struct r82ae_ras_record_snapshot_regs) / sizeof(uint64_t));
-        cper_input.type = CPER_TYPE_ARM_PROCESSOR;
-        cper_input.power_status = PROC_PPU_POWER_STATUS_ON;
-
-        if ((cper_input.buffer == NULL) ||
-            (cper_input.buffer_size != sizeof(cper_record_t))) {
-            FWK_LOG_WARN(MOD_NAME " invalid R82AE CPER SRAM buffer");
-            status = FWK_E_PARAM;
-            break;
-        }
-
-        if (cper_generate(cper_input) != CPER_SUCCESS) {
-            FWK_LOG_WARN(
-                MOD_NAME " R82AE node %u record %u CPER generation failed",
-                ctx->snapshots[idx].node_id,
-                ctx->snapshots[idx].record_id);
-            status = FWK_E_DATA;
-            break;
-        }
-
-        handle_record(&ctx->snapshots[idx]);
-    }
-
-    ctx->snapshot_count = 0x00;
-    r82ae_context_set_state(ctx, R82AE_RAS_STATE_IDLE);
 
     return status;
 }
@@ -477,32 +529,50 @@ static void r82ae_context_init_cl1(struct r82ae_ras_context *ctx)
 
 static int32_t enable_record_reporting(struct r82ae_ras_context *ctx)
 {
-    const struct r82ae_ras_core *core;
-    const struct r82ae_ras_node *node;
-    const struct r82ae_ras_record *record;
+    int32_t status;
 
     if (ctx == NULL) {
         return FWK_E_PARAM;
     }
 
     for (uint32_t core_idx = 0x00; core_idx < ctx->core_count; core_idx++) {
-        core = &ctx->cores[core_idx];
+        status = enable_core_record_reporting(ctx, core_idx);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+    }
 
-        for (uint32_t node_idx = 0x00; node_idx < FWK_ARRAY_SIZE(core->nodes);
-             node_idx++) {
-            node = &core->nodes[node_idx];
+    return FWK_SUCCESS;
+}
 
-            for (uint32_t record_idx = 0x00;
-                 record_idx < FWK_ARRAY_SIZE(node->records);
-                 record_idx++) {
-                record = &node->records[record_idx];
-                if (!record->valid || (record->regs == NULL)) {
-                    continue;
-                }
+static int32_t enable_core_record_reporting(
+    struct r82ae_ras_context *ctx,
+    uint32_t core_idx)
+{
+    const struct r82ae_ras_core *core;
+    const struct r82ae_ras_node *node;
+    const struct r82ae_ras_record *record;
 
-                record->regs->ERRXCTLR = record->regs->ERRXCTLR |
-                    R82AE_RAS_ERR_CTLR_FMU_NOTIFY_ENABLE;
+    if ((ctx == NULL) || (core_idx >= ctx->core_count)) {
+        return FWK_E_PARAM;
+    }
+
+    core = &ctx->cores[core_idx];
+
+    for (uint32_t node_idx = 0x00; node_idx < FWK_ARRAY_SIZE(core->nodes);
+         node_idx++) {
+        node = &core->nodes[node_idx];
+
+        for (uint32_t record_idx = 0x00;
+             record_idx < FWK_ARRAY_SIZE(node->records);
+             record_idx++) {
+            record = &node->records[record_idx];
+            if (!record->valid || (record->regs == NULL)) {
+                continue;
             }
+
+            record->regs->ERRXCTLR =
+                record->regs->ERRXCTLR | R82AE_RAS_ERR_CTLR_FMU_NOTIFY_ENABLE;
         }
     }
 

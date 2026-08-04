@@ -13,6 +13,9 @@
 
 #include <mod_cmn_cyprus.h>
 #include <mod_fmu.h>
+#ifdef BUILD_HAS_MOD_PFDI_MONITOR
+#    include <mod_pfdi_monitor.h>
+#endif
 #include <mod_ras_handlers.h>
 #include <mod_scmi_system_power.h>
 #include <mod_ssu.h>
@@ -86,6 +89,13 @@ int32_t mod_ras_request_cold_reset(void)
 
     return status;
 }
+
+#ifdef BUILD_HAS_MOD_PFDI_MONITOR
+static const fwk_id_t mod_pfdi_monitor_notification_id_power_on =
+    FWK_ID_NOTIFICATION_INIT(
+        FWK_MODULE_IDX_PFDI_MONITOR,
+        PFDI_MONITOR_NOTIFICATION_IDX_POWER_ON);
+#endif
 
 static int32_t mod_ras_handler_init(
     fwk_id_t module_id,
@@ -195,6 +205,19 @@ static int32_t mod_ras_handler_start(fwk_id_t id)
                 MOD_NAME "fwk_notification_subscribe failed error=%d", status);
             return status;
         }
+
+#    ifdef BUILD_HAS_MOD_PFDI_MONITOR
+        status = fwk_notification_subscribe(
+            mod_pfdi_monitor_notification_id_power_on,
+            FWK_ID_MODULE(FWK_MODULE_IDX_PFDI_MONITOR),
+            id);
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_WARN(
+                MOD_NAME "PFDI power-on notification subscribe failed error=%d",
+                status);
+            return status;
+        }
+#    endif
     }
 #endif
 
@@ -210,7 +233,9 @@ static int32_t mod_ras_handler_start(fwk_id_t id)
                 }
             }
         } else if (desc->type == MOD_RAS_DESC_TYPE_NOTIFICATION) {
-            if (desc->notify_desc.start_func != NULL) {
+            if ((desc->notify_desc.start_func != NULL) &&
+                (desc->notify_desc.start_mode ==
+                 MOD_RAS_START_MODE_IMMEDIATE)) {
                 status =
                     desc->notify_desc.start_func(desc->notify_desc.ras_handle);
                 if (status != FWK_SUCCESS) {
@@ -299,6 +324,7 @@ static int32_t ras_notification_handler(
 {
     const struct mod_fmu_fault_notification_params *params;
     const struct mod_fmu_ras_notification_desc *desc;
+
     int32_t status;
 
     (void)resp_event;
@@ -308,36 +334,63 @@ static int32_t ras_notification_handler(
         return FWK_E_PARAM;
     }
 
-    if (!fwk_id_is_equal(event->id, mod_fmu_notification_id_fault)) {
+#ifdef BUILD_HAS_MOD_PFDI_MONITOR
+    if (fwk_id_is_equal(event->id, mod_pfdi_monitor_notification_id_power_on)) {
+        for (uint32_t idx = 0; idx < ras_ctx.desc_count; idx++) {
+            if (ras_ctx.descriptors[idx].type !=
+                MOD_RAS_DESC_TYPE_NOTIFICATION) {
+                continue;
+            }
+
+            desc = &ras_ctx.descriptors[idx].notify_desc;
+            if ((desc->start_mode != MOD_RAS_START_MODE_ON_EVENT) ||
+                (desc->notify_func == NULL)) {
+                continue;
+            }
+
+            status = desc->notify_func(
+                desc->ras_handle, MOD_RAS_EVENT_POWER_ON, event->params);
+            if (status != FWK_SUCCESS) {
+                FWK_LOG_WARN(MOD_NAME "notify_func failed error=%d", status);
+                return status;
+            }
+        }
+
         return FWK_SUCCESS;
     }
+#endif
 
-    params = (const struct mod_fmu_fault_notification_params *)event->params;
-    if (params == NULL) {
-        FWK_LOG_WARN(MOD_NAME "notification params are NULL");
-        return FWK_E_PARAM;
-    }
-
-    for (uint32_t idx = 0; idx < ras_ctx.desc_count; idx++) {
-        if (ras_ctx.descriptors[idx].type != MOD_RAS_DESC_TYPE_NOTIFICATION) {
-            continue;
+    if (fwk_id_is_equal(event->id, mod_fmu_notification_id_fault)) {
+        params =
+            (const struct mod_fmu_fault_notification_params *)event->params;
+        if (params == NULL) {
+            FWK_LOG_WARN(MOD_NAME "notification params are NULL");
+            return FWK_E_PARAM;
         }
 
-        desc = &ras_ctx.descriptors[idx].notify_desc;
-        if ((desc->device_idx != params->fault.device_idx) ||
-            ((desc->node_ce_idx != params->fault.node_idx) &&
-             (desc->node_nce_idx != params->fault.node_idx)) ||
-            (desc->sm_idx != params->fault.sm_idx)) {
-            continue;
-        }
+        for (uint32_t idx = 0; idx < ras_ctx.desc_count; idx++) {
+            if (ras_ctx.descriptors[idx].type !=
+                MOD_RAS_DESC_TYPE_NOTIFICATION) {
+                continue;
+            }
 
-        if (desc->notify_func == NULL) {
-            continue;
-        }
+            desc = &ras_ctx.descriptors[idx].notify_desc;
+            if ((desc->device_idx != params->fault.device_idx) ||
+                ((desc->node_ce_idx != params->fault.node_idx) &&
+                 (desc->node_nce_idx != params->fault.node_idx)) ||
+                (desc->sm_idx != params->fault.sm_idx)) {
+                continue;
+            }
 
-        status = desc->notify_func(desc->ras_handle);
-        if (status != FWK_SUCCESS) {
-            return status;
+            if (desc->notify_func == NULL) {
+                continue;
+            }
+
+            status = desc->notify_func(
+                desc->ras_handle, MOD_RAS_EVENT_FAULT, event->params);
+            if (status != FWK_SUCCESS) {
+                return status;
+            }
         }
     }
 

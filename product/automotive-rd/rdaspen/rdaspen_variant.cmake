@@ -13,9 +13,14 @@ function(rdaspen_apply_platform_variant target)
             "rdaspen_apply_platform_variant: target '${target}' does not exist.")
     endif()
 
+    if(NOT DEFINED SCP_RD_ASPEN_VARIANT_CFG1)
+        set(SCP_RD_ASPEN_VARIANT_CFG1 0)
+    endif()
+
     target_compile_definitions(${target} PUBLIC
         RD_ASPEN_VARIANT_FVP=0
         RD_ASPEN_VARIANT_RTL=1
+        RD_ASPEN_VARIANT_CFG1=${SCP_RD_ASPEN_VARIANT_CFG1}
     )
 
     if(SCP_PLATFORM_VARIANT STREQUAL "fvp")
