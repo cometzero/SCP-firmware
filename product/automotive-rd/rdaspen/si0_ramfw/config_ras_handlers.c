@@ -12,7 +12,6 @@
 #include "si0_cfgd_ssu.h"
 #include "si0_cfgd_transport.h"
 #include "si0_fmu_idx.h"
-#include "si0_fmu_idx.h"
 #include "si0_mmap.h"
 
 #include <mod_fmu.h>

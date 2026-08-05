@@ -15,8 +15,8 @@ if(SCP_ENABLE_DEBUGGER)
                    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/mod_einj.c"
                            "${CMAKE_CURRENT_SOURCE_DIR}/src/mod_einj_cmn.c"
                            "${CMAKE_CURRENT_SOURCE_DIR}/src/mod_einj_fmu.c"
-                           "${CMAKE_CURRENT_SOURCE_DIR}/src/mod_einj_gic.c"
-                           "${CMAKE_CURRENT_SOURCE_DIR}/src/mod_ras_einj_r82ae.c")
+                           "${CMAKE_CURRENT_SOURCE_DIR}/src/mod_einj_ras_720ae_gic.c"
+                           "${CMAKE_CURRENT_SOURCE_DIR}/src/mod_einj_ras_r82ae.c")
 
     target_link_libraries(${SCP_MODULE_TARGET}
                           PRIVATE fmu-control

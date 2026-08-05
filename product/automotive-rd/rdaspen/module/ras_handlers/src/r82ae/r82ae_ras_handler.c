@@ -334,7 +334,6 @@ int32_t r82ae_notify_handler(
             return FWK_E_PARAM;
         }
 #if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_FVP) && (!RD_ASPEN_VARIANT_CFG1)
-
         const struct mod_pfdi_monitor_power_on_notification_params
             *power_notification_params =
                 (const struct mod_pfdi_monitor_power_on_notification_params *)

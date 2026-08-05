@@ -10,8 +10,8 @@
 #include <mod_einj.h>
 #include <mod_einj_cmn.h>
 #include <mod_einj_fmu.h>
-#include <mod_einj_gic.h>
-#include <mod_ras_einj_r82ae.h>
+#include <mod_einj_ras_720ae_gic.h>
+#include <mod_einj_ras_r82ae.h>
 
 #include <fwk_id.h>
 #include <fwk_log.h>
@@ -41,6 +41,7 @@ enum einj_ips {
 
 static const struct einj_ip_ctx *const einj_backends[EINJ_IP_MAX] = {
     [EINJ_IP_GIC_720AE] = &gic_einj_ip_ctx,
+    [EINJ_IP_R82AE] = &ras_einj_r82ae_ip_ctx,
     [EINJ_IP_FMU] = &fmu_einj_ip_ctx,
     [EINJ_IP_CMN] = &cmn_einj_ip_ctx,
 };
@@ -48,6 +49,10 @@ static const struct einj_ip_ctx *const einj_backends[EINJ_IP_MAX] = {
 static enum einj_ips parse_ip_arg(const char *value)
 {
     for (enum einj_ips ip = 0; ip < EINJ_IP_MAX; ip++) {
+        if (einj_backends[ip] == NULL) {
+            continue;
+        }
+
         if (strcmp(value, einj_backends[ip]->name) == 0) {
             return ip;
         }
@@ -89,10 +94,18 @@ static void print_einj_help(void)
     print_help_text("Supported backends:\n");
 
     for (enum einj_ips ip = 0; ip < EINJ_IP_MAX; ip++) {
+        if (einj_backends[ip] == NULL) {
+            continue;
+        }
+
         cli_printf(NONE, "    %s\n", einj_backends[ip]->name);
     }
 
     for (enum einj_ips ip = 0; ip < EINJ_IP_MAX; ip++) {
+        if (einj_backends[ip] == NULL) {
+            continue;
+        }
+
         print_help_text(einj_backends[ip]->help);
     }
 }

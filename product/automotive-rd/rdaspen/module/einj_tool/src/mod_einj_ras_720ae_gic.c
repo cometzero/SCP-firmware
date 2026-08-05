@@ -9,7 +9,7 @@
 #include <si0_mmap.h>
 
 #include <mod_einj.h>
-#include <mod_einj_gic.h>
+#include <mod_einj_ras_720ae_gic.h>
 
 #include <fwk_macros.h>
 #include <fwk_status.h>

@@ -54,7 +54,8 @@ int32_t r82ae_take_snapshot_and_clear_status(
  * \brief Process R82AE records captured by the latest snapshot.
  *
  * \param[in] handle R82AE RAS context handle.
- *
+ * \param[in] event type
+ * \param[in] event params
  * \retval FWK_SUCCESS on success.
  * \retval FWK_E_PARAM if the handle is invalid.
  * \retval FWK_E_STATE if there is no pending snapshot.

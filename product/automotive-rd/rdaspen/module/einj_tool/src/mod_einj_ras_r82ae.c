@@ -9,8 +9,8 @@
 
 #include <cli.h>
 
-#include <mod_ras_einj.h>
-#include <mod_ras_einj_r82ae.h>
+#include <mod_einj.h>
+#include <mod_einj_ras_r82ae.h>
 
 #include <fwk_macros.h>
 #include <fwk_status.h>
@@ -50,15 +50,6 @@
 #define R82AE_RAS_ERR_PFGCTL_UER   (1ULL << 3)
 #define R82AE_RAS_ERR_PFGCTL_UEU   (1ULL << 2)
 #define R82AE_RAS_ERR_PFGCTL_UC    (1ULL << 1)
-
-#define R82AE_RAS_ERR_CTLR_ED  (1ULL << 0)
-#define R82AE_RAS_ERR_CTLR_UI  (1ULL << 2)
-#define R82AE_RAS_ERR_CTLR_FI  (1ULL << 3)
-#define R82AE_RAS_ERR_CTLR_CFI (1ULL << 8)
-
-#define R82AE_RAS_ERR_CTLR_INJECTION_ENABLE \
-    (R82AE_RAS_ERR_CTLR_ED | R82AE_RAS_ERR_CTLR_UI | R82AE_RAS_ERR_CTLR_FI | \
-     R82AE_RAS_ERR_CTLR_CFI)
 
 #define R82AE_RAS_RECORD_STRIDE (0x40U)
 struct r82ae_ras_record_regs {
@@ -167,6 +158,27 @@ static const struct r82ae_node_desc node_descs[] = {
     { .node = 8U, .first_record = 8U, .last_record = 9U },
 };
 
+static const char r82ae_help[] =
+    "\nR82AE-specific arguments:\n"
+    "    -cluster <n>      R82AE cluster: CL0 (0), CL1 (1)\n"
+    "    -core <n>         R82AE core: CL0 core 0, CL1 cores 0..3\n"
+    "    -node <n>         node 0, 1, 4, 7, or 8\n"
+    "    -record <n>       record 0..9\n"
+    "    -type <value>     ce, uc, de, uer, or ueu\n"
+    "\n"
+    "R82AE record mapping:\n"
+    "    node 0: record 0\n"
+    "    node 1: records 1, 2, 3\n"
+    "    node 4: records 4, 5, 6\n"
+    "    node 7: record 7\n"
+    "    node 8: records 8, 9\n"
+    "\n"
+    "R82AE examples:\n"
+    "    einj -ip r82ae -cluster 0 -core 0 -node 1 -record 1 -type de\n"
+    "    einj -ip r82ae -cluster 0 -core 0 -node 4 -record 4 -type uc\n"
+    "    einj -ip r82ae -cluster 1 -core 0 -node 7 -record 7 -type uer\n"
+    "    einj -ip r82ae -cluster 1 -core 2 -node 1 -record 1 -type de\n";
+
 static const char *error_type_to_string(enum ras_einj_r82ae_error_type type);
 
 static enum ras_einj_r82ae_error_type parse_error_type(const char *value);
@@ -189,11 +201,13 @@ static int32_t validate_cli_params(
 static void print_r82ae_usage(void);
 
 const struct einj_ip_ctx ras_einj_r82ae_ip_ctx = {
-    .parse_cli = mod_ras_einj_r82ae_parse_cli,
-    .inject = mod_ras_einj_r82ae_inject,
+    .name = "r82ae",
+    .help = r82ae_help,
+    .parse_cli = mod_einj_ras_r82ae_parse_cli,
+    .inject = mod_einj_ras_r82ae_inject,
 };
 
-int32_t mod_ras_einj_r82ae_parse_cli(int32_t argc, char **argv)
+int32_t mod_einj_ras_r82ae_parse_cli(int32_t argc, char **argv)
 {
     bool cluster_provided = false;
     bool core_provided = false;
@@ -261,7 +275,7 @@ int32_t mod_ras_einj_r82ae_parse_cli(int32_t argc, char **argv)
     return FWK_SUCCESS;
 }
 
-int32_t mod_ras_einj_r82ae_inject(void)
+int32_t mod_einj_ras_r82ae_inject(void)
 {
     struct r82ae_ras_record_regs *status_regs;
     struct r82ae_ras_pfg_regs *pfg_regs;
@@ -272,18 +286,6 @@ int32_t mod_ras_einj_r82ae_inject(void)
 
     pfg_regs = R82AE_PFG_REGS(params.ras_base, params.pfg_record);
     status_regs = R82AE_RAS_RECORD_REGS(params.ras_base, params.pfg_record);
-
-    /*
-     * The SCP does not own the SI CL1 lifecycle. Its RAS control registers can
-     * be reset after the RAS module starts, so prepare CL1 records immediately
-     * before injection.
-     */
-    if (params.cluster == 1U) {
-        status_regs->ERRXCTLR =
-            status_regs->ERRXCTLR | R82AE_RAS_ERR_CTLR_INJECTION_ENABLE;
-        BARRIER_DSYNC_FENCE_FULL();
-        BARRIER_ISYNC_FENCE_FULL();
-    }
 
     if (params.error_type == RAS_EINJ_R82AE_ERROR_CE) {
         errxfr = status_regs->ERRXFR;
@@ -299,7 +301,7 @@ int32_t mod_ras_einj_r82ae_inject(void)
                 NONE,
                 "%sR82AE CE prime record %u unsupported ERRXFR.CEC=0x%llx "
                 "ERRXFR=0x%llx\n",
-                MOD_NAME_RAS_EINJ,
+                MOD_NAME_EINJ,
                 params.pfg_record,
                 (unsigned long long)cec_type,
                 (unsigned long long)errxfr);
@@ -526,7 +528,8 @@ static void print_r82ae_usage(void)
 {
     cli_printf(
         NONE,
-        "Usage: ras-einj -ip r82ae -cluster <0|1> -core <0..3> "
+        "Usage: einj -ip r82ae -cluster 0 -core 0 | "
+        "-cluster 1 -core <0..3> "
         "-node <0|1|4|7|8> "
         "-record <0..9> "
         "-type <ce|uc|de|uer|ueu>\n");
