@@ -143,17 +143,22 @@ static int qos_domain_init(
 /* Initialize a single QoS domain element. */
 static int qos_domain_element_init(
     fwk_id_t element_id,
-    unsigned int element_idx,
+    unsigned int sub_element_count,
     const void *data)
 {
+    unsigned int element_idx;
     unsigned int agent_idx;
     size_t capability_idx;
     struct qos_domain_ctx *domain_ctx;
     const struct mod_qos_domain_element_config *domain_config = data;
 
+    (void)sub_element_count;
+
     if (domain_config == NULL) {
         return FWK_E_PARAM;
     }
+
+    element_idx = fwk_id_get_element_idx(element_id);
 
     if (element_idx >= qos_domain_ctx.domain_count) {
         return FWK_E_PARAM;
