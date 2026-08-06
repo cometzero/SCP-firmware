@@ -259,7 +259,7 @@ static uint8_t cper_status_severity_to_cper_severity(
     case CPER_TYPE_ARM_PROCESSOR:
     case CPER_TYPE_ARM_RAS_NODE: {
         if (((error_status_reg & ARM_ERROR_STATUS_CE_MASK) >>
-             ARM_ERROR_STATUS_CE_BIT) == ARM_ERROR_STATUS_CE_SOME) {
+             ARM_ERROR_STATUS_CE_BIT) != ARM_ERROR_STATUS_CE_NONE) {
             return CPER_ERROR_SEVERITY_CORRECTED;
         }
 

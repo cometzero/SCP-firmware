@@ -46,6 +46,7 @@ target_sources(${UNIT_TEST_TARGET}
                 "${MODULE_SRC}/gic_720ae/gic_720ae_spi_error_recovery.c"
                 "${MODULE_SRC}/gic_720ae/gic_720ae_sgi_error_recovery.c"
                 "${MODULE_SRC}/gic_720ae/gic_720ae_ppi_error_recovery.c"
+                "${MODULE_SRC}/ras_ffh.c"
                 "${MODULE_SRC}/sram_handler.c"
                 "${MODULE_SRC}/cper/cper.c"
                 "${MODULE_SRC}/cper/cper_arm_processor.c"

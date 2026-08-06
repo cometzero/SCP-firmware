@@ -14,7 +14,7 @@
 #include "internal/gic_720ae/gic_720ae_sgi_error_recovery.h"
 #include "internal/gic_720ae/gic_720ae_spi_error_recovery.h"
 #include "internal/ras_defines.h"
-#include "internal/sram_handler.h"
+#include "internal/ras_ffh.h"
 #include "si0_mmap.h"
 
 #include <fwk_log.h>
@@ -41,18 +41,10 @@ mod_ras_handle gic_720ae_ras_init(
     const struct ras_context *ras_ctx)
 {
     struct gic_context *gic_ctx;
-    int32_t status;
     (void)ras_ctx;
 
     if (desc == NULL) {
         FWK_LOG_WARN(MOD_NAME "desc is NULL");
-        return NULL;
-    }
-
-    status = sram_handler_init(
-        SRAM_RAS_CPER_BASE, SRAM_RAS_CPER_SIZE, sizeof(cper_record_t));
-    if (status != FWK_SUCCESS) {
-        FWK_LOG_WARN(MOD_NAME "sram_handler_init failed");
         return NULL;
     }
 
@@ -156,7 +148,10 @@ int32_t process_active_gict_records(struct gic_context *gic_ctx)
 {
     uint64_t pending;
     uint32_t record_id;
-    cper_generate_params_t cper_input;
+    cper_record_t cper_record;
+    cper_generate_params_t cper_input = { 0 };
+    struct acpi_generic_error_status status_block;
+    int32_t status;
 
     if (gic_ctx == NULL) {
         FWK_LOG_WARN(MOD_NAME "gic_ctx is NULL");
@@ -183,8 +178,8 @@ int32_t process_active_gict_records(struct gic_context *gic_ctx)
          * index, which is your record id */
         record_id = fwk_math_log2(LSB_GET(pending));
 
-        cper_input.buffer = sram_handler_get_buffer();
-        cper_input.buffer_size = sram_handler_get_buffer_size();
+        cper_input.buffer = (uint8_t *)&cper_record;
+        cper_input.buffer_size = sizeof(cper_record);
         cper_input.error_records =
             (uint64_t *)&gic_ctx->gict_regs_snapshot.err_regs[record_id];
         cper_input.num_error_records = CPER_RAS_NODE_ERROR_REGISTERS_COUNT;
@@ -193,13 +188,8 @@ int32_t process_active_gict_records(struct gic_context *gic_ctx)
         cper_input.component_type = CPER_RAS_COMPONENT_TYPE_GIC_ERROR;
         cper_input.record_id = record_id;
 
-        if ((cper_input.buffer == NULL) ||
-            (cper_input.buffer_size != sizeof(cper_record_t))) {
-            FWK_LOG_WARN(MOD_NAME "buffer is NULL");
-            break;
-        }
-
-        if (CPER_SUCCESS != cper_generate(cper_input)) {
+        status = cper_generate(cper_input);
+        if (status != CPER_SUCCESS) {
             FWK_LOG_WARN(MOD_NAME "cper_generate failed");
         }
 
@@ -211,6 +201,31 @@ int32_t process_active_gict_records(struct gic_context *gic_ctx)
                 record_id);
             break;
         }
+
+        if (status != CPER_SUCCESS) {
+            break;
+        }
+
+        status =
+            cper_to_estatus(&cper_record, sizeof(cper_record), &status_block);
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_WARN(
+                MOD_NAME "GIC ERR%u status block creation failed: %d",
+                record_id,
+                status);
+            break;
+        }
+
+        status = generic_error_store(&status_block);
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_WARN(
+                MOD_NAME "GIC ERR%u status block storage failed: %d",
+                record_id,
+                status);
+            break;
+        }
+
+        generic_error_notify_ap();
 
         pending &= pending - 0x01;
     }
