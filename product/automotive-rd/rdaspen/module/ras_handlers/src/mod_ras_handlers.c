@@ -114,7 +114,6 @@ static int32_t mod_ras_handler_start(fwk_id_t id)
                     status);
                 return status;
             }
-
         } else if (desc->type == MOD_RAS_DESC_TYPE_NOTIFICATION) {
             if (desc->notify_desc.init_func != NULL) {
                 desc->notify_desc.ras_handle =

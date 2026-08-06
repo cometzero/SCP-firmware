@@ -101,15 +101,13 @@ static int gicx00_init(
 
     config = data;
 
-    /* Enable CPU interface system registers before accessing ICC_IGRPEN0_EL1.
-     */
+    /* Enable CPU interface registers before accessing ICC_IGRPEN0_EL1. */
     write_icc_sre(ICC_SRE_ENABLE | ICC_SRE_DIB | ICC_SRE_DFB | ICC_SRE_SRE);
 #ifndef BUILD_TESTS
     BARRIER_ISYNC_FENCE_FULL();
 #endif
 
-    /* Disable Group 0 interrupt delivery before the SI GIC WAKER is initialized
-     */
+    /* Disable Group 0 interrupt before the SI GIC WAKER is initialized */
     write_igrpen0_el1(ICC_IGRPEN0_DISABLE);
 
 #ifndef BUILD_TESTS

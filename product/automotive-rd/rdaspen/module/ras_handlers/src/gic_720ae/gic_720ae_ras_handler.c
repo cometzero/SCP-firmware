@@ -1,4 +1,3 @@
-
 /*
  * Arm SCP/MCP Software
  * Copyright (c) 2026, Arm Limited and Contributors. All rights reserved.
@@ -272,15 +271,31 @@ static int32_t recover_gict_record(
                      "ERR1 SPI RAM CE: No GIC recovery action is required.");
         return FWK_SUCCESS;
     case 2:
-        FWK_LOG_INFO(MOD_NAME "SPI_ERROR record received; handling recovery.");
-        return handle_gic_720ae_spi_error_recovery(gic_ctx);
+        if (gic_ctx->gicd_base == SI0_GICD_BASE) {
+            FWK_LOG_INFO(MOD_NAME
+                         "SPI_ERROR record received; handling recovery.");
+            return handle_gic_720ae_spi_error_recovery(gic_ctx);
+        }
+
+        FWK_LOG_INFO(
+            MOD_NAME
+            "SPI_ERROR record received; recovery is not supported for AP GIC.");
+        return FWK_SUCCESS;
     case 3:
         FWK_LOG_INFO(MOD_NAME
                      "ERR3 SGI RAM CE: No GIC recovery action is required.");
         return FWK_SUCCESS;
     case 4:
-        FWK_LOG_INFO(MOD_NAME "SGI_ERROR record received; handling recovery.");
-        return handle_gic_720ae_sgi_error_recovery(gic_ctx);
+        if (gic_ctx->gicd_base == SI0_GICD_BASE) {
+            FWK_LOG_INFO(MOD_NAME
+                         "SGI_ERROR record received; handling recovery.");
+            return handle_gic_720ae_sgi_error_recovery(gic_ctx);
+        }
+
+        FWK_LOG_INFO(
+            MOD_NAME
+            "SGI_ERROR record received; recovery is not supported for AP GIC.");
+        return FWK_SUCCESS;
     case 5:
     case 6:
         FWK_LOG_WARN(
@@ -296,9 +311,16 @@ static int32_t recover_gict_record(
             record_id);
         return FWK_SUCCESS;
     case 8:
+        if (gic_ctx->gicd_base == SI0_GICD_BASE) {
+            FWK_LOG_WARN(
+                MOD_NAME
+                "PPI_ERROR PPI RAM error received; handling recovery.");
+            return handle_gic_720ae_ppi_error_ppi_uer_recovery(gic_ctx);
+        }
         FWK_LOG_WARN(MOD_NAME
-                     "PPI_ERROR PPI RAM error received; handling recovery.");
-        return handle_gic_720ae_ppi_error_ppi_uer_recovery(gic_ctx);
+                     "PPI_ERROR PPI RAM error received; recovery is not "
+                     "supported for AP GIC");
+        return FWK_SUCCESS;
     case 9:
     case 10:
         FWK_LOG_WARN(
@@ -345,7 +367,6 @@ static int32_t recover_gict_record(
             "action required",
             record_id);
         return FWK_SUCCESS;
-    /*todo rest cases*/
     case 21 ... 61:
         FWK_LOG_WARN(
             MOD_NAME
