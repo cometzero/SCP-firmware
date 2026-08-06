@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -19,19 +19,34 @@
 
 #define MOD_NAME "[GICX00-MULTIVIEW] "
 
-static int assign_redistributor_to_view(uintptr_t gicr_base, uint8_t view)
+static void power_on_redistributor(uintptr_t gicr_base)
 {
     uint32_t reg;
 
+    /*
+     * GIC-720AE requires the Redistributor group state to be stable before
+     * changing RDPD. Use the per-core power-up sequence with RDAG cleared.
+     */
+    do {
+        do {
+            reg = fwk_mmio_read_32(gicr_base + GICR_PWRR);
+        } while (((reg & GICR_PWRR_RDGPD) != 0U) !=
+                 ((reg & GICR_PWRR_RDGPO) != 0U));
+
+        fwk_mmio_write_32(
+            gicr_base + GICR_PWRR, reg & ~(GICR_PWRR_RDPD | GICR_PWRR_RDAG));
+
+        reg = fwk_mmio_read_32(gicr_base + GICR_PWRR);
+    } while ((reg & GICR_PWRR_RDPD) != 0);
+}
+
+static int assign_redistributor_to_view(uintptr_t gicr_base, uint8_t view)
+{
     if (view >= MOD_GICX00_MULTIVIEW_VIEW_COUNT) {
         return FWK_E_PARAM;
     }
 
-    /* Power on redistributor */
-    fwk_mmio_write_32(gicr_base + GICR_PWRR, 0);
-    do {
-        reg = fwk_mmio_read_32(gicr_base + GICR_PWRR);
-    } while ((reg & GICR_PWRR_RDPD) != 0);
+    power_on_redistributor(gicr_base);
 
     /* Update MPID corresponding GICR_VIEWR to view-id */
     fwk_mmio_write_32(gicr_base + GICR_VIEWR, view);

@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -27,7 +27,10 @@
 #define GICR_WAKER_PROCESSOR_SLEEP FWK_BIT(1)
 #define GICR_WAKER_CHILDREN_ASLEEP FWK_BIT(2)
 
-#define GICR_PWRR_RDPD FWK_BIT(0)
+#define GICR_PWRR_RDPD  FWK_BIT(0)
+#define GICR_PWRR_RDAG  FWK_BIT(1)
+#define GICR_PWRR_RDGPD FWK_BIT(2)
+#define GICR_PWRR_RDGPO FWK_BIT(3)
 
 #define INTERRUPT_ID_SPI_MIN   32
 #define INTERRUPT_ID_SPI_LIMIT 992

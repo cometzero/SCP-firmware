@@ -22,13 +22,24 @@
 
 #include <stddef.h>
 
-static void gic600_init(const struct mod_gicx00_config *config)
+static void power_on_redistributor(const struct mod_gicx00_config *config)
 {
     uint32_t reg;
 
-    /* Power on redistributor */
-    fwk_mmio_write_32(config->gicr_base + GICR_PWRR, 0);
+    /*
+     * GIC-720AE requires the Redistributor group state to be stable before
+     * changing RDPD. Use the per-core power-up sequence with RDAG cleared.
+     */
     do {
+        do {
+            reg = fwk_mmio_read_32(config->gicr_base + GICR_PWRR);
+        } while (((reg & GICR_PWRR_RDGPD) != 0U) !=
+                 ((reg & GICR_PWRR_RDGPO) != 0U));
+
+        fwk_mmio_write_32(
+            config->gicr_base + GICR_PWRR,
+            reg & ~(GICR_PWRR_RDPD | GICR_PWRR_RDAG));
+
         reg = fwk_mmio_read_32(config->gicr_base + GICR_PWRR);
     } while ((reg & GICR_PWRR_RDPD) != 0);
 }
@@ -110,19 +121,7 @@ static int gicx00_init(
         config->gicd_base + GICD_CTLR,
         GICD_CTLR_ENABLE_GROUP_0 | GICD_CTLR_ARE_S | GICD_CTLR_DS);
 
-    /* Perform GIC-specific initialization */
-    reg = fwk_mmio_read_32(config->gicr_base + GICR_IIDR) &
-        (GICR_IIDR_PRODUCT_ID | GICR_IIDR_IMPLEMENTER_ID);
-    switch (reg) {
-    case GICR_IIDR_GIC600:
-    case GICR_IIDR_GIC600AE:
-    case GICR_IIDR_GIC700:
-    case GICR_IIDR_GIC720AE:
-        gic600_init(config);
-        break;
-    default:
-        break;
-    }
+    power_on_redistributor(config);
 
     /* Wake up redistributor */
     reg = fwk_mmio_read_32(config->gicr_base + GICR_WAKER);

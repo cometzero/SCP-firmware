@@ -45,14 +45,16 @@ void test_mod_gicx00_init_gic720ae(void)
 
     /* Configure as a GIC720AE and initialize the GICR_PWRR register */
     fwk_mmio_write_32((uintptr_t)(gicr_reg + GICR_IIDR), GICR_IIDR_GIC720AE);
-    fwk_mmio_write_32((uintptr_t)(gicr_reg + GICR_PWRR), GICR_PWRR_RDPD);
+    fwk_mmio_write_32(
+        (uintptr_t)(gicr_reg + GICR_PWRR),
+        GICR_PWRR_RDPD | GICR_PWRR_RDAG | GICR_PWRR_RDGPD | GICR_PWRR_RDGPO);
 
     status = gicx00_init(id, 0, config_gicx00_ut.data);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     /* Verify that PWRR was cleared */
     reg = fwk_mmio_read_32((uintptr_t)(gicr_reg + GICR_PWRR));
-    TEST_ASSERT_EQUAL(0, reg);
+    TEST_ASSERT_EQUAL(GICR_PWRR_RDGPD | GICR_PWRR_RDGPO, reg);
 }
 
 void test_mod_gicx00_init(void)
