@@ -164,6 +164,8 @@ struct smcf_control_api {
      *
      * \retval ::FWK_SUCCESS Operation successful.
      * \retval ::FWK_E_PARAM invalid parameters.
+     * \retval ::FWK_E_RANGE mode index is not supported.
+     * \retval ::FWK_E_DATA mode value exceeds the supported width.
      */
     int (*config_mode)(
         fwk_id_t monitor_id,

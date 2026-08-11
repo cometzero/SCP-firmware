@@ -217,18 +217,46 @@ void utest_mgi_broadcast_mode_check_range(void)
 
 void utest_mgi_broadcast_mode_check_broadcast_mask(void)
 {
-    uint32_t mon_mask, mode_bcast_tmp;
+    const uint32_t monitor_count = 8;
+    const uint32_t existing_mask = 1U << MGI_MON_IDX_MON7;
+    const uint32_t monitor_mask =
+        (1U << MGI_MON_IDX_MON2) | (1U << MGI_MON_IDX_MON5);
+    struct smcf_mgi_reg mgi = {
+        .GRP_ID = (monitor_count - 1U) << SMCF_GPR_ID_MON_NUM_POS,
+        .MODE_BCAST = existing_mask,
+    };
     int status;
 
-    /* Check broadcast mask */
-    mode_bcast_tmp = fake_smcf_mgi_reg.MODE_BCAST;
-    mon_mask = (1U << MGI_MON_IDX_MON2) & (1U << MGI_MON_IDX_MON5);
+    status = mgi_enable_program_mode_multi(&mgi, monitor_mask);
 
-    status = mgi_enable_program_mode_multi(&fake_smcf_mgi_reg, mon_mask);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
-    TEST_ASSERT_EQUAL(mon_mask, (fake_smcf_mgi_reg.MODE_BCAST & mon_mask));
-    TEST_ASSERT_EQUAL(
-        mode_bcast_tmp, (fake_smcf_mgi_reg.MODE_BCAST & ~mon_mask));
+    TEST_ASSERT_EQUAL_HEX32(existing_mask | monitor_mask, mgi.MODE_BCAST);
+}
+
+void utest_mgi_broadcast_mode_accepts_all_32_monitors(void)
+{
+    struct smcf_mgi_reg mgi = {
+        .GRP_ID = MGI_GRP_ID,
+    };
+    int status;
+
+    status = mgi_enable_program_mode_multi(&mgi, UINT32_MAX);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_MAX, mgi.MODE_BCAST);
+}
+
+void utest_mgi_set_monitor_mode_accepts_32_bit_value(void)
+{
+    struct smcf_mgi_reg mgi = {
+        .FEAT1 = (31U << SMCF_MGI_FEAT1_MODE_LEN_POS) & SMCF_MGI_FEAT1_MODE_LEN,
+    };
+    int status;
+
+    status = mgi_set_monitor_mode(&mgi, 0, UINT32_MAX);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_MAX, mgi.MODE_REQ0);
 }
 
 void utest_mgi_is_monitor_mode_updated_false(void)
@@ -426,6 +454,29 @@ void utest_mgi_get_sample_delay_max()
 
     max_delay = mgi_get_sample_delay_max(&fake_smcf_mgi_reg);
     TEST_ASSERT_EQUAL(max_delay, 15);
+}
+
+void utest_mgi_get_sample_delay_max_zero_bits(void)
+{
+    struct smcf_mgi_reg mgi = { 0 };
+    uint32_t max_delay;
+
+    max_delay = mgi_get_sample_delay_max(&mgi);
+
+    TEST_ASSERT_EQUAL_HEX32(0, max_delay);
+}
+
+void utest_mgi_get_sample_delay_max_32_bits(void)
+{
+    struct smcf_mgi_reg mgi = {
+        .FEAT1 = (32U << SMCF_MGI_FEAT1_SMP_DLY_LEN_POS) &
+            SMCF_MGI_FEAT1_SMP_DLY_LEN,
+    };
+    uint32_t max_delay;
+
+    max_delay = mgi_get_sample_delay_max(&mgi);
+
+    TEST_ASSERT_EQUAL_HEX32(UINT32_MAX, max_delay);
 }
 
 void utest_mgi_set_sample_delay()
@@ -807,6 +858,8 @@ int mgi_test_main(void)
     RUN_TEST(utest_mgi_broadcast_mode_enable_and_disable_monitor);
     RUN_TEST(utest_mgi_broadcast_mode_check_range);
     RUN_TEST(utest_mgi_broadcast_mode_check_broadcast_mask);
+    RUN_TEST(utest_mgi_broadcast_mode_accepts_all_32_monitors);
+    RUN_TEST(utest_mgi_set_monitor_mode_accepts_32_bit_value);
     RUN_TEST(utest_mgi_is_monitor_mode_updated_false);
     RUN_TEST(utest_mgi_is_monitor_mode_updated_true);
     RUN_TEST(utest_mgi_set_sample_type_periodic);
@@ -815,6 +868,8 @@ int mgi_test_main(void)
     RUN_TEST(utest_mgi_set_sample_period);
     RUN_TEST(utest_mgi_set_sample_period_not_supported);
     RUN_TEST(utest_mgi_get_sample_delay_max);
+    RUN_TEST(utest_mgi_get_sample_delay_max_zero_bits);
+    RUN_TEST(utest_mgi_get_sample_delay_max_32_bits);
     RUN_TEST(utest_mgi_set_sample_delay);
     RUN_TEST(utest_mgi_dma);
     RUN_TEST(utest_mgi_is_set_data_address_supported);

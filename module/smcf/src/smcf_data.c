@@ -428,7 +428,7 @@ static bool check_valid_bits(
     }
 
     return (is_header_include_valid_bits(header->format)) ?
-        ((header->valid_bits >> mli_index) == 1) :
+        ((header->valid_bits & (1U << mli_index)) != 0) :
         true;
 }
 

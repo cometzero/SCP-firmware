@@ -456,7 +456,8 @@ static int smcf_mli_config_mode_set(
     uint32_t mode_value,
     uint32_t mode_index)
 {
-    int status = FWK_SUCCESS;
+    int status;
+    int disable_status;
     uint32_t mli_index = fwk_id_get_sub_element_idx(mli_id);
     struct smcf_element_ctx *element_ctx = get_domain_ctx(mli_id);
 
@@ -466,11 +467,14 @@ static int smcf_mli_config_mode_set(
     }
 
     status = mgi_set_monitor_mode(element_ctx->mgi, mode_index, mode_value);
-    if (status != FWK_SUCCESS) {
-        return status;
-    }
+    /*
+     * Programming mode was enabled above and must be disabled before
+     * returning. Otherwise, a failed mode request could leave this monitor
+     * selected and cause later mode writes to affect it unintentionally.
+     */
+    disable_status = mgi_disable_program_mode(element_ctx->mgi, mli_index);
 
-    return mgi_disable_program_mode(element_ctx->mgi, mli_index);
+    return (status != FWK_SUCCESS) ? status : disable_status;
 }
 
 static int smcf_mli_config_mode(
@@ -482,7 +486,7 @@ static int smcf_mli_config_mode(
 
     status = smcf_mli_config_mode_validate(mli_id, mode_value, mode_index);
     if (status != FWK_SUCCESS) {
-        return FWK_SUCCESS;
+        return status;
     }
 
     status = smcf_mli_config_mode_set(mli_id, mode_value, mode_index);
@@ -687,7 +691,11 @@ static int smcf_element_init(
         return status;
     }
 
-    smcf_element_init_set_data_attributes(ctx);
+    status = smcf_element_init_set_data_attributes(ctx);
+    if (status != FWK_SUCCESS) {
+        /* Do not activate an MGI without a usable telemetry data path. */
+        return status;
+    }
 
     smcf_element_init_setup_interrupt(ctx);
 

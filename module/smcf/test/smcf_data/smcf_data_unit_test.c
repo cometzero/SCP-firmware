@@ -1294,6 +1294,63 @@ void utest_smcf_sample_valid_before_copy_yes_valid_bits_mli0(void)
     TEST_ASSERT_TRUE(is_available);
 }
 
+void utest_smcf_sample_valid_before_copy_yes_multiple_valid_bits(void)
+{
+    bool is_available = false;
+    unsigned int mli_index = 1;
+    uint32_t FWK_R valid_bits = (1U << 0) | (1U << mli_index) | (1U << 2);
+    struct smcf_data_header_snapshot header_copy;
+    struct data_header header = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_DATA_VALID_BITS,
+        .valid_bits_addr = &valid_bits,
+    };
+
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_before_copy(&header_copy, mli_index);
+
+    TEST_ASSERT_TRUE(is_available);
+}
+
+void utest_smcf_sample_valid_before_copy_no_valid_bit_for_selected_mli(void)
+{
+    bool is_available = true;
+    unsigned int mli_index = 1;
+    uint32_t FWK_R valid_bits = (1U << 0) | (1U << 2);
+    struct smcf_data_header_snapshot header_copy;
+    struct data_header header = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_DATA_VALID_BITS,
+        .valid_bits_addr = &valid_bits,
+    };
+
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_before_copy(&header_copy, mli_index);
+
+    TEST_ASSERT_FALSE(is_available);
+}
+
+void utest_smcf_sample_valid_before_copy_yes_valid_bits_mli31(void)
+{
+    bool is_available = false;
+    unsigned int mli_index = 31;
+    uint32_t FWK_R valid_bits = 1U << mli_index;
+    struct smcf_data_header_snapshot header_copy;
+    struct data_header header = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_DATA_VALID_BITS,
+        .valid_bits_addr = &valid_bits,
+    };
+
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_before_copy(&header_copy, mli_index);
+
+    TEST_ASSERT_TRUE(is_available);
+}
+
 void utest_smcf_sample_valid_before_copy_yes_valid_bits_mli32(void)
 {
     bool is_available = false;
@@ -1789,6 +1846,30 @@ void utest_smcf_data_get_data_success_copy_data(void)
     TEST_ASSERT_NOT_EQUAL(0X55, buffer[1]);
 }
 
+void utest_smcf_data_get_data_accepts_selected_bit_with_multiple_valid_mlis(
+    void)
+{
+    const uint32_t mli_index = 1;
+    uint32_t data[] = { 0x11, 0x22, 0x33 };
+    uint32_t buffer = 0;
+    uint32_t valid_bits = (1U << 0) | (1U << mli_index) | (1U << 2);
+    struct smcf_data_attr data_attr = {
+        .header = {
+            .format = SMCF_SAMPLE_HEADER_FORMAT_DATA_VALID_BITS,
+            .valid_bits_addr = &valid_bits,
+        },
+        .data_addr = data,
+        .num_of_data = 1,
+        .data_width = 32,
+    };
+    int status;
+
+    status = smcf_data_get_data(data_attr, mli_index, &buffer, NULL);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_HEX32(0x22, buffer);
+}
+
 void utest_smcf_data_get_data_success_end_count_id(void)
 {
     int status = FWK_E_STATE;
@@ -1905,6 +1986,9 @@ int smcf_data_test_main(void)
     RUN_TEST(utest_smcf_sample_valid_before_copy_no_valid_bits);
     RUN_TEST(utest_smcf_sample_valid_before_copy_yes_valid_bits_not_supported);
     RUN_TEST(utest_smcf_sample_valid_before_copy_yes_valid_bits_mli0);
+    RUN_TEST(utest_smcf_sample_valid_before_copy_yes_multiple_valid_bits);
+    RUN_TEST(utest_smcf_sample_valid_before_copy_no_valid_bit_for_selected_mli);
+    RUN_TEST(utest_smcf_sample_valid_before_copy_yes_valid_bits_mli31);
     RUN_TEST(utest_smcf_sample_valid_before_copy_yes_valid_bits_mli32);
     RUN_TEST(utest_smcf_sample_valid_before_copy_count_id_no_status_power_off);
     RUN_TEST(utest_smcf_sample_valid_before_copy_tag_no_status_power_off);
@@ -1925,6 +2009,8 @@ int smcf_data_test_main(void)
     RUN_TEST(utest_smcf_data_get_data_fails_after_sample_id_mismatch_retries);
     RUN_TEST(utest_smcf_data_get_data_success_start_count_id);
     RUN_TEST(utest_smcf_data_get_data_success_copy_data);
+    RUN_TEST(
+        utest_smcf_data_get_data_accepts_selected_bit_with_multiple_valid_mlis);
     RUN_TEST(utest_smcf_data_get_data_success_end_count_id);
     RUN_TEST(utest_smcf_set_data_address_ram);
     RUN_TEST(utest_smcf_data_get_tag_length_not_supported);
