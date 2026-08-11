@@ -249,6 +249,11 @@ static int protocol_attributes_handler(
     /* Assign number of groups. */
     outmsg.num_groups = 0; // Groups are not supported yet.
 
+    memcpy(
+        outmsg.de_impl_rev_dword,
+        scmi_telemetry_ctx.config->de_impl_rev,
+        sizeof(outmsg.de_impl_rev_dword));
+
     /* Assign protocol attributes */
     outmsg.attributes = SCMI_TELEMETRY_PROTOCOL_ATTRIBUTES(
         scmi_telemetry_ctx.config->single_sample_async_read_support,

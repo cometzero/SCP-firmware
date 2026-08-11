@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -38,6 +38,9 @@
 
 /*! The permission to access telemetry data */
 #define MOD_SCMI_TELEMETRY_PERM_TELEMETRY (1U << 1)
+
+/*! Number of DWORDs in a DE implementation revision. */
+#define MOD_SCMI_TELEMETRY_DE_IMPL_REV_DWORD_COUNT 4U
 
 /*!
  * \brief Telemetry device structure.
@@ -109,6 +112,9 @@ struct mod_scmi_telemetry_config {
 
     /*! List of available Telemetry Shared memory areas (SHMTI)  */
     const struct mod_telemetry_shmti_info *shmti_list;
+
+    /*! Primary 128-bit DE implementation revision. */
+    uint32_t de_impl_rev[MOD_SCMI_TELEMETRY_DE_IMPL_REV_DWORD_COUNT];
 
     /*! Platform supports single-sample asynchronous telemetry reads. */
     bool single_sample_async_read_support;

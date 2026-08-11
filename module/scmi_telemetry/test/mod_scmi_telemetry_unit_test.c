@@ -137,6 +137,12 @@ static const struct mod_scmi_telemetry_config test_scmi_telemetry_config = {
     .shmti_count = FWK_ARRAY_SIZE(test_shmti_list),
     .shmti_list = test_shmti_list,
     .max_enabled_de_count = FWK_ARRAY_SIZE(test_enabled_de_list),
+    .de_impl_rev = {
+        UINT32_C(0xAA4DA748),
+        UINT32_C(0x2F53AFB9),
+        UINT32_C(0x6432B69D),
+        UINT32_C(0x4E626AEF),
+    },
     .telemetry_reset_support = true,
 };
 
@@ -370,6 +376,10 @@ void test_protocol_attributes_reports_default_block_timestamp_rate(void)
 {
     int status;
     fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const uint8_t expected_de_impl_rev[] = {
+        0x48, 0xA7, 0x4D, 0xAA, 0xB9, 0xAF, 0x53, 0x2F,
+        0x9D, 0xB6, 0x32, 0x64, 0xEF, 0x6A, 0x62, 0x4E,
+    };
 
     status = protocol_attributes_handler(service_id, NULL);
 
@@ -377,6 +387,10 @@ void test_protocol_attributes_reports_default_block_timestamp_rate(void)
     TEST_ASSERT_EQUAL(sizeof(captured_attributes), captured_respond_size);
     TEST_ASSERT_EQUAL(SCMI_SUCCESS, captured_attributes.status);
     TEST_ASSERT_EQUAL(1U, captured_attributes.num_de);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(
+        expected_de_impl_rev,
+        captured_attributes.de_impl_rev_dword,
+        sizeof(expected_de_impl_rev));
     TEST_ASSERT_EQUAL(0U, captured_attributes.default_blk_ts_rate);
 }
 

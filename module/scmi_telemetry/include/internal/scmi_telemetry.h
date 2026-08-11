@@ -12,6 +12,7 @@
 #ifndef INTERNAL_SCMI_TELEMETRY_H
 #define INTERNAL_SCMI_TELEMETRY_H
 
+#include <mod_scmi_telemetry.h>
 #include <mod_telemetry.h>
 
 #include <fwk_id.h>
@@ -40,8 +41,6 @@ struct scmi_telemetry_negotiate_protocol_version_a2p {
 /*
  * PROTOCOL_ATTRIBUTES
  */
-
-#define SCMI_TELEMETRY_PROTOCOL_ATTRIBUTES_IMPL_VERSION_MAX_DWORD 4
 
 /*
  * SCMI Telemetry Protocol Attributes Macros
@@ -182,8 +181,7 @@ struct scmi_telemetry_protocol_attributes_p2a {
     uint32_t num_groups;
 
     /*! Array of Dwords for DE Implementation Revision. */
-    uint32_t de_impl_rev_dword
-        [SCMI_TELEMETRY_PROTOCOL_ATTRIBUTES_IMPL_VERSION_MAX_DWORD];
+    uint32_t de_impl_rev_dword[MOD_SCMI_TELEMETRY_DE_IMPL_REV_DWORD_COUNT];
 
     /*! Encoded attribute flags representing protocol capabilities */
     uint32_t attributes;
