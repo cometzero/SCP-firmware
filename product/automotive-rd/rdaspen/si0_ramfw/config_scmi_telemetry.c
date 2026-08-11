@@ -116,6 +116,16 @@ const struct fwk_module_config config_scmi_telemetry = {
         .max_enabled_de_count = 16U,
         .shmti_count = FWK_ARRAY_SIZE(telemetry_shmti_list),
         .shmti_list = telemetry_shmti_list,
+        /*
+         * Encoded as little-endian words so the in-memory byte sequence
+         * matches the SCMI UUID representation.
+         */
+        .de_impl_rev = {
+            UINT32_C(0xAA4DA748),
+            UINT32_C(0x2F53AFB9),
+            UINT32_C(0x6432B69D),
+            UINT32_C(0x4E626AEF),
+        },
         /* Optional protocol features supported by RD-Aspen. */
         .single_sample_async_read_support = false,
         .continuous_update_notification_support = false,
