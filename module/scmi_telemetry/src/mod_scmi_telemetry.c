@@ -282,7 +282,8 @@ static int protocol_message_attributes_handler(
     params = *(const struct scmi_protocol_message_attributes_a2p *)payload;
 
     /* Validate message ID and check if a handler exists */
-    if (msg_handler_table[params.message_id] != NULL) {
+    if ((params.message_id < FWK_ARRAY_SIZE(msg_handler_table)) &&
+        (msg_handler_table[params.message_id] != NULL)) {
         outmsg.status = (int32_t)SCMI_SUCCESS;
         outmsg_size = sizeof(outmsg);
     }
@@ -1587,11 +1588,13 @@ static int scmi_telemetry_config_get_handler(
 
     /* Check if telemetry is enabled and set the response accordingly */
     if (scmi_telemetry_ctx.telemetry_enable) {
-        return_values.control = (1U << SCMI_TELEMETRY_CONFIG_CONTROL_EN_POS);
+        return_values.control = SCMI_TELEMETRY_CONFIG_SET_CONTROL_FLAGS(
+            SCMI_TELEMETRY_CONFIG_CONTROL_MODE_SHMTI, 1U);
         return_values.sampling_rate = scmi_telemetry_ctx.current_sampling_rate;
     } else {
-        return_values.control = 0;
-        return_values.sampling_rate = 0;
+        return_values.control = SCMI_TELEMETRY_CONFIG_SET_CONTROL_FLAGS(
+            SCMI_TELEMETRY_CONFIG_CONTROL_MODE_SHMTI, 0U);
+        return_values.sampling_rate = 0U;
     }
 
     return_values.status = SCMI_SUCCESS;
@@ -1772,7 +1775,7 @@ static int scmi_telemetry_message_handler(
         payload_size,
         message_id,
         payload_size_table,
-        (unsigned int)MOD_SCMI_TELEMETRY_COMMAND_COUNT,
+        FWK_ARRAY_SIZE(msg_handler_table),
         msg_handler_table);
 
 #ifdef BUILD_HAS_MOD_RESOURCE_PERMS
