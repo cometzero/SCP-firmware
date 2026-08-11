@@ -848,6 +848,20 @@ static int scmi_telemetry_list_update_intervals_handler(
     selector =
         SCMI_TELEMETRY_UPDATE_INTERVALS_GET_GROUP_ID_SELECTOR(params->flags);
 
+    if ((params->flags & ~SCMI_TELEMETRY_UPDATE_INTERVALS_FLAGS_MASK) != 0U) {
+        status = FWK_E_PARAM;
+        return_values.status = SCMI_INVALID_PARAMETERS;
+        goto exit;
+    }
+
+    if ((selector > SCMI_TELEMETRY_UPDATE_INTERVALS_GROUP_ID_SELECTOR_ALL) ||
+        (!scmi_telemetry_ctx.config->event_group_sampling_config_support &&
+         (selector != SCMI_TELEMETRY_UPDATE_INTERVALS_GROUP_ID_SELECTOR_ALL))) {
+        status = FWK_E_PARAM;
+        return_values.status = SCMI_INVALID_PARAMETERS;
+        goto exit;
+    }
+
     /* Group ID not supported. */
     if (selector ==
         SCMI_TELEMETRY_UPDATE_INTERVALS_GROUP_ID_SELECTOR_EVENT_GROUP) {
@@ -1171,6 +1185,12 @@ static int scmi_telemetry_de_configure_handler(
     de_id = params->id;
     flags = params->flags;
     selector = SCMI_TELEMETRY_DE_CONFIGURE_ID_SELECTOR(flags);
+    if ((flags & ~SCMI_TELEMETRY_DE_CONFIGURE_FLAGS_MASK) != 0U) {
+        status = FWK_E_PARAM;
+        return_values.status = SCMI_INVALID_PARAMETERS;
+        goto exit;
+    }
+
     /* Event Group Selector is not supported.*/
     if (selector == SCMI_TELEMETRY_DE_CONFIGURE_ID_SELECTOR_EVENT_GROUP) {
         status = FWK_E_PARAM;
@@ -1292,6 +1312,12 @@ static int scmi_telemetry_de_enabled_list_handler(
 
     start_index = params->index;
     selector = SCMI_TELEMETRY_DE_ENABLED_LIST_ID_SELECTOR(params->flags);
+
+    if ((params->flags & ~SCMI_TELEMETRY_DE_ENABLED_LIST_FLAGS_MASK) != 0U) {
+        status = FWK_E_PARAM;
+        return_values.status = SCMI_INVALID_PARAMETERS;
+        goto exit;
+    }
 
     /* Event Group Selector is not supported.*/
     if (selector == SCMI_TELEMETRY_DE_ENABLED_LIST_ID_SELECTOR_EVENT_GROUP) {
@@ -1466,6 +1492,20 @@ static int scmi_telemetry_config_set_handler(
 
     /* Validate ID selector */
     selector = SCMI_TELEMETRY_CONFIG_SET_ID_SELECTOR(params->control);
+    if ((params->control & ~SCMI_TELEMETRY_CONFIG_CONTROL_MASK) != 0U) {
+        status = FWK_E_PARAM;
+        return_values.status = SCMI_INVALID_PARAMETERS;
+        goto exit;
+    }
+
+    if ((selector > SCMI_TELEMETRY_CONFIG_CONTROL_ID_SELECTOR_ALL) ||
+        (!scmi_telemetry_ctx.config->event_group_sampling_config_support &&
+         (selector != SCMI_TELEMETRY_CONFIG_CONTROL_ID_SELECTOR_ALL))) {
+        status = FWK_E_PARAM;
+        return_values.status = SCMI_INVALID_PARAMETERS;
+        goto exit;
+    }
+
     if (selector == SCMI_TELEMETRY_CONFIG_CONTROL_ID_SELECTOR_EVENT_GROUP) {
         status = FWK_E_PARAM;
         return_values.status = SCMI_NOT_SUPPORTED;
@@ -1488,6 +1528,13 @@ static int scmi_telemetry_config_set_handler(
         SCMI_TELEMETRY_CONFIG_CONTROL_MODE_SHMTI) {
         return_values.status = SCMI_NOT_SUPPORTED;
         status = FWK_E_PARAM;
+        goto exit;
+    }
+
+    /* Sampling rate is ignored for disable and asynchronous read requests. */
+    if ((params->sampling_rate & ~SCMI_TELEMETRY_SAMPLING_RATE_MASK) != 0U) {
+        status = FWK_E_PARAM;
+        return_values.status = SCMI_INVALID_PARAMETERS;
         goto exit;
     }
 
@@ -1580,6 +1627,20 @@ static int scmi_telemetry_config_get_handler(
 
     /* Validate ID selector */
     selector = SCMI_TELEMETRY_CONFIG_GET_ID_SELECTOR(params->flags);
+    if ((params->flags & ~SCMI_TELEMETRY_CONFIG_GET_FLAGS_MASK) != 0U) {
+        status = FWK_E_PARAM;
+        return_values.status = SCMI_INVALID_PARAMETERS;
+        goto exit;
+    }
+
+    if ((selector > SCMI_TELEMETRY_CONFIG_GET_FLAGS_ID_SELECTOR_ALL) ||
+        (!scmi_telemetry_ctx.config->event_group_sampling_config_support &&
+         (selector != SCMI_TELEMETRY_CONFIG_GET_FLAGS_ID_SELECTOR_ALL))) {
+        status = FWK_E_PARAM;
+        return_values.status = SCMI_INVALID_PARAMETERS;
+        goto exit;
+    }
+
     if (selector == SCMI_TELEMETRY_CONFIG_GET_FLAGS_ID_SELECTOR_EVENT_GROUP) {
         status = FWK_E_PARAM;
         return_values.status = SCMI_NOT_SUPPORTED;
