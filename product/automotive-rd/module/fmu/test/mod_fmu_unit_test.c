@@ -120,6 +120,13 @@ void test_fmu_device_init(void)
     }
 }
 
+void test_fmu_find_next_device_for_independent_outputs(void)
+{
+    TEST_ASSERT_EQUAL(SCP_FMU_2, find_next_fmu(SCP_FMU_ROOT, 2));
+    TEST_ASSERT_EQUAL(SCP_FMU_2, find_next_fmu(SCP_FMU_ROOT, 3));
+    TEST_ASSERT_EQUAL(SCP_FMU_2, find_next_fmu(SCP_FMU_ROOT, 4));
+}
+
 void test_fmu_start(void)
 {
     int status;
@@ -196,6 +203,7 @@ int fmu_test_main(void)
 
     RUN_TEST(test_fmu_init);
     RUN_TEST(test_fmu_device_init);
+    RUN_TEST(test_fmu_find_next_device_for_independent_outputs);
     RUN_TEST(test_fmu_start);
     RUN_TEST(test_fmu_process_bind_request);
     RUN_TEST(test_fmu_isr);

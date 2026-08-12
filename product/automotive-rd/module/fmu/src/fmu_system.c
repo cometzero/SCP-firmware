@@ -80,8 +80,8 @@ static unsigned int find_active_node(const struct mod_fmu_dev_config *config)
 
     /* Determine fault record idx */
     for (errgsr_idx = 0; errgsr_idx <= FMU_ERRGSR_MAX; errgsr_idx++) {
-        errgsr = fmu_read_32(config->base, FMU_FIELD_ERRGSR_L(errgsr_idx)) |
-            ((uint64_t)fmu_read_32(config->base, FMU_FIELD_ERRGSR_H(errgsr_idx))
+        errgsr = fmu_read_32(config->hardware->base, FMU_FIELD_ERRGSR_L(errgsr_idx)) |
+            ((uint64_t)fmu_read_32(config->hardware->base, FMU_FIELD_ERRGSR_H(errgsr_idx))
              << FMU_ERRGSR_NUM_BITS);
 
         if (errgsr != 0) {
@@ -125,14 +125,14 @@ static void fault_ack(
     fwk_assert(fault_tracked != NULL);
 
     /* Acknowledge the fault */
-    val = fmu_read_32(config->base, FMU_FIELD_ERRIMPDEF(node_idx));
+    val = fmu_read_32(config->hardware->base, FMU_FIELD_ERRIMPDEF(node_idx));
     val |= FMU_ERRIMPDEF_IC_MASK;
-    fmu_write_32(config->base, FMU_FIELD_ERRIMPDEF(node_idx), val);
+    fmu_write_32(config->hardware->base, FMU_FIELD_ERRIMPDEF(node_idx), val);
 
     if (!(*fault_tracked)) {
         fault->node_idx = node_idx;
         fault->sm_idx =
-            (fmu_read_32(config->base, FMU_FIELD_ERR_STATUS(node_idx)) &
+            (fmu_read_32(config->hardware->base, FMU_FIELD_ERR_STATUS(node_idx)) &
              FMU_ERR_STATUS_IERR_MASK) >>
             FMU_ERR_STATUS_IERR_SHIFT;
         *fault_tracked = true;
@@ -151,13 +151,13 @@ static int inject(
     fwk_assert(config != NULL);
     fwk_assert(fault != NULL);
 
-    val = fmu_read_32(config->base, FMU_FIELD_ERRIMPDEF(fault->node_idx));
+    val = fmu_read_32(config->hardware->base, FMU_FIELD_ERRIMPDEF(fault->node_idx));
     val |= ((uint32_t)fault->sm_idx << FMU_ERRIMPDEF_IE_SHIFT) &
         FMU_ERRIMPDEF_IE_MASK;
     /* Ensure injection ack bits are cleared */
     val &= ~(FMU_ERRIMPDEF_IC_MASK);
 
-    fmu_write_32(config->base, FMU_FIELD_ERRIMPDEF(fault->node_idx), val);
+    fmu_write_32(config->hardware->base, FMU_FIELD_ERRIMPDEF(fault->node_idx), val);
 
     return FWK_SUCCESS;
 }
@@ -177,7 +177,7 @@ static int get_enabled(
         return FWK_E_SUPPORT;
     }
 
-    val = fmu_read_32(config->base, FMU_FIELD_ERR_CTRL(fault->node_idx));
+    val = fmu_read_32(config->hardware->base, FMU_FIELD_ERR_CTRL(fault->node_idx));
     *enabled = (val & FMU_ERR_CTRL_ED_MASK) != 0;
 
     return FWK_SUCCESS;
@@ -197,13 +197,13 @@ static int set_enabled(
         return FWK_E_SUPPORT;
     }
 
-    val = fmu_read_32(config->base, FMU_FIELD_ERR_CTRL(fault->node_idx));
+    val = fmu_read_32(config->hardware->base, FMU_FIELD_ERR_CTRL(fault->node_idx));
     if (enabled) {
         val |= FMU_ERR_CTRL_ENABLE_MASK;
     } else {
         val &= ~FMU_ERR_CTRL_ENABLE_MASK;
     }
-    fmu_write_32(config->base, FMU_FIELD_ERR_CTRL(fault->node_idx), val);
+    fmu_write_32(config->hardware->base, FMU_FIELD_ERR_CTRL(fault->node_idx), val);
 
     return FWK_SUCCESS;
 }
@@ -218,7 +218,7 @@ static int get_count(
     fwk_assert(config != NULL);
     fwk_assert(count != NULL);
 
-    val = fmu_read_32(config->base, FMU_FIELD_ERRIMPDEF(node_id));
+    val = fmu_read_32(config->hardware->base, FMU_FIELD_ERRIMPDEF(node_id));
     *count = (val & FMU_ERRIMPDEF_CNT_MASK) >> FMU_ERRIMPDEF_CNT_SHIFT;
 
     return FWK_SUCCESS;
@@ -233,10 +233,10 @@ static int set_count(
 
     fwk_assert(config != NULL);
 
-    val = fmu_read_32(config->base, FMU_FIELD_ERRIMPDEF(node_id));
+    val = fmu_read_32(config->hardware->base, FMU_FIELD_ERRIMPDEF(node_id));
     val &= ~FMU_ERRIMPDEF_CNT_MASK;
     val |= ((uint32_t)count << FMU_ERRIMPDEF_CNT_SHIFT);
-    fmu_write_32(config->base, FMU_FIELD_ERRIMPDEF(node_id), val);
+    fmu_write_32(config->hardware->base, FMU_FIELD_ERRIMPDEF(node_id), val);
 
     return FWK_SUCCESS;
 }
@@ -251,7 +251,7 @@ static int get_threshold(
     fwk_assert(config != NULL);
     fwk_assert(threshold != NULL);
 
-    val = fmu_read_32(config->base, FMU_FIELD_ERRIMPDEF(node_id));
+    val = fmu_read_32(config->hardware->base, FMU_FIELD_ERRIMPDEF(node_id));
     *threshold = (val & FMU_ERRIMPDEF_THR_MASK) >> FMU_ERRIMPDEF_THR_SHIFT;
 
     return FWK_SUCCESS;
@@ -266,10 +266,10 @@ static int set_threshold(
 
     fwk_assert(config != NULL);
 
-    val = fmu_read_32(config->base, FMU_FIELD_ERRIMPDEF(node_id));
+    val = fmu_read_32(config->hardware->base, FMU_FIELD_ERRIMPDEF(node_id));
     val &= ~FMU_ERRIMPDEF_THR_MASK;
     val |= ((uint32_t)threshold << FMU_ERRIMPDEF_THR_SHIFT);
-    fmu_write_32(config->base, FMU_FIELD_ERRIMPDEF(node_id), val);
+    fmu_write_32(config->hardware->base, FMU_FIELD_ERRIMPDEF(node_id), val);
 
     return FWK_SUCCESS;
 }
@@ -284,7 +284,7 @@ static int get_upgrade_enabled(
     fwk_assert(config != NULL);
     fwk_assert(enabled != NULL);
 
-    val = fmu_read_32(config->base, FMU_FIELD_ERRIMPDEF(node_id));
+    val = fmu_read_32(config->hardware->base, FMU_FIELD_ERRIMPDEF(node_id));
     *enabled = (val & FMU_ERRIMPDEF_UE_MASK) != 0;
 
     return FWK_SUCCESS;
@@ -299,13 +299,13 @@ static int set_upgrade_enabled(
 
     fwk_assert(config != NULL);
 
-    val = fmu_read_32(config->base, FMU_FIELD_ERRIMPDEF(node_id));
+    val = fmu_read_32(config->hardware->base, FMU_FIELD_ERRIMPDEF(node_id));
     if (enabled) {
         val |= FMU_ERRIMPDEF_UE_MASK;
     } else {
         val &= ~FMU_ERRIMPDEF_UE_MASK;
     }
-    fmu_write_32(config->base, FMU_FIELD_ERRIMPDEF(node_id), val);
+    fmu_write_32(config->hardware->base, FMU_FIELD_ERRIMPDEF(node_id), val);
 
     return FWK_SUCCESS;
 }

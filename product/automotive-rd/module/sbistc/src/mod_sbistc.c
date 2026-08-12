@@ -52,21 +52,39 @@ static int enable_fmu_parent_chain(uint8_t fmu_device_id, bool critical)
     fwk_id_t fmu_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, fmu_device_id);
     const struct mod_fmu_dev_config *current =
         (const struct mod_fmu_dev_config *)fwk_module_get_data(fmu_id);
+    size_t output_idx;
 
-    while (current && (current->parent != MOD_FMU_PARENT_NONE)) {
-        struct mod_fmu_fault parent_fault = {
-            .device_idx = current->parent,
-            .node_idx = (critical) ? current->parent_cr_index :
-                                     current->parent_ncr_index,
-            .sm_idx = MOD_FMU_SM_ALL,
-        };
+    while (current && (current->tree_node->parent != MOD_FMU_PARENT_NONE)) {
+        bool route_found = false;
 
-        int status = fmu_api->set_enabled(&parent_fault, true);
-        if (status != FWK_SUCCESS)
-            return status;
+        for (output_idx = 0; output_idx < current->routing->output_route_count;
+             output_idx++) {
+            const struct mod_fmu_output_route *route =
+                &current->routing->output_routes[output_idx];
+
+            if ((route->type == MOD_FMU_OUTPUT_CRI) != critical) {
+                continue;
+            }
+
+            struct mod_fmu_fault parent_fault = {
+                .device_idx = current->tree_node->parent,
+                .node_idx = route->parent_node_idx,
+                .sm_idx = MOD_FMU_SM_ALL,
+            };
+
+            int status = fmu_api->set_enabled(&parent_fault, true);
+            if (status != FWK_SUCCESS) {
+                return status;
+            }
+            route_found = true;
+        }
+
+        if (!route_found) {
+            return FWK_E_DATA;
+        }
 
         /* Move up the tree */
-        fmu_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, current->parent);
+        fmu_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, current->tree_node->parent);
         current =
             (const struct mod_fmu_dev_config *)fwk_module_get_data(fmu_id);
     }

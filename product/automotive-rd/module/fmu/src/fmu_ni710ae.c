@@ -108,8 +108,8 @@ static unsigned int find_active_node(const struct mod_fmu_dev_config *config)
 
     /* Determine fault record idx */
     for (errgsr_idx = 0; errgsr_idx <= FMU_ERRGSR_MAX; errgsr_idx++) {
-        errgsr = fmu_read_32(config->base, FMU_FIELD_ERRGSR_L(errgsr_idx)) |
-            ((uint64_t)fmu_read_32(config->base, FMU_FIELD_ERRGSR_H(errgsr_idx))
+        errgsr = fmu_read_32(config->hardware->base, FMU_FIELD_ERRGSR_L(errgsr_idx)) |
+            ((uint64_t)fmu_read_32(config->hardware->base, FMU_FIELD_ERRGSR_H(errgsr_idx))
              << FMU_ERRGSR_NUM_BITS);
 
         if (errgsr != 0) {
@@ -149,7 +149,7 @@ static void ack_error_status(
 
     fwk_assert(config != NULL);
 
-    val = fmu_read_32(config->base, FMU_FIELD_ERRSTATUS(node_idx));
+    val = fmu_read_32(config->hardware->base, FMU_FIELD_ERRSTATUS(node_idx));
 
     if (val & V_BIT)
         writeback |= (val & V_BIT);
@@ -166,7 +166,7 @@ static void ack_error_status(
         writeback |= (val & UET_BITS);
 
     if (writeback)
-        fmu_write_32(config->base, FMU_FIELD_ERRSTATUS(node_idx), val);
+        fmu_write_32(config->hardware->base, FMU_FIELD_ERRSTATUS(node_idx), val);
 }
 
 static void fault_ack(
@@ -185,7 +185,7 @@ static void fault_ack(
     if (!(*fault_tracked)) {
         fault->node_idx = node_idx;
         fault->sm_idx =
-            (fmu_read_32(config->base, FMU_FIELD_ERRSTATUS(node_idx)) &
+            (fmu_read_32(config->hardware->base, FMU_FIELD_ERRSTATUS(node_idx)) &
              FMU_ERR_STATUS_IERR_MASK) >>
             FMU_ERR_STATUS_IERR_SHIFT;
         *fault_tracked = true;
@@ -198,7 +198,7 @@ static int prepare_error_records(const struct mod_fmu_dev_config *config)
     uint32_t idx;
     long long unsigned int rd_data;
 
-    num_records = fwk_mmio_read_32(config->base + FMU_ERRDEVID);
+    num_records = fwk_mmio_read_32(config->hardware->base + FMU_ERRDEVID);
 
     /* Check if there is a record */
     if (num_records == 0) {
@@ -213,8 +213,8 @@ static int prepare_error_records(const struct mod_fmu_dev_config *config)
     for (idx = 0; idx < capped; idx++) {
         uint32_t low;
         uint32_t high;
-        low = fwk_mmio_read_32(config->base + FMU_ERR_MISCO(idx));
-        high = fwk_mmio_read_32(config->base + FMU_ERR_MISCO(idx) + 4);
+        low = fwk_mmio_read_32(config->hardware->base + FMU_ERR_MISCO(idx));
+        high = fwk_mmio_read_32(config->hardware->base + FMU_ERR_MISCO(idx) + 4);
 
         rd_data = ((uint64_t)high << 32) | low;
         ni710ae_node_info_table[idx].node_type =
@@ -250,7 +250,7 @@ static int inject(
     fwk_assert(config != NULL);
     fwk_assert(fault != NULL);
 
-    num_records = fwk_mmio_read_32(config->base + FMU_ERRDEVID);
+    num_records = fwk_mmio_read_32(config->hardware->base + FMU_ERRDEVID);
 
     /* Check if there is a record */
     if (num_records == 0) {
@@ -273,9 +273,9 @@ static int inject(
              (ni710ae_node_info_table[idx].power_domain_id << 10) |
              (ni710ae_node_info_table[idx].voltage_domain_id << 20));
         if (fmu_sminfo_low == NODE_TYPE_FMU) {
-            fmu_write_32(config->base, FMU_ERR_SMINFO, fmu_sminfo_low);
-            fmu_write_32(config->base, FMU_ERR_SMINFO + 4, fmu_sminfo_high);
-            fmu_write_32(config->base, FMU_ERR_INJECT, fault->sm_idx);
+            fmu_write_32(config->hardware->base, FMU_ERR_SMINFO, fmu_sminfo_low);
+            fmu_write_32(config->hardware->base, FMU_ERR_SMINFO + 4, fmu_sminfo_high);
+            fmu_write_32(config->hardware->base, FMU_ERR_INJECT, fault->sm_idx);
             break;
         }
     }
@@ -295,9 +295,9 @@ static int set_enabled(
 
     if (enabled) {
         fmu_write_32(
-            config->base, FMU_ERR_SMEN, (1 << NI710AE_FMU_NUM_MECHANISMS) - 1);
+            config->hardware->base, FMU_ERR_SMEN, (1 << NI710AE_FMU_NUM_MECHANISMS) - 1);
     } else {
-        fmu_write_32(config->base, FMU_ERR_SMEN, NI710AE_FMU_DISABLE);
+        fmu_write_32(config->hardware->base, FMU_ERR_SMEN, NI710AE_FMU_DISABLE);
     }
 
     return FWK_SUCCESS;
@@ -312,10 +312,10 @@ static int set_critical(
     fwk_assert(fault != NULL);
 
     if (critical) {
-        fmu_write_32(config->base, FMU_ERR_SMEN, FMU_ENABLE_CRITICAL);
+        fmu_write_32(config->hardware->base, FMU_ERR_SMEN, FMU_ENABLE_CRITICAL);
     } else {
         fmu_write_32(
-            config->base, FMU_ERR_SMEN, (1 << NI710AE_FMU_NUM_MECHANISMS) - 1);
+            config->hardware->base, FMU_ERR_SMEN, (1 << NI710AE_FMU_NUM_MECHANISMS) - 1);
     }
     return FWK_SUCCESS;
 }

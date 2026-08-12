@@ -41,6 +41,7 @@ static unsigned int find_next_fmu(
     unsigned int node_idx)
 {
     unsigned int idx;
+    size_t output_idx;
     const struct mod_fmu_dev_config *device_config;
 
     if (device_idx == MOD_FMU_PARENT_NONE || node_idx == MOD_FMU_PARENT_NONE) {
@@ -49,10 +50,17 @@ static unsigned int find_next_fmu(
 
     for (idx = 0; idx < ctx.num_devices; idx++) {
         device_config = ctx.device_config[idx];
-        if (device_config->parent == device_idx &&
-            (device_config->parent_cr_index == node_idx ||
-             device_config->parent_ncr_index == node_idx)) {
-            return idx;
+        if (device_config->tree_node->parent != device_idx) {
+            continue;
+        }
+
+        for (output_idx = 0;
+             output_idx < device_config->routing->output_route_count;
+             output_idx++) {
+            if (device_config->routing->output_routes[output_idx]
+                    .parent_node_idx == node_idx) {
+                return idx;
+            }
         }
     }
 
@@ -92,7 +100,7 @@ static bool next_fault(bool critical)
 
         /* Find fault entry in this device */
         cfg = ctx.device_config[dev];
-        peek_funct = cfg->impl_apis->fault_peek;
+        peek_funct = cfg->hardware->impl_api->fault_peek;
         fwk_assert(peek_funct != NULL);
 
         /* Check if errors in this FMU and stop if not */
@@ -122,7 +130,7 @@ static bool next_fault(bool critical)
 
         /* Pop entry */
         cfg = ctx.device_config[fault_entry_stack[depth].dev];
-        ack_funct = cfg->impl_apis->fault_ack;
+        ack_funct = cfg->hardware->impl_api->fault_ack;
         fwk_assert(ack_funct != NULL);
 
         /* Acknowledge fault */
@@ -225,7 +233,7 @@ static int inject(const struct mod_fmu_fault *fault)
         return FWK_E_PARAM;
     }
 
-    func = ctx.device_config[fault->device_idx]->impl_apis->inject;
+    func = ctx.device_config[fault->device_idx]->hardware->impl_api->inject;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -247,7 +255,7 @@ static int get_enabled(const struct mod_fmu_fault *fault, bool *enabled)
         return FWK_E_PARAM;
     }
 
-    func = ctx.device_config[fault->device_idx]->impl_apis->get_enabled;
+    func = ctx.device_config[fault->device_idx]->hardware->impl_api->get_enabled;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -268,7 +276,7 @@ static int set_enabled(const struct mod_fmu_fault *fault, bool enabled)
         return FWK_E_PARAM;
     }
 
-    func = ctx.device_config[fault->device_idx]->impl_apis->set_enabled;
+    func = ctx.device_config[fault->device_idx]->hardware->impl_api->set_enabled;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -291,7 +299,7 @@ static int get_count(fwk_id_t id, uint16_t node_id, uint8_t *count)
         return FWK_E_PARAM;
     }
 
-    func = ctx.device_config[idx]->impl_apis->get_count;
+    func = ctx.device_config[idx]->hardware->impl_api->get_count;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -314,7 +322,7 @@ static int set_count(fwk_id_t id, uint16_t node_id, uint8_t count)
         return FWK_E_PARAM;
     }
 
-    func = ctx.device_config[idx]->impl_apis->set_count;
+    func = ctx.device_config[idx]->hardware->impl_api->set_count;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -337,7 +345,7 @@ static int get_threshold(fwk_id_t id, uint16_t node_id, uint8_t *threshold)
         return FWK_E_PARAM;
     }
 
-    func = ctx.device_config[idx]->impl_apis->get_threshold;
+    func = ctx.device_config[idx]->hardware->impl_api->get_threshold;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -360,7 +368,7 @@ static int set_threshold(fwk_id_t id, uint16_t node_id, uint8_t threshold)
         return FWK_E_PARAM;
     }
 
-    func = ctx.device_config[idx]->impl_apis->set_threshold;
+    func = ctx.device_config[idx]->hardware->impl_api->set_threshold;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -383,7 +391,7 @@ static int get_upgrade_enabled(fwk_id_t id, uint16_t node_id, bool *enabled)
         return FWK_E_PARAM;
     }
 
-    func = ctx.device_config[idx]->impl_apis->get_upgrade_enabled;
+    func = ctx.device_config[idx]->hardware->impl_api->get_upgrade_enabled;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -406,7 +414,7 @@ static int set_upgrade_enabled(fwk_id_t id, uint16_t node_id, bool enabled)
         return FWK_E_PARAM;
     }
 
-    func = ctx.device_config[idx]->impl_apis->set_upgrade_enabled;
+    func = ctx.device_config[idx]->hardware->impl_api->set_upgrade_enabled;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -427,7 +435,7 @@ static int set_critical(const struct mod_fmu_fault *fault, bool critical)
         return FWK_E_PARAM;
     }
 
-    func = ctx.device_config[fault->device_idx]->impl_apis->set_critical;
+    func = ctx.device_config[fault->device_idx]->hardware->impl_api->set_critical;
     if (func == NULL) {
         return FWK_E_SUPPORT;
     }
@@ -473,18 +481,44 @@ static int fmu_device_init(
     const void *data)
 {
     unsigned int element_idx = fwk_id_get_element_idx(device_id);
+    const struct mod_fmu_dev_config *device_config = data;
+    const struct mod_fmu_tree_node *tree_node;
+    const struct mod_fmu_routing_config *routing;
+    size_t output_idx;
     int (*configure)(const struct mod_fmu_config *config);
     fwk_id_t module_id;
 
     fwk_assert(data != NULL);
     fwk_assert(element_idx < ctx.num_devices);
 
-    ctx.device_config[element_idx] = data;
+    ctx.device_config[element_idx] = device_config;
 
-    fwk_assert(ctx.device_config[element_idx]->impl_apis->fault_peek != NULL);
-    fwk_assert(ctx.device_config[element_idx]->impl_apis->fault_ack != NULL);
+    fwk_assert(device_config->hardware != NULL);
+    fwk_assert(device_config->hardware->impl_api != NULL);
+    fwk_assert(device_config->tree_node != NULL);
+    fwk_assert(device_config->routing != NULL);
+    tree_node = device_config->tree_node;
+    routing = device_config->routing;
 
-    configure = ctx.device_config[element_idx]->impl_apis->configure;
+    if (tree_node->parent == MOD_FMU_PARENT_NONE) {
+        fwk_assert(routing->output_route_count == 0);
+    } else {
+        fwk_assert(tree_node->parent < ctx.num_devices);
+        fwk_assert(routing->output_routes != NULL);
+        fwk_assert(routing->output_route_count > 0);
+
+        for (output_idx = 0; output_idx < routing->output_route_count;
+             output_idx++) {
+            fwk_assert(
+                routing->output_routes[output_idx].type <
+                MOD_FMU_OUTPUT_TYPE_COUNT);
+        }
+    }
+
+    fwk_assert(device_config->hardware->impl_api->fault_peek != NULL);
+    fwk_assert(device_config->hardware->impl_api->fault_ack != NULL);
+
+    configure = device_config->hardware->impl_api->configure;
 
     if (configure == NULL) {
         return FWK_SUCCESS;
@@ -552,7 +586,7 @@ static int fmu_bind(fwk_id_t id, unsigned int round)
     }
 
     element_idx = fwk_id_get_element_idx(id);
-    func = ctx.device_config[element_idx]->impl_apis->bind;
+    func = ctx.device_config[element_idx]->hardware->impl_api->bind;
 
     if (func == NULL) {
         return FWK_SUCCESS;

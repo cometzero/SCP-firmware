@@ -21,10 +21,12 @@
 
 static uint8_t fmu_reg[64 * FWK_KIB] = { 0 };
 
-struct mod_fmu_dev_config fmu_config = {
+static const struct mod_fmu_hw_config fmu_hardware = {
     .base = (uintptr_t)&fmu_reg[0],
-    .parent_cr_index = 0,
-    .parent_ncr_index = 1,
+};
+
+struct mod_fmu_dev_config fmu_config = {
+    .hardware = &fmu_hardware,
 };
 
 void setUp(void)
@@ -111,14 +113,14 @@ void test_fmu_ni710ae_set_enabled(void)
     status = set_enabled(&fmu_config, &fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    val = fwk_mmio_read_32(fmu_config.base + FMU_ERR_SMEN);
+    val = fwk_mmio_read_32(fmu_config.hardware->base + FMU_ERR_SMEN);
     TEST_ASSERT_EQUAL_HEX(0x0003FFFF, val);
 
     /* Set value to false and read back */
     status = set_enabled(&fmu_config, &fault, false);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    val = fwk_mmio_read_32(fmu_config.base + FMU_ERR_SMEN);
+    val = fwk_mmio_read_32(fmu_config.hardware->base + FMU_ERR_SMEN);
     TEST_ASSERT_EQUAL_HEX(0, val);
 }
 
@@ -136,14 +138,14 @@ void test_fmu_ni710ae_set_critical(void)
     status = set_critical(&fmu_config, &fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    val = fwk_mmio_read_32(fmu_config.base + FMU_ERR_SMEN);
+    val = fwk_mmio_read_32(fmu_config.hardware->base + FMU_ERR_SMEN);
     TEST_ASSERT_EQUAL_HEX(0x0003BFFF, val);
 
     /* Set value to false and read back */
     status = set_critical(&fmu_config, &fault, false);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    val = fwk_mmio_read_32(fmu_config.base + FMU_ERR_SMEN);
+    val = fwk_mmio_read_32(fmu_config.hardware->base + FMU_ERR_SMEN);
     TEST_ASSERT_EQUAL_HEX(0x0003FFFF, val);
 }
 

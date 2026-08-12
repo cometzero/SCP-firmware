@@ -81,7 +81,7 @@ static bool fmu_busy(void *data)
 
     fwk_assert(config != NULL);
 
-    return (fwk_mmio_read_32(config->base + FMU_FIELD_STATUS) &
+    return (fwk_mmio_read_32(config->hardware->base + FMU_FIELD_STATUS) &
             FMU_STATUS_BUSY_MASK) == 0;
 }
 
@@ -94,7 +94,7 @@ static int fmu_device_wait_busy(const struct mod_fmu_dev_config *config)
     /* Poll while busy */
     timer_api->wait(timer_id, FWK_MS(100), fmu_busy, (void *)config);
 
-    status = fwk_mmio_read_32(config->base + FMU_FIELD_STATUS);
+    status = fwk_mmio_read_32(config->hardware->base + FMU_FIELD_STATUS);
 
     /* Inspect the resultant status */
     if (status & FMU_STATUS_TIMEOUT_MASK) {
@@ -124,7 +124,7 @@ static int fmu_device_update(
         ((record_id % 2 == 0) ? FMU_ERRUPDATE_CRITICAL_MASK :
                                 FMU_ERRUPDATE_NON_CRITICAL_MASK);
 
-    fmu_write_32(config->base, FMU_FIELD_ERRUPDATE, errupdate);
+    fmu_write_32(config->hardware->base, FMU_FIELD_ERRUPDATE, errupdate);
     return fmu_device_wait_busy(config);
 }
 
@@ -137,14 +137,14 @@ static bool fault_peek(
 
     fwk_assert(config != NULL);
 
-    errgsr = fwk_mmio_read_64(config->base + FMU_FIELD_ERRGSR);
+    errgsr = fwk_mmio_read_64(config->hardware->base + FMU_FIELD_ERRGSR);
     /* Check if there is a record */
     if (errgsr == 0) {
         return false;
     }
 
     record_id = fwk_math_log2(LSB_GET(errgsr));
-    status = fwk_mmio_read_64(config->base + FMU_FIELD_ERRSTATUS(record_id));
+    status = fwk_mmio_read_64(config->hardware->base + FMU_FIELD_ERRSTATUS(record_id));
     /* Check for spurious fault */
     if ((status & FMU_ERRSTATUS_V_MASK) == 0) {
         return false;
@@ -165,11 +165,11 @@ static void fault_ack(
     fwk_assert(fault != NULL);
     fwk_assert(fault_tracked != NULL);
 
-    errgsr = fwk_mmio_read_64(config->base + FMU_FIELD_ERRGSR);
+    errgsr = fwk_mmio_read_64(config->hardware->base + FMU_FIELD_ERRGSR);
     record_id = fwk_math_log2(LSB_GET(errgsr));
-    status = fwk_mmio_read_64(config->base + FMU_FIELD_ERRSTATUS(record_id));
+    status = fwk_mmio_read_64(config->hardware->base + FMU_FIELD_ERRSTATUS(record_id));
     status &= ~FMU_ERRSTATUS_V_MASK;
-    fmu_write_64(config->base, FMU_FIELD_ERRSTATUS(record_id), status);
+    fmu_write_64(config->hardware->base, FMU_FIELD_ERRSTATUS(record_id), status);
     fmu_device_wait_busy(config);
 
     /* 2 error records per BLKTYPE, one critical and one non-critical */
@@ -228,7 +228,7 @@ static int inject(
         ((fault->node_idx << FMU_SMEN_BLKTYPE_SHIFT) & FMU_SMEN_BLKTYPE_MASK) |
         (fault->sm_idx << FMU_SMEN_SMID_SHIFT);
 
-    fmu_write_32(config->base, FMU_FIELD_SMERR, prot_id);
+    fmu_write_32(config->hardware->base, FMU_FIELD_SMERR, prot_id);
 
     return fmu_device_wait_busy(config);
 }
@@ -253,7 +253,7 @@ static int set_enabled(
         prot_id &= ~FMU_SMEN_ENABLED;
     }
 
-    fmu_write_32(config->base, FMU_FIELD_SMEN, prot_id);
+    fmu_write_32(config->hardware->base, FMU_FIELD_SMEN, prot_id);
 
     return fmu_device_wait_busy(config);
 }
@@ -278,7 +278,7 @@ static int set_critical(
         prot_id &= ~FMU_SMCR_CRITICAL;
     }
 
-    fmu_write_32(config->base, FMU_FIELD_SMCR, prot_id);
+    fmu_write_32(config->hardware->base, FMU_FIELD_SMCR, prot_id);
 
     return fmu_device_wait_busy(config);
 }

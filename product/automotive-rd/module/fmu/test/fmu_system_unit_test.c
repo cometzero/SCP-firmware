@@ -21,10 +21,12 @@
 
 static uint8_t fmu_reg[64 * FWK_KIB] = { 0 };
 
-struct mod_fmu_dev_config fmu_config = {
+static const struct mod_fmu_hw_config fmu_hardware = {
     .base = (uintptr_t)fmu_reg,
-    .parent_cr_index = 0,
-    .parent_ncr_index = 1,
+};
+
+struct mod_fmu_dev_config fmu_config = {
+    .hardware = &fmu_hardware,
 };
 
 void setUp(void)
