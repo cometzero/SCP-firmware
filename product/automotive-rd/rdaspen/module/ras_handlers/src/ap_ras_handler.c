@@ -10,7 +10,7 @@
 #include "cper/cper_types.h"
 #include "internal/ap_ras_handler.h"
 #include "internal/ras_defines.h"
-#include "internal/sram_handler.h"
+#include "internal/ras_ffh.h"
 
 #include <mod_ssu.h>
 
@@ -102,13 +102,6 @@ mod_ras_handle ap_cpu_ras_init(
 
     ras_ctx = ctx_in;
 
-    if (FWK_SUCCESS !=
-        sram_handler_init(
-            SRAM_RAS_CPER_BASE, SRAM_RAS_CPER_SIZE, sizeof(cper_record_t))) {
-        FWK_LOG_INFO(MOD_NAME "sram_handler_init failed");
-        return NULL;
-    }
-
     return (mod_ras_handle)ctx_in;
 }
 
@@ -119,7 +112,10 @@ int32_t ap_cpu_intr_handler(const struct mod_ras_isr_desc *desc)
     struct ext_cpu_ras_cluster_regs *ras_cluster_regs = NULL;
     const volatile uint32_t *ppu_cluster_pwsr_reg = NULL;
     uint8_t power_status = PROC_PPU_POWER_STATUS_OFF;
+    cper_record_t cper_record;
     cper_generate_params_t cper_input = { 0 };
+    struct acpi_generic_error_status status_block;
+    int32_t status;
 
     if (NULL == desc) {
         FWK_LOG_WARN("desc in NULL");
@@ -177,8 +173,8 @@ int32_t ap_cpu_intr_handler(const struct mod_ras_isr_desc *desc)
     /* Check if Transient fault */
     check_tfp_error(erx_status);
 
-    cper_input.buffer = sram_handler_get_buffer();
-    cper_input.buffer_size = sram_handler_get_buffer_size();
+    cper_input.buffer = (uint8_t *)&cper_record;
+    cper_input.buffer_size = sizeof(cper_record);
     cper_input.error_records = (uint64_t *)ras_cluster_regs;
     cper_input.num_error_records =
         (sizeof(struct ext_cpu_ras_cluster_regs) / sizeof(uint64_t));
@@ -186,15 +182,20 @@ int32_t ap_cpu_intr_handler(const struct mod_ras_isr_desc *desc)
     cper_input.power_status = power_status;
     cper_input.record_id = 0x00;
 
-    if ((cper_input.buffer == NULL) ||
-        (cper_input.buffer_size != sizeof(cper_record_t))) {
-        FWK_LOG_WARN(
-            "invalid buffer received from sram, not able to generate CPER");
-        return FWK_E_PARAM;
+    status = cper_generate(cper_input);
+    if (status != CPER_SUCCESS) {
+        FWK_LOG_WARN("cper_generate failed: %d", status);
+        status = FWK_E_PARAM;
     } else {
-        if (CPER_SUCCESS != cper_generate(cper_input)) {
-            FWK_LOG_WARN("cper_generate failed");
-            return FWK_E_PARAM;
+        status =
+            cper_to_estatus(&cper_record, sizeof(cper_record), &status_block);
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_WARN("AP status block creation failed: %d", status);
+        } else {
+            status = generic_error_store(&status_block);
+            if (status != FWK_SUCCESS) {
+                FWK_LOG_WARN("AP status block storage failed: %d", status);
+            }
         }
     }
 
@@ -212,5 +213,5 @@ int32_t ap_cpu_intr_handler(const struct mod_ras_isr_desc *desc)
         CPU_HANDLE_MOD_NAME,
         ras_cluster_regs->ERRXMISC0);
 
-    return FWK_SUCCESS;
+    return status;
 }
