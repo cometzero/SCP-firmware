@@ -25,14 +25,13 @@ Copyright (c) 2026, Arm Limited and Contributors. All rights reserved.
 ## 1. Purpose
 
 `telemetry_client` adapts platform source samples from `smcf_service` into Data
-Event (DE) payloads consumed by the generic `telemetry` module.
+Event (DE) payloads consumed by the `telemetry` module.
 
 The module owns:
 
 - the static DE-to-source configuration
 - metric conversion callbacks
 - per-DE source and output buffers
-- the list of DEs currently enabled through this source
 - conversion of source samples into telemetry DE data
 
 The module does not own:
@@ -49,10 +48,10 @@ Figure: telemetry_client module interaction
 
 The interaction is:
 
-1. `scmi_telemetry` validates SCMI commands and calls the generic `telemetry`
+1. `scmi_telemetry` validates SCMI commands and calls the `telemetry` module
    API.
-2. `telemetry` calls the `telemetry_client` driver API to discover, enable,
-   disable, and read DEs.
+2. `telemetry` calls the `telemetry_client` driver API to discover and read
+   DEs. The `telemetry` module owns their enabled state.
 3. `telemetry_client` obtains source descriptions and cached samples from
    `smcf_service`.
 4. `telemetry_client` converts valid source samples into DE payloads.
@@ -144,7 +143,7 @@ telemetry_client.bind(round 0)
   -> bind to the smcf_service source API
 
 telemetry_client.bind(round 1)
-  -> query smcf_service for the source description associated with each configured DE
+  -> query smcf_service for each configured DE source description
   -> validate the DE configuration
   -> allocate the per-DE source and output buffers
 ```
@@ -161,7 +160,7 @@ For each configured DE, the setup process:
 4. allocates a raw source buffer for the source
 5. allocates a qword-aligned output buffer sized for the DE payload
 
-After source setup completes in bind round 1, the generic `telemetry` module
+After source setup completes in bind round 1, the `telemetry` module
 calls `get_de_list()` during startup. `telemetry_client` then returns its
 static DE descriptor table.
 
@@ -172,8 +171,6 @@ Runtime storage is indexed by the configured DE index:
 ```c
 struct telemetry_client_ctx {
     uint32_t de_count;
-    uint32_t de_enabled_count;
-    struct telemetry_client_de_ctx *de_ctx_table;
     struct mod_telemetry_de_data *de_data_list;
     uint8_t **raw_payloads;
     size_t *raw_payload_size_bytes;
@@ -189,9 +186,8 @@ count.
 
 ## 5. Runtime Data Update
 
-`telemetry` calls `get_data()` with the number of enabled DEs to update.
-The returned array follows enabled-list order rather than static DE
-configuration order.
+`telemetry` calls `get_data()` with an ordered array of source-local DE indexes
+and its entry count. The returned array follows the requested index order.
 
 For each enabled DE, `telemetry_client` performs this flow:
 
@@ -207,7 +203,7 @@ The raw and output buffers are cleared before each update. The configured raw
 buffer is passed to `get_source_sample()`, and `process_metric()` converts a
 valid sample into the DE output buffer.
 
-The generic `telemetry` module does not interpret the platform source payload
+The `telemetry` module does not interpret the platform source payload
 or calculate platform metrics.
 
 ### 5.1 Update Algorithm
@@ -216,8 +212,8 @@ The current single-source update can be represented by the following
 pseudocode:
 
 ```text
-for each requested entry in enabled_de_list {
-    de = configured_de(entry.source_de_index);
+for each de_index in requested_de_indices {
+    de = configured_de(de_index);
 
     clear(de.raw_payload);
     clear(de.output_payload);
@@ -245,44 +241,26 @@ For the current single-source DEs, `telemetry_client` copies the source
 timestamp when `sample.timestamp_enabled` is true. Otherwise, it returns a
 zero timestamp.
 
-The generic `telemetry` source configuration selects line or block timestamp
+The `telemetry` module's source configuration selects line or block timestamp
 storage. RD-Aspen configures `uses_blk_ts = false`, so a timestamp-enabled DE
 uses a line timestamp. Block timestamp sources are not supported by the
-current generic `telemetry` implementation.
+current `telemetry` module implementation.
 
 ## 6. Dynamic DE State
 
-The `telemetry_client` driver provides the following dynamic DE operations:
+The `telemetry` module owns the enabled-index list for this source. The
+`telemetry_client` driver does not publish `enable_de()` or `disable_de()`
+hooks because it has no source-specific hardware activation work. Its
+`get_data()` operation processes exactly the source-local indexes supplied by
+the `telemetry` module.
 
-- `enable_de()` adds a DE to the enabled-DE list.
-- `disable_de()` removes one DE and keeps the list contiguous.
-- `get_data()` updates entries from the enabled-DE list.
-
-The list management is equivalent to:
-
-```text
-enable(DE)  -> append DE if it is not already enabled
-disable(DE) -> remove DE and shift later entries left
-```
-
-Repeated enable or disable requests succeed without duplicating or corrupting
-the list. Disable-all handling is owned by the generic telemetry module, which
-disables active DEs one at a time through `disable_de()`. A request to read more
-entries than are currently enabled returns a range error.
-
-During `TELEMETRY_RESET`, `scmi_telemetry` calls the generic `telemetry`
-module's `telemetry_reset()` API. The reset operation disables each active DE
-through the normal per-DE disable operation. For RD-Aspen, this reuses the
-existing `telemetry_client` disable callback while the generic `telemetry`
-module releases the SHMTI allocation and updates its enabled-DE counts. No
-reset-specific handling is added in `telemetry_client`.
-
-The same reset operation also stops periodic updates, clears each DE's
-timestamp and SHMTI assignment, verifies that no SHMTI payload allocation
-remains after per-DE cleanup, and resets the number of enabled DEs tracked per
-source and across the telemetry module. It also clears the current sampling
-rate. Static DE and SHMTI configuration remains unchanged, allowing telemetry
-to be configured again after reset.
+During `TELEMETRY_RESET`, `scmi_telemetry` calls the `telemetry` module's
+`telemetry_reset()` API. The `telemetry` module stops periodic updates,
+releases each active DE's SHMTI allocation, clears timestamp and SHMTI state,
+verifies that no SHMTI payload allocation remains, and resets enabled-DE state
+and the current sampling rate. Static configuration remains unchanged,
+allowing telemetry to be configured again after reset. No reset-specific
+handling is added in `telemetry_client`.
 
 Enabling or disabling a DE affects telemetry publication only. It does not
 change SMCF sampling state.
@@ -294,11 +272,11 @@ allocate a TDCF offset, or write TDCF storage.
 
 The SCMI telemetry configuration supplies each agent's SHMTI view.
 `LIST_SHMTI` reports only the entries in the requesting agent's configured
-view. The generic `telemetry` module allocates the selected DE in an SHMTI
+view. The `telemetry` module allocates the selected DE in an SHMTI
 and writes the converted data.
 
 Platform memory definitions provide the reserved telemetry memory region. The
-SCMI Telemetry and generic telemetry configurations define the logical SHMTI
+The `scmi_telemetry` and `telemetry` configurations define the logical SHMTI
 layout and agent-visible addresses within that region. Platform security and
 memory protection remain outside `telemetry_client`.
 
@@ -318,14 +296,16 @@ data from being published as a current telemetry value.
 
 The main failure cases are:
 
-| Condition | Result |
-| --- | --- |
-| Missing configuration or a zero payload size | Initialization fails with a data error. |
-| Source API is not bound or is incomplete | Initialization fails with a state error. |
-| Runtime buffer allocation fails | Initialization fails with a memory error. |
-| DE or enabled-list index is out of range | The operation returns a range error. |
-| Source API or metric processing fails | The error is returned to `telemetry`. |
-| Source sample is marked invalid | The operation succeeds with cleared data. |
+- Missing configuration or a zero payload size causes initialization to fail
+  with a data error.
+- An unbound or incomplete source API causes initialization to fail with a
+  state error.
+- A runtime buffer allocation failure causes initialization to fail with a
+  memory error.
+- An out-of-range source-local DE index causes the operation to return a range
+  error.
+- Source API and metric processing failures are returned to `telemetry`.
+- An invalid source sample returns success with cleared data.
 
 ## 9. Planned Multi-Source Test DE
 

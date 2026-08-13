@@ -65,13 +65,24 @@
 
   <rect x="80" y="365" width="220" height="80" class="box"/>
   <text x="190" y="395" text-anchor="middle" class="module">telemetry</text>
-  <text x="190" y="417" text-anchor="middle" class="small">called by scmi_telemetry</text>
-  <text x="190" y="435" text-anchor="middle" class="small">enable_de() / disable_de()</text>
+  <text x="190" y="417" text-anchor="middle" class="small">
+    enabled indexes and status
+  </text>
+  <text x="190" y="435" text-anchor="middle" class="small">
+    SHMTI allocation and order
+  </text>
 
   <rect x="430" y="350" width="400" height="105" class="box"/>
   <text x="630" y="380" text-anchor="middle" class="module">telemetry_client</text>
-  <text x="630" y="403" text-anchor="middle" class="small">runtime configuration state</text>
-  <text x="630" y="421" text-anchor="middle" class="small">enabled DE list and per-DE buffers</text>
+  <text x="630" y="403" text-anchor="middle" class="small">
+    per-DE conversion buffers
+  </text>
+  <text x="630" y="421" text-anchor="middle" class="small">
+    no enabled-state ownership
+  </text>
+  <text x="630" y="439" text-anchor="middle" class="small">
+    no activation hooks
+  </text>
 
   <rect x="970" y="355" width="320" height="90" class="box"/>
   <text x="1130" y="386" text-anchor="middle" class="module">No SMCF control</text>
@@ -110,9 +121,6 @@
 
   <path d="M970 205 H840" class="arrow"/>
   <text x="905" y="230" text-anchor="middle" class="label">source descriptor</text>
-
-  <path d="M300 405 H420" class="arrow"/>
-  <text x="360" y="388" text-anchor="middle" class="label">enable_de() / disable_de()</text>
 
   <path d="M190 690 V735" class="arrow"/>
   <text x="252" y="718" text-anchor="middle" class="label">timer event</text>

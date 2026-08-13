@@ -27,19 +27,11 @@
 
 #define MOD_NAME "[TELEMETRY_CLIENT] "
 
-#define TELEMETRY_CLIENT_INVALID_DE_INDEX UINT32_MAX
-
-struct telemetry_client_de_ctx {
-    bool enabled;
-};
-
 struct telemetry_client_ctx {
     const struct mod_telemetry_client_config *config;
     uint32_t de_count;
-    uint32_t de_enabled_count;
     const struct mod_smcf_service_source_api *source_api;
     bool initialized;
-    struct telemetry_client_de_ctx *de_ctx_table;
     struct mod_telemetry_de_data *de_data_list;
     uint8_t **raw_payloads;
     size_t *raw_payload_size_bytes;
@@ -92,8 +84,6 @@ static int init_de_tables(void)
     }
 
     /* Allocate the common runtime tables indexed by configured DE. */
-    ctx->de_ctx_table =
-        fwk_mm_calloc(ctx->de_count, sizeof(ctx->de_ctx_table[0]));
     ctx->de_data_list =
         fwk_mm_calloc(ctx->de_count, sizeof(ctx->de_data_list[0]));
     ctx->raw_payloads =
@@ -103,8 +93,8 @@ static int init_de_tables(void)
     ctx->payload_qwords =
         fwk_mm_calloc(ctx->de_count, sizeof(ctx->payload_qwords[0]));
 
-    if ((ctx->de_ctx_table == NULL) || (ctx->de_data_list == NULL) ||
-        (ctx->raw_payloads == NULL) || (ctx->raw_payload_size_bytes == NULL) ||
+    if ((ctx->de_data_list == NULL) || (ctx->raw_payloads == NULL) ||
+        (ctx->raw_payload_size_bytes == NULL) ||
         (ctx->payload_qwords == NULL)) {
         return FWK_E_NOMEM;
     }
@@ -147,10 +137,6 @@ static int init_de_tables(void)
             (ctx->payload_qwords[idx] == NULL)) {
             return FWK_E_NOMEM;
         }
-
-        /* DE data entries remain inactive until explicitly enabled. */
-        ctx->de_data_list[idx].source_de_index =
-            TELEMETRY_CLIENT_INVALID_DE_INDEX;
     }
 
     /* Publish the tables only after every configured DE is ready. */
@@ -248,133 +234,57 @@ static int telemetry_client_get_de_name(uint32_t de_index, char *name)
 }
 
 /*!
- * \brief Enable a DE and append it to the active data list.
- */
-static int telemetry_client_enable_de(uint32_t de_index)
-{
-    struct telemetry_client_ctx *ctx = &telemetry_client_ctx;
-    if (de_index >= ctx->de_count) {
-        return FWK_E_RANGE;
-    }
-
-    if (ctx->de_ctx_table[de_index].enabled) {
-        return FWK_SUCCESS;
-    }
-
-    if (ctx->de_enabled_count >= ctx->de_count) {
-        return FWK_E_RANGE;
-    }
-
-    /* Append this DE to the compact list consumed by
-     * telemetry_client_get_data(). */
-    ctx->de_data_list[ctx->de_enabled_count].source_de_index = de_index;
-    ctx->de_data_list[ctx->de_enabled_count].data_qword_count =
-        payload_qword_count(ctx->config->de_desc_table[de_index].de_data_size);
-    ctx->de_data_list[ctx->de_enabled_count].data =
-        ctx->payload_qwords[de_index];
-    ctx->de_data_list[ctx->de_enabled_count].timestamp = 0;
-    ctx->de_ctx_table[de_index].enabled = true;
-    ctx->de_enabled_count++;
-
-    return FWK_SUCCESS;
-}
-
-/*!
- * \brief Remove an entry from the compact enabled-DE list.
- */
-static int remove_enabled_entry(uint32_t entry_idx)
-{
-    struct telemetry_client_ctx *ctx = &telemetry_client_ctx;
-    uint32_t shift_count;
-
-    if (entry_idx >= ctx->de_enabled_count) {
-        return FWK_E_RANGE;
-    }
-
-    shift_count = ctx->de_enabled_count - entry_idx - 1;
-    if (shift_count > 0) {
-        /* Keep enabled entries contiguous after removing the selected DE. */
-        memmove(
-            &ctx->de_data_list[entry_idx],
-            &ctx->de_data_list[entry_idx + 1],
-            shift_count * sizeof(ctx->de_data_list[0]));
-    }
-
-    /* Invalidate the duplicate left in the vacated tail entry. */
-    ctx->de_data_list[ctx->de_enabled_count - 1].source_de_index =
-        TELEMETRY_CLIENT_INVALID_DE_INDEX;
-
-    return FWK_SUCCESS;
-}
-
-/*!
- * \brief Disable one DE and remove it from the active data list.
- */
-static int telemetry_client_disable_de(uint32_t de_index)
-{
-    struct telemetry_client_ctx *ctx = &telemetry_client_ctx;
-    int status;
-    uint32_t idx;
-
-    if (de_index >= ctx->de_count) {
-        return FWK_E_RANGE;
-    }
-
-    if (!ctx->de_ctx_table[de_index].enabled) {
-        return FWK_SUCCESS;
-    }
-
-    for (idx = 0; idx < ctx->de_enabled_count; idx++) {
-        if (ctx->de_data_list[idx].source_de_index == de_index) {
-            status = remove_enabled_entry(idx);
-            if (status != FWK_SUCCESS) {
-                return status;
-            }
-
-            ctx->de_ctx_table[de_index].enabled = false;
-            ctx->de_enabled_count--;
-
-            return FWK_SUCCESS;
-        }
-    }
-
-    /* The enabled flag and compact enabled list must remain synchronized. */
-    return FWK_E_STATE;
-}
-
-/*!
- * \brief Collect source samples and process data for enabled DEs.
+ * \brief Collect source samples and process the requested DEs.
  */
 static int telemetry_client_get_data(
-    struct mod_telemetry_de_data **data_array,
-    uint32_t num_des)
+    const uint32_t *de_indices,
+    uint32_t de_count,
+    struct mod_telemetry_de_data **data_array)
 {
     int status;
     uint32_t idx;
     struct telemetry_client_ctx *ctx = &telemetry_client_ctx;
 
-    if (data_array == NULL) {
+    if ((data_array == NULL) || ((de_count > 0U) && (de_indices == NULL))) {
         return FWK_E_PARAM;
     }
 
-    if (num_des > ctx->de_enabled_count) {
+    if (de_count > ctx->de_count) {
         return FWK_E_RANGE;
     }
 
-    for (idx = 0; idx < num_des; idx++) {
-        uint32_t de_index = ctx->de_data_list[idx].source_de_index;
-        const struct mod_telemetry_client_de_config *de_config =
-            &ctx->config->de_config_table[de_index];
-        size_t raw_payload_size_bytes = ctx->raw_payload_size_bytes[de_index];
-        struct mod_smcf_service_source_sample sample = {
+    for (idx = 0; idx < de_count; idx++) {
+        uint32_t de_index;
+        size_t raw_payload_size_bytes;
+        const struct mod_telemetry_client_de_config *de_config;
+        struct mod_telemetry_de_data *de_data;
+        struct mod_smcf_service_source_sample sample;
+
+        de_index = de_indices[idx];
+
+        /*
+         * idx selects the compact request and output position, while de_index
+         * selects a DE from this source's complete configuration table.
+         */
+        if (de_index >= ctx->de_count) {
+            return FWK_E_RANGE;
+        }
+
+        de_config = &ctx->config->de_config_table[de_index];
+        /* Populate the compact output array in request order. */
+        de_data = &ctx->de_data_list[idx];
+        raw_payload_size_bytes = ctx->raw_payload_size_bytes[de_index];
+        sample = (struct mod_smcf_service_source_sample){
             .payload = ctx->raw_payloads[de_index],
             .payload_size_bytes = raw_payload_size_bytes,
         };
 
-        memset(
-            ctx->de_data_list[idx].data,
-            0,
-            ctx->de_data_list[idx].data_qword_count * sizeof(uint64_t));
+        de_data->data_qword_count = payload_qword_count(
+            ctx->config->de_desc_table[de_index].de_data_size);
+        de_data->data = ctx->payload_qwords[de_index];
+        de_data->timestamp = 0U;
+
+        memset(de_data->data, 0, de_data->data_qword_count * sizeof(uint64_t));
         memset(ctx->raw_payloads[de_index], 0, raw_payload_size_bytes);
 
         status = ctx->source_api->get_source_sample(
@@ -383,18 +293,15 @@ static int telemetry_client_get_data(
             return status;
         }
 
-        ctx->de_data_list[idx].timestamp = 0;
-
         /* Invalid samples retain the cleared DE data and timestamp. */
         if (sample.valid) {
-            status =
-                de_config->process_metric(&sample, &ctx->de_data_list[idx]);
+            status = de_config->process_metric(&sample, de_data);
             if (status != FWK_SUCCESS) {
                 return status;
             }
 
             if (sample.timestamp_enabled) {
-                ctx->de_data_list[idx].timestamp = sample.timestamp;
+                de_data->timestamp = sample.timestamp;
             }
         }
     }
@@ -410,8 +317,6 @@ static const struct mod_telemetry_driver_api telemetry_driver_api = {
     .get_de_fch_attr = telemetry_client_get_de_fch_attr,
     .get_de_line_ts_rate = telemetry_client_get_de_line_ts_rate,
     .get_de_name = telemetry_client_get_de_name,
-    .disable_de = telemetry_client_disable_de,
-    .enable_de = telemetry_client_enable_de,
     .get_data = telemetry_client_get_data,
 };
 
