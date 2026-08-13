@@ -18,7 +18,6 @@
 #include <fwk_attributes.h>
 #include <fwk_log.h>
 #include <fwk_macros.h>
-#include <fwk_mm.h>
 #include <fwk_module.h>
 #include <fwk_module_idx.h>
 #include <fwk_status.h>
@@ -29,6 +28,8 @@
 #ifdef BUILD_HAS_MOD_RESOURCE_PERMS
 #    include <mod_resource_perms.h>
 #endif
+
+#define SCMI_TELEMETRY_MILLISECONDS_EXPONENT (-3)
 
 /*!
  * \brief SCMI Telemetry context structure.
@@ -46,32 +47,10 @@ struct scmi_telemetry_context {
     /*! Pointer to the telemetry protocol support API */
     const struct mod_telemetry_protocol_support_api *telemetry_api;
 
-    /*! Flag to indicate if telemetry is enabled */
-    bool telemetry_enable;
-
-    /*! Current telemetry sampling rate */
-    uint32_t current_sampling_rate;
-
-    /*! Pointer to the table storing telemetry agents */
-    struct mod_scmi_telemetry_agent *agent_table;
-
-    /*! Total enabled Data Events */
-    uint32_t total_de_enabled_count;
-
-    /*! List of data events enabled. */
-    telemetry_de_handle_st *de_enabled_list;
-
 #ifdef BUILD_HAS_MOD_RESOURCE_PERMS
     /*! Pointer to the SCMI telemetry permissions API */
     const struct mod_scmi_telemetry_permissions_api *perms_api;
 #endif
-};
-
-/*! Information associated with an enabled Data Event. */
-struct enabled_de_info {
-    telemetry_de_handle_st handle;
-    size_t index;
-    struct mod_telemetry_de_status status;
 };
 
 /*!
@@ -955,7 +934,8 @@ static int scmi_telemetry_list_update_intervals_handler(
             goto exit;
         };
 
-        interval = encode_interval(sampling_rate, -3);
+        interval = encode_interval(
+            sampling_rate, SCMI_TELEMETRY_MILLISECONDS_EXPONENT);
 
         if (interval == 0) {
             return_values.status = SCMI_OUT_OF_RANGE;
@@ -997,36 +977,7 @@ exit:
 }
 
 /*!
- * \brief Finds a Data Event in the enabled list.
- *
- * \param[in] scmi_de_id SCMI DE_ID for the requested data event.
- * \param[out] de_info Information associated with the enabled Data Event.
- */
-static int find_enabled_de(uint32_t scmi_de_id, struct enabled_de_info *de_info)
-{
-    int status;
-    size_t i;
-    struct mod_telemetry_de_status curr_de_status;
-    telemetry_de_handle_st curr_de;
-
-    for (i = 0; i < scmi_telemetry_ctx.total_de_enabled_count; ++i) {
-        curr_de = scmi_telemetry_ctx.de_enabled_list[i];
-        status = scmi_telemetry_ctx.telemetry_api->get_enabled_de_status(
-            curr_de, &curr_de_status);
-        if (status == FWK_SUCCESS && scmi_de_id == curr_de_status.de_id) {
-            /* Retrieve DE status when DE is already enabled */
-            de_info->handle = curr_de;
-            de_info->index = i;
-            de_info->status = curr_de_status;
-            return FWK_SUCCESS;
-        }
-    }
-
-    return FWK_E_PARAM;
-}
-
-/*!
- * \brief Enables new DE and add it to the enabled DE list.
+ * \brief Apply SCMI enable semantics through generic telemetry.
  *
  * \param[in] scmi_de_id SCMI DE_ID for the requested data event.
  * \param[in] enable_ts Flag to indicate if DE needs to be enabled with
@@ -1045,50 +996,45 @@ static int de_configure_enable_data_event(
 {
     int status;
     unsigned int shmti_idx;
-    struct enabled_de_info de_info;
-    uint32_t curr_shmti_id = 0;
+    bool enabled;
+    struct mod_telemetry_de_status de_status;
     uint32_t available_shmti_count;
     const struct mod_scmi_telemetry_agent_shmti_config *agent_shmtis;
 
-    status = find_enabled_de(scmi_de_id, &de_info);
-    if (status == FWK_SUCCESS) {
-        if (de_info.status.ts_enabled != enable_ts) {
+    /* SCMI defines repeated enable as an idempotent protocol operation. */
+    status = scmi_telemetry_ctx.telemetry_api->get_de_status(
+        scmi_de_id, &enabled, &de_status);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+    if (enabled) {
+        if (de_status.ts_enabled != enable_ts) {
             return FWK_E_BUSY;
         }
 
-        /* The requested configuration is already active. */
-        *shmti_id = de_info.status.shmti_id;
-        *shmti_de_offset = de_info.status.shmti_de_offset;
-        *blk_ts_offset = de_info.status.blk_ts_offset;
+        *shmti_id = de_status.shmti_id;
+        *shmti_de_offset = de_status.shmti_de_offset;
+        *blk_ts_offset = de_status.blk_ts_offset;
         return FWK_SUCCESS;
     }
-
-    if (scmi_telemetry_ctx.total_de_enabled_count ==
-        scmi_telemetry_ctx.config->max_enabled_de_count) {
-        return FWK_E_RANGE;
-    }
+    status = FWK_E_NOMEM;
 
     available_shmti_count =
         scmi_telemetry_ctx.config->agent_table[agent_id].shmti_count;
     agent_shmtis = scmi_telemetry_ctx.config->agent_table[agent_id].shmtis;
     for (shmti_idx = 0; shmti_idx < available_shmti_count; ++shmti_idx) {
-        curr_shmti_id = agent_shmtis[shmti_idx].shmti_id;
-        if (enable_ts) {
-            status = scmi_telemetry_ctx.telemetry_api->enable_de_ts(
-                scmi_de_id,
-                curr_shmti_id,
-                &de_info.handle,
-                shmti_de_offset,
-                blk_ts_offset);
-        } else {
-            status = scmi_telemetry_ctx.telemetry_api->enable_de_non_ts(
-                scmi_de_id,
-                curr_shmti_id,
-                &de_info.handle,
-                shmti_de_offset,
-                blk_ts_offset);
-        }
+        status = scmi_telemetry_ctx.telemetry_api->enable_de(
+            scmi_de_id,
+            agent_shmtis[shmti_idx].shmti_id,
+            enable_ts,
+            shmti_de_offset,
+            blk_ts_offset);
 
+        /*
+         * Only SHMTI allocation exhaustion may be resolved by selecting
+         * another agent-visible SHMTI. Other failures are independent of
+         * SHMTI selection.
+         */
         if (status != FWK_E_NOMEM) {
             break;
         }
@@ -1098,17 +1044,13 @@ static int de_configure_enable_data_event(
         return status;
     }
 
-    *shmti_id = curr_shmti_id;
-    /* Add the enabled Data event to enabled DE list */
-    scmi_telemetry_ctx
-        .de_enabled_list[scmi_telemetry_ctx.total_de_enabled_count++] =
-        de_info.handle;
+    *shmti_id = agent_shmtis[shmti_idx].shmti_id;
 
     return FWK_SUCCESS;
 }
 
 /*!
- * \brief Disables data event and remove the it from the enabled DE list.
+ * \brief Apply SCMI idempotent disable semantics through generic telemetry.
  *
  * \param[in] scmi_de_id SCMI DE_ID for the requested data event.
  *
@@ -1116,63 +1058,40 @@ static int de_configure_enable_data_event(
 static int de_configure_disable_data_event(uint32_t scmi_de_id)
 {
     int status;
-    struct enabled_de_info de_info;
+    bool enabled;
+    struct mod_telemetry_de_status de_status;
 
-    status = find_enabled_de(scmi_de_id, &de_info);
-    if (status != FWK_SUCCESS) {
-        /* Return success if the DE exists but is already disabled. */
-        return scmi_telemetry_ctx.telemetry_api->is_de_id_valid(scmi_de_id) ?
-            FWK_SUCCESS :
-            FWK_E_PARAM;
-    }
-
-    status = scmi_telemetry_ctx.telemetry_api->disable_de(de_info.handle);
+    /* SCMI defines repeated disable as an idempotent protocol operation. */
+    status = scmi_telemetry_ctx.telemetry_api->get_de_status(
+        scmi_de_id, &enabled, &de_status);
     if (status != FWK_SUCCESS) {
         return status;
     }
-
-    /*!
-     * Shift elements left to fill the removed entry.
-     * This maintains list continuity while removing the DE index.
-     * The loop runs until the second-last element since the last one
-     * is already shifted properly.
-     */
-    for (; de_info.index < scmi_telemetry_ctx.total_de_enabled_count - 1;
-         de_info.index++) {
-        scmi_telemetry_ctx.de_enabled_list[de_info.index] =
-            scmi_telemetry_ctx.de_enabled_list[de_info.index + 1];
-    }
-    /* Decrement the enabled DE count */
-    scmi_telemetry_ctx.total_de_enabled_count--;
-
-    return FWK_SUCCESS;
-}
-
-/*!
- * \brief Disables all enabled data events.
- */
-static int de_configure_disable_all_data_events(void)
-{
-    int status = FWK_SUCCESS;
-    unsigned int de_enabled_itr;
-
-    if (scmi_telemetry_ctx.total_de_enabled_count == 0) {
-        /* Disabling an already empty DE list is an idempotent operation. */
+    if (!enabled) {
         return FWK_SUCCESS;
     }
 
-    for (de_enabled_itr = scmi_telemetry_ctx.total_de_enabled_count;
-         de_enabled_itr > 0u;
-         --de_enabled_itr) {
-        status = scmi_telemetry_ctx.telemetry_api->disable_de(
-            scmi_telemetry_ctx.de_enabled_list[de_enabled_itr - 1]);
-        if (status != FWK_SUCCESS) {
-            break;
-        }
-    }
-    scmi_telemetry_ctx.total_de_enabled_count = de_enabled_itr;
+    return scmi_telemetry_ctx.telemetry_api->disable_de(scmi_de_id);
+}
 
-    return status;
+/*!
+ * \brief Disable all DEs currently owned by generic telemetry.
+ */
+static int de_configure_disable_all_data_events(void)
+{
+    int status;
+    uint32_t enabled_de_count;
+
+    status = scmi_telemetry_ctx.telemetry_api->get_enabled_de_count(
+        &enabled_de_count);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+    if (enabled_de_count == 0U) {
+        return FWK_SUCCESS;
+    }
+
+    return scmi_telemetry_ctx.telemetry_api->disable_all_de();
 }
 
 /*!
@@ -1332,7 +1251,7 @@ static int scmi_telemetry_de_enabled_list_handler(
 {
     int status = FWK_SUCCESS;
     size_t i;
-    telemetry_de_handle_st de_handle;
+    uint32_t enabled_de_count;
     uint32_t start_index, count, remain_count;
     uint8_t selector;
     struct mod_telemetry_de_status de_status;
@@ -1370,13 +1289,19 @@ static int scmi_telemetry_de_enabled_list_handler(
         goto exit;
     }
 
+    status = scmi_telemetry_ctx.telemetry_api->get_enabled_de_count(
+        &enabled_de_count);
+    if (status != FWK_SUCCESS) {
+        goto exit;
+    }
+
     /* Validate the requested first enabled event index */
-    if (start_index >= scmi_telemetry_ctx.total_de_enabled_count) {
+    if (start_index >= enabled_de_count) {
         return_values.status = SCMI_OUT_OF_RANGE;
         goto exit;
     }
 
-    remain_count = scmi_telemetry_ctx.total_de_enabled_count - start_index;
+    remain_count = enabled_de_count - start_index;
 
     /*!
      * Determine the maximum number of entries that can fit in the response
@@ -1394,9 +1319,8 @@ static int scmi_telemetry_de_enabled_list_handler(
 
     /* Retrieve the list of enabled DEs */
     for (i = 0; i < count; ++i) {
-        de_handle = scmi_telemetry_ctx.de_enabled_list[start_index + i];
-        status = scmi_telemetry_ctx.telemetry_api->get_enabled_de_status(
-            de_handle, &de_status);
+        status = scmi_telemetry_ctx.telemetry_api->get_enabled_de(
+            start_index + i, &de_status);
         if (status != FWK_SUCCESS) {
             goto exit;
         }
@@ -1519,6 +1443,7 @@ static int scmi_telemetry_config_set_handler(
     int respond_status;
     uint32_t response_size;
     uint64_t sampling_rate_msec;
+    uint32_t enabled_de_count;
     uint8_t selector;
 
     struct scmi_telemetry_config_set_a2p *params = NULL;
@@ -1562,7 +1487,6 @@ static int scmi_telemetry_config_set_handler(
         if (status != FWK_SUCCESS) {
             return_values.status = SCMI_PROTOCOL_ERROR;
         } else {
-            scmi_telemetry_ctx.telemetry_enable = false;
             return_values.status = SCMI_SUCCESS;
         }
         goto exit;
@@ -1582,9 +1506,15 @@ static int scmi_telemetry_config_set_handler(
         goto exit;
     }
 
-    if (scmi_telemetry_ctx.total_de_enabled_count == 0U) {
-        return_values.status = SCMI_INVALID_PARAMETERS;
+    status = scmi_telemetry_ctx.telemetry_api->get_enabled_de_count(
+        &enabled_de_count);
+    if (status != FWK_SUCCESS) {
+        return_values.status = SCMI_PROTOCOL_ERROR;
+        goto exit;
+    }
+    if (enabled_de_count == 0U) {
         status = FWK_E_PARAM;
+        return_values.status = SCMI_INVALID_PARAMETERS;
         goto exit;
     }
 
@@ -1604,14 +1534,11 @@ static int scmi_telemetry_config_set_handler(
             SCMI_PROTOCOL_ERROR;
         goto exit;
     }
-    scmi_telemetry_ctx.current_sampling_rate = params->sampling_rate;
-
     /* Enable telemetry */
     status = scmi_telemetry_ctx.telemetry_api->telemetry_enable();
     if (status != FWK_SUCCESS) {
         return_values.status = SCMI_PROTOCOL_ERROR;
     } else {
-        scmi_telemetry_ctx.telemetry_enable = true;
         return_values.status = SCMI_SUCCESS;
     }
 
@@ -1655,7 +1582,9 @@ static int scmi_telemetry_config_get_handler(
     int status = FWK_SUCCESS;
     int respond_status;
     uint32_t response_size;
+    uint32_t sampling_rate_msecs;
     uint8_t selector;
+    bool telemetry_enabled;
     struct scmi_telemetry_config_get_a2p *params = NULL;
     struct scmi_telemetry_config_get_p2a return_values = {
         .status = SCMI_GENERIC_ERROR,
@@ -1691,11 +1620,19 @@ static int scmi_telemetry_config_get_handler(
         goto exit;
     }
 
+    status = scmi_telemetry_ctx.telemetry_api->get_config(
+        &telemetry_enabled, &sampling_rate_msecs);
+    if (status != FWK_SUCCESS) {
+        return_values.status = SCMI_PROTOCOL_ERROR;
+        goto exit;
+    }
+
     /* Check if telemetry is enabled and set the response accordingly */
-    if (scmi_telemetry_ctx.telemetry_enable) {
+    if (telemetry_enabled) {
         return_values.control = SCMI_TELEMETRY_CONFIG_SET_CONTROL_FLAGS(
             SCMI_TELEMETRY_CONFIG_CONTROL_MODE_SHMTI, 1U);
-        return_values.sampling_rate = scmi_telemetry_ctx.current_sampling_rate;
+        return_values.sampling_rate = encode_interval(
+            sampling_rate_msecs, SCMI_TELEMETRY_MILLISECONDS_EXPONENT);
     } else {
         return_values.control = SCMI_TELEMETRY_CONFIG_SET_CONTROL_FLAGS(
             SCMI_TELEMETRY_CONFIG_CONTROL_MODE_SHMTI, 0U);
@@ -1772,15 +1709,6 @@ static int scmi_telemetry_reset_handler(
         return_values.status = SCMI_PROTOCOL_ERROR;
         goto exit;
     }
-
-    memset(
-        scmi_telemetry_ctx.de_enabled_list,
-        0,
-        scmi_telemetry_ctx.config->max_enabled_de_count *
-            sizeof(scmi_telemetry_ctx.de_enabled_list[0]));
-    scmi_telemetry_ctx.total_de_enabled_count = 0U;
-    scmi_telemetry_ctx.current_sampling_rate = 0U;
-    scmi_telemetry_ctx.telemetry_enable = false;
 
     return_values.status = SCMI_SUCCESS;
 exit:
@@ -1953,15 +1881,8 @@ static int scmi_telemetry_init(
 
     config = (const struct mod_scmi_telemetry_config *)data;
 
-    /* The enabled-DE list must have storage for at least one DE handle. */
-    if ((config->agent_table == NULL) || (config->max_enabled_de_count == 0U)) {
+    if (config->agent_table == NULL) {
         return FWK_E_PARAM;
-    }
-
-    scmi_telemetry_ctx.de_enabled_list = fwk_mm_calloc(
-        config->max_enabled_de_count, sizeof(telemetry_de_handle_st));
-    if (scmi_telemetry_ctx.de_enabled_list == NULL) {
-        return FWK_E_NOMEM;
     }
     scmi_telemetry_ctx.config = config;
 
