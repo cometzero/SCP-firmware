@@ -38,14 +38,15 @@ struct mod_mock_telemetry_source_config {
 | Field | Description |
 | --- | --- |
 | `de_count` | Number of Data Events exposed by the mock source (must be > 0). |
-| `de_desc_table` | DE descriptor table (`struct mod_telemetry_de_desc`) with `de_count` entries. |
-| `de_fch_attr_table` | Optional FastChannel attributes (`NULL` disables FastChannel metadata). |
+| `de_desc_table` | DE descriptors; one entry per DE. |
+| `de_fch_attr_table` | Optional FastChannel attributes. |
 | `de_names` | Array of NULL-terminated strings naming each DE. |
-| `initial_values` | Optional seed values per DE (defaults to zero when `NULL`). |
-| `value_mutators` | Optional table of callbacks invoked to mutate the stored value after each read. |
+| `initial_values` | Optional seed values; `NULL` selects zero. |
+| `value_mutators` | Optional callbacks applied after each read. |
 
 All tables must remain valid for the lifetime of the module and contain
 `de_count` entries.
+When `de_fch_attr_table` is `NULL`, FastChannel metadata is disabled.
 
 ---
 
@@ -69,35 +70,28 @@ struct mod_telemetry_driver_api {
         uint32_t de_index,
         struct mod_telemetry_de_fch_attr *de_fch_attr);
     int (*get_de_name)(uint32_t de_index, char *name);
-    int (*disable_de)(uint32_t de_index);
-    int (*enable_de)(uint32_t de_index);
     int (*get_data)(
-        struct mod_telemetry_de_data **data_array,
-        uint32_t num_des);
+        const uint32_t *de_indices,
+        uint32_t de_count,
+        struct mod_telemetry_de_data **data_array);
 };
 ```
 
 - `get_de_list()` returns the immutable DE descriptor table and count.
 - `get_de_fch_attr()` copies optional FastChannel metadata (zeroed when absent).
 - `get_de_name()` provides the configured human-readable DE name.
-- `enable_de()` / `disable_de()` toggle individual DE sampling.
 - `get_data()` fills `struct mod_telemetry_de_data` entries with timestamps and
-  mock samples for the currently enabled DEs (mutators are applied after each
-  read).
+  mock samples for the requested source-local indexes, preserving their order
+  (mutators are applied after each read).
 
 ---
 
 ## Value generation flow
 
-1. A telemetry consumer calls `enable_de()` for the desired DEs. The module
-   caches their descriptors, timestamps them, and copies the current mock value
-   into the response buffer.
-2. Subsequent `get_data()` calls refresh timestamps, write the latest mock value
-   into each enabled DE buffer, and invoke the configured mutator (if any) to
-   adjust the stored value for the next sample.
-3. `disable_de()` clears the enable flag and removes the DE from the active
-   list. Disable-all handling is owned by the generic telemetry module, which
-   disables active DEs one at a time.
+1. The `telemetry` module maintains this source's enabled-index list.
+2. `get_data()` refreshes timestamps, writes the latest mock value for each
+   requested index, and invokes the configured mutator (if any) to adjust the
+   stored value for the next sample.
 
 This cycle allows simple scripts to emulate increasing counters, oscillating
 metrics, or any custom behavior expressible via the mutator callbacks.
@@ -176,7 +170,7 @@ const struct fwk_module_config config_mock_telemetry_source = {
   - `target_sources(... config_mock_telemetry_source.c)` in the product
     `CMakeLists.txt`.
 - Bind `mod_telemetry` (or any telemetry consumer) to this driver so that
-  `enable_de` / `get_data` flows reach the mock source.
+  indexed `get_data` requests reach the mock source.
 
 ---
 
@@ -189,6 +183,7 @@ read deterministic samples:
 const struct mod_telemetry_driver_api *mock_api;
 const struct mod_telemetry_de_desc *de_list;
 struct mod_telemetry_de_data *data_array;
+const uint32_t de_indices[] = { 0U };
 uint32_t num_de;
 
 /* Bind to the driver API */
@@ -202,14 +197,8 @@ fwk_module_bind(
 /* Enumerate available DEs */
 mock_api->get_de_list(&num_de, &de_list);
 
-/* Enable first DE */
-mock_api->enable_de(0);
-
-/* Fetch data for enabled DEs */
-mock_api->get_data(&data_array, 1);
-
-/* Disable first DE */
-mock_api->disable_de(0);
+/* Fetch data for the first DE */
+mock_api->get_data(de_indices, 1U, &data_array);
 ```
 
 In practice `mod_telemetry` performs these calls on behalf of higher-level
