@@ -35,6 +35,9 @@ void test_ras_handlers_init(void)
 {
     int status;
     uint8_t dummy_data = 0;
+
+    fwk_module_bind_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+
     /* Tests the IP count sanity */
     status =
         mod_ras_handler_init(fwk_module_id_ras_handlers, IPCOUNT, &dummy_data);
@@ -51,6 +54,8 @@ void test_ras_handlers_search_by_intr_id(void)
 {
     int status;
     uint8_t dummy_data = 0;
+
+    fwk_module_bind_ExpectAnyArgsAndReturn(FWK_SUCCESS);
 
     status =
         mod_ras_handler_init(fwk_module_id_ras_handlers, IPCOUNT, &dummy_data);

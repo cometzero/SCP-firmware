@@ -15,6 +15,7 @@
 #include "internal/gic_720ae/gic_720ae_spi_error_recovery.h"
 #include "internal/ras_defines.h"
 #include "internal/sram_handler.h"
+#include "si0_mmap.h"
 
 #include <fwk_log.h>
 #include <fwk_math.h>
@@ -261,6 +262,24 @@ static int32_t recover_gict_record(
         return FWK_E_PARAM;
     }
 
+    /* AP GIC recovery is currently not supported - instead a cold reset should
+     * be triggered*/
+    if ((gic_ctx->gicd_base != SI0_GICD_BASE) &&
+        ((record_id == 2) || (record_id == 4) || (record_id == 8))) {
+        int32_t reset_status = mod_ras_request_cold_reset();
+        if (reset_status != FWK_SUCCESS) {
+            FWK_LOG_ERR(
+                MOD_NAME "cold reset request failed status=%d", reset_status);
+        } else {
+            FWK_LOG_WARN(
+                MOD_NAME
+                "ERR%u recovery skipped for AP GIC base - Cold reset triggered",
+                record_id);
+        }
+
+        return reset_status;
+    }
+
     switch (record_id) {
     case 0:
         FWK_LOG_INFO(MOD_NAME
@@ -271,31 +290,15 @@ static int32_t recover_gict_record(
                      "ERR1 SPI RAM CE: No GIC recovery action is required.");
         return FWK_SUCCESS;
     case 2:
-        if (gic_ctx->gicd_base == SI0_GICD_BASE) {
-            FWK_LOG_INFO(MOD_NAME
-                         "SPI_ERROR record received; handling recovery.");
-            return handle_gic_720ae_spi_error_recovery(gic_ctx);
-        }
-
-        FWK_LOG_INFO(
-            MOD_NAME
-            "SPI_ERROR record received; recovery is not supported for AP GIC.");
-        return FWK_SUCCESS;
+        FWK_LOG_INFO(MOD_NAME "SPI_ERROR record received; handling recovery.");
+        return handle_gic_720ae_spi_error_recovery(gic_ctx);
     case 3:
         FWK_LOG_INFO(MOD_NAME
                      "ERR3 SGI RAM CE: No GIC recovery action is required.");
         return FWK_SUCCESS;
     case 4:
-        if (gic_ctx->gicd_base == SI0_GICD_BASE) {
-            FWK_LOG_INFO(MOD_NAME
-                         "SGI_ERROR record received; handling recovery.");
-            return handle_gic_720ae_sgi_error_recovery(gic_ctx);
-        }
-
-        FWK_LOG_INFO(
-            MOD_NAME
-            "SGI_ERROR record received; recovery is not supported for AP GIC.");
-        return FWK_SUCCESS;
+        FWK_LOG_INFO(MOD_NAME "SGI_ERROR record received; handling recovery.");
+        return handle_gic_720ae_sgi_error_recovery(gic_ctx);
     case 5:
     case 6:
         FWK_LOG_WARN(
@@ -311,16 +314,9 @@ static int32_t recover_gict_record(
             record_id);
         return FWK_SUCCESS;
     case 8:
-        if (gic_ctx->gicd_base == SI0_GICD_BASE) {
-            FWK_LOG_WARN(
-                MOD_NAME
-                "PPI_ERROR PPI RAM error received; handling recovery.");
-            return handle_gic_720ae_ppi_error_ppi_uer_recovery(gic_ctx);
-        }
         FWK_LOG_WARN(MOD_NAME
-                     "PPI_ERROR PPI RAM error received; recovery is not "
-                     "supported for AP GIC");
-        return FWK_SUCCESS;
+                     "PPI_ERROR PPI RAM error received; handling recovery.");
+        return handle_gic_720ae_ppi_error_ppi_uer_recovery(gic_ctx);
     case 9:
     case 10:
         FWK_LOG_WARN(

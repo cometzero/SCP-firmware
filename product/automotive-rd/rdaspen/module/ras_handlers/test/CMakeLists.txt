@@ -16,6 +16,7 @@ list(APPEND OTHER_MODULE_INC
         ${PRODUCT_ROOT}/automotive-rd/module/fmu/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/transport/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/timer/include)
+list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/scmi_system_power/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_INC}/cper)
 list(APPEND OTHER_MODULE_INC ${PRODUCT_ROOT}/automotive-rd/rdaspen/si0_ramfw/include)
 # Target 1: mod_ras_handlers unit test
@@ -34,7 +35,9 @@ include(${SCP_ROOT}/unit_test/module_common.cmake)
 target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC
                            "BUILD_HAS_MOD_TRANSPORT"
                            "BUILD_HAS_NOTIFICATION"
-                           "FWK_MODULE_IDX_FMU=1")
+                           "BUILD_HAS_SCMI_NOTIFICATIONS"
+                           "FWK_MODULE_IDX_FMU=1"
+                           "FWK_MODULE_IDX_SCMI_SYSTEM_POWER=2")
 
 target_sources(${UNIT_TEST_TARGET}
         PRIVATE "${MODULE_SRC}/ap_ras_handler.c"

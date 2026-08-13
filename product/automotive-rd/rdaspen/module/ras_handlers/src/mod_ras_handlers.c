@@ -12,9 +12,11 @@
 
 #include <mod_fmu.h>
 #include <mod_ras_handlers.h>
+#include <mod_scmi_system_power.h>
 #include <mod_ssu.h>
 
 #include <fwk_arch.h>
+#include <fwk_core.h>
 #include <fwk_id.h>
 #include <fwk_list.h>
 #include <fwk_log.h>
@@ -26,7 +28,16 @@
 #include <fwk_notification.h>
 #include <fwk_status.h>
 
+#define NOTIFY_COLD_RESET_EVENT_RETRIES (10)
+
 static struct ras_context ras_ctx;
+static const struct mod_scmi_system_power_reset_api *system_power_reset_api;
+static bool cold_reset_pending;
+
+enum mod_ras_event_idx {
+    MOD_RAS_EVENT_IDX_COLD_RESET,
+    MOD_RAS_EVENT_IDX_COUNT,
+};
 
 static int32_t ras_set_interrupt_configuration(
     const struct mod_ras_isr_desc *desc);
@@ -43,9 +54,36 @@ static int32_t ras_take_snapshot_and_clear_status(
     struct mod_fmu_fault_notification_params *params,
     bool *proc_in_progress);
 
+static int32_t ras_process_event(
+    const struct fwk_event *event,
+    struct fwk_event *resp_event);
+
 static const struct mod_ras_api ras_api = {
     .take_snapshot_and_clear_status = ras_take_snapshot_and_clear_status,
 };
+
+int32_t mod_ras_request_cold_reset(void)
+{
+    int status;
+    struct fwk_event event = {
+        .id = FWK_ID_EVENT(
+            FWK_MODULE_IDX_RAS_HANDLERS, MOD_RAS_EVENT_IDX_COLD_RESET),
+        .target_id = FWK_ID_MODULE(FWK_MODULE_IDX_RAS_HANDLERS),
+        .source_id = FWK_ID_MODULE(FWK_MODULE_IDX_RAS_HANDLERS),
+    };
+
+    if (cold_reset_pending) {
+        FWK_LOG_INFO(MOD_NAME "cold reset request already pending");
+        return FWK_SUCCESS;
+    }
+
+    status = fwk_put_event(&event);
+    if (status == FWK_SUCCESS) {
+        cold_reset_pending = true;
+    }
+
+    return status;
+}
 
 static int32_t mod_ras_handler_init(
     fwk_id_t module_id,
@@ -73,6 +111,21 @@ static int32_t mod_ras_handler_init(
         FWK_LOG_WARN(MOD_NAME "failed to allocate descriptors");
         return FWK_E_NOMEM;
     }
+
+#ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    int32_t status = fwk_module_bind(
+        FWK_ID_MODULE(FWK_MODULE_IDX_SCMI_SYSTEM_POWER),
+        FWK_ID_API(
+            FWK_MODULE_IDX_SCMI_SYSTEM_POWER,
+            MOD_SCMI_SYSTEM_POWER_API_IDX_RESET),
+        &system_power_reset_api);
+    if (status != FWK_SUCCESS) {
+        FWK_LOG_WARN(
+            MOD_NAME "SCMI system power API bind failed with status = %d",
+            status);
+        return status;
+    }
+#endif
 
     ras_ctx.desc_count = element_count;
     ras_ctx.ras_config = data;
@@ -378,6 +431,40 @@ static int32_t ras_handler_bind(fwk_id_t id, uint32_t round)
     return status;
 }
 
+static int32_t ras_process_event(
+    const struct fwk_event *event,
+    struct fwk_event *resp_event)
+{
+    int32_t status;
+    int32_t i;
+
+    (void)resp_event;
+
+    cold_reset_pending = false;
+
+    if ((event == NULL) ||
+        (fwk_id_get_event_idx(event->id) != MOD_RAS_EVENT_IDX_COLD_RESET)) {
+        return FWK_E_PARAM;
+    }
+
+    if (system_power_reset_api == NULL) {
+        return FWK_E_STATE;
+    }
+
+    for (i = 0; i < NOTIFY_COLD_RESET_EVENT_RETRIES; i++) {
+        status = system_power_reset_api->notify_cold_reset();
+        if (status == FWK_SUCCESS) {
+            break;
+        }
+    }
+
+    if (i == NOTIFY_COLD_RESET_EVENT_RETRIES) {
+        FWK_LOG_WARN(MOD_NAME "Notify cold reset failed");
+    }
+
+    return status;
+}
+
 /* Do a linear search to see if the RAS desc matches the arrived interrupt */
 static int32_t find_isr_descriptor_idx(uint32_t intr)
 {
@@ -421,10 +508,12 @@ static int32_t ras_process_bind_request(
 const struct fwk_module module_ras_handlers = {
     .type = FWK_MODULE_TYPE_SERVICE,
     .api_count = MOD_RAS_API_IDX_COUNT,
+    .event_count = MOD_RAS_EVENT_IDX_COUNT,
     .init = mod_ras_handler_init,
     .start = mod_ras_handler_start,
     .element_init = mod_ras_handler_elements_init,
     .bind = ras_handler_bind,
+    .process_event = ras_process_event,
     .process_bind_request = ras_process_bind_request,
 #ifdef BUILD_HAS_NOTIFICATION
     .process_notification = ras_notification_handler,

@@ -18,4 +18,5 @@ target_sources(${SCP_MODULE_TARGET}
 
 target_link_libraries(${SCP_MODULE_TARGET}
                 PRIVATE module-fmu
-                        module-ssu )
+                        module-ssu
+                        module-scmi-system-power)
