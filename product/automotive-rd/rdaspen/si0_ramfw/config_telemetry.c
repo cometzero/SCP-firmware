@@ -62,5 +62,6 @@ const struct fwk_module_config config_telemetry = {
         .num_intervals = FWK_ARRAY_SIZE(telemetry_sampling_rates),
         .interval_format = MOD_TELEMETRY_UPDATE_INTERVALS_DISCRETE,
         .sampling_rates = telemetry_sampling_rates,
+        .max_enabled_de_count = 16U,
     }),
 };

@@ -106,14 +106,6 @@ const struct fwk_module_config config_scmi_telemetry = {
     .data = &((struct mod_scmi_telemetry_config){
         .agent_table = telemetry_agent_table,
         .agent_count = SI0_SCMI_AGENT_IDX_COUNT,
-        /*
-         * Leave room for a small enabled-DE list even though no DEs are wired
-         * yet. This keeps the protocol configuration structurally valid for
-         * later incremental feature bring-up.
-         * Note: Revisit this count once the real Aspen DE catalog is defined
-         *  and the protocol's DE management APIs are exercised against it.
-         */
-        .max_enabled_de_count = 16U,
         .shmti_count = FWK_ARRAY_SIZE(telemetry_shmti_list),
         .shmti_list = telemetry_shmti_list,
         /*
