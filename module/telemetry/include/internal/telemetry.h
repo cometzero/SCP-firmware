@@ -70,6 +70,8 @@ struct telemetry_source_context {
     bool is_data_updated;
     /*! Count of enabled DEs */
     uint32_t de_enabled_count;
+    /*! Source-local indexes of enabled DEs in activation order. */
+    uint32_t *de_enabled_index_list;
     /*! De Data array. */
     struct mod_telemetry_de_data *de_data_list;
 };

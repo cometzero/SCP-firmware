@@ -203,13 +203,6 @@ static struct telemetry_source_context *get_source_for_de_id(
     return NULL;
 }
 
-static bool telemetry_is_de_id_valid(uint32_t de_id)
-{
-    uint32_t source_de_list_index;
-
-    return get_source_for_de_id(de_id, &source_de_list_index) != NULL;
-}
-
 const struct telemetry_source_context *get_source_for_de_index(
     uint32_t de_index,
     uint32_t *source_de_list_index)
@@ -358,6 +351,144 @@ static int telemetry_get_enabled_de_status(
     return FWK_SUCCESS;
 }
 
+static int telemetry_get_enabled_de_count(uint32_t *enabled_de_count)
+{
+    if (enabled_de_count == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    *enabled_de_count = telemetry_ctx.total_de_enabled_count;
+
+    return FWK_SUCCESS;
+}
+
+static int telemetry_get_enabled_de(
+    uint32_t enabled_de_index,
+    struct mod_telemetry_de_status *de_status)
+{
+    uint32_t source_index;
+    uint32_t source_de_index;
+    telemetry_de_handle_st de_handle;
+    struct telemetry_source_context *source_ctx;
+
+    if (de_status == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    if (enabled_de_index >= telemetry_ctx.total_de_enabled_count) {
+        return FWK_E_RANGE;
+    }
+
+    /* Flatten source-local lists in source configuration order. */
+    for (source_index = 0U; source_index < telemetry_ctx.num_sources;
+         ++source_index) {
+        source_ctx = &telemetry_ctx.source_ctx_table[source_index];
+        if (enabled_de_index >= source_ctx->de_enabled_count) {
+            /*
+             * Skip this source's enabled DEs. The remaining index becomes
+             * relative to the enabled DE lists of the following sources.
+             */
+            enabled_de_index -= source_ctx->de_enabled_count;
+            continue;
+        }
+
+        source_de_index = source_ctx->de_enabled_index_list[enabled_de_index];
+        CONSTRUCT_DE_HANDLE(de_handle, source_ctx->index, 0U, source_de_index);
+        return telemetry_get_enabled_de_status(de_handle, de_status);
+    }
+
+    return FWK_E_STATE;
+}
+
+/* Find a DE's position in its source-local enabled list */
+static bool find_source_enabled_de_index(
+    const struct telemetry_source_context *source_ctx,
+    uint32_t source_de_index,
+    uint32_t *enabled_de_index)
+{
+    uint32_t source_enabled_index;
+
+    if ((source_ctx == NULL) || (enabled_de_index == NULL)) {
+        return false;
+    }
+
+    for (source_enabled_index = 0U;
+         source_enabled_index < source_ctx->de_enabled_count;
+         ++source_enabled_index) {
+        if (source_ctx->de_enabled_index_list[source_enabled_index] ==
+            source_de_index) {
+            *enabled_de_index = source_enabled_index;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/* Report whether a DE is present in its source-local enabled list */
+static bool is_source_de_enabled(
+    const struct telemetry_source_context *source_ctx,
+    uint32_t source_de_index)
+{
+    uint32_t enabled_de_index;
+
+    return find_source_enabled_de_index(
+        source_ctx, source_de_index, &enabled_de_index);
+}
+
+static int telemetry_get_de_status(
+    uint32_t de_id,
+    bool *enabled,
+    struct mod_telemetry_de_status *de_status)
+{
+    uint32_t source_de_index;
+    telemetry_de_handle_st de_handle;
+    struct telemetry_source_context *source_ctx;
+
+    if ((enabled == NULL) || (de_status == NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    source_ctx = get_source_for_de_id(de_id, &source_de_index);
+    if (source_ctx == NULL) {
+        return FWK_E_PARAM;
+    }
+    *enabled = is_source_de_enabled(source_ctx, source_de_index);
+    if (!*enabled) {
+        memset(de_status, 0, sizeof(*de_status));
+        return FWK_SUCCESS;
+    }
+
+    CONSTRUCT_DE_HANDLE(de_handle, source_ctx->index, 0U, source_de_index);
+    return telemetry_get_enabled_de_status(de_handle, de_status);
+}
+
+/* Remove a DE from telemetry-owned enabled state */
+static void remove_enabled_de(
+    struct telemetry_source_context *source_ctx,
+    uint32_t enabled_de_index,
+    struct telemetry_de_status *de_status)
+{
+    uint32_t move_count = source_ctx->de_enabled_count - enabled_de_index - 1U;
+
+    if (move_count > 0U) {
+        memmove(
+            &source_ctx->de_enabled_index_list[enabled_de_index],
+            &source_ctx->de_enabled_index_list[enabled_de_index + 1U],
+            move_count * sizeof(source_ctx->de_enabled_index_list[0]));
+    }
+    memset(
+        &source_ctx->de_enabled_index_list[source_ctx->de_enabled_count - 1U],
+        0,
+        sizeof(source_ctx->de_enabled_index_list[0]));
+
+    de_status->ts_enabled = false;
+    de_status->curr_shmti_ctx = NULL;
+    de_status->shmti_de_offset = 0U;
+    source_ctx->de_enabled_count--;
+    telemetry_ctx.total_de_enabled_count--;
+}
+
 /*! Update Intervals APIs. */
 static bool is_sampling_rate_valid(uint32_t sampling_rate)
 {
@@ -400,16 +531,24 @@ static inline void write_de_data(
     unsigned int de_enabled_index)
 {
     unsigned int i;
+    uint32_t source_de_index;
     size_t line_size;
     bool use_line_ts;
-    const struct mod_telemetry_de_data *de_data =
-        &source_ctx->de_data_list[de_enabled_index];
-    const struct telemetry_de_status *de_status =
-        &source_ctx->de_status_list[de_data->source_de_index];
-    const struct telemetry_shmti_context *shmti_ctx = de_status->curr_shmti_ctx;
-    uint8_t *curr_addr =
-        (uint8_t
-             *)(shmti_ctx->shmti_info->start_addr + de_status->shmti_de_offset);
+    const struct mod_telemetry_de_data *de_data;
+    const struct telemetry_de_status *de_status;
+    const struct telemetry_shmti_context *shmti_ctx;
+    uint8_t *curr_addr;
+
+    /*
+     * DE data is compacted in enabled-list order, while DE status and
+     * descriptors remain indexed by the source-local DE index.
+     */
+    source_de_index = source_ctx->de_enabled_index_list[de_enabled_index];
+    de_data = &source_ctx->de_data_list[de_enabled_index];
+    de_status = &source_ctx->de_status_list[source_de_index];
+    shmti_ctx = de_status->curr_shmti_ctx;
+    curr_addr = (uint8_t *)(shmti_ctx->shmti_info->start_addr +
+                            de_status->shmti_de_offset);
     use_line_ts = is_de_using_line_ts(
         de_status->ts_enabled, source_ctx->config->uses_blk_ts);
     line_size = get_de_line_size(
@@ -421,13 +560,13 @@ static inline void write_de_data(
             WRITE_DATA_LINE_LINE_TIMESTAMP(
                 curr_addr,
                 de_data->data[i],
-                source_ctx->de_list[de_data->source_de_index].de_id,
+                source_ctx->de_list[source_de_index].de_id,
                 de_data->timestamp);
         } else {
             WRITE_DATA_LINE_NON_TIMESTAMP(
                 curr_addr,
                 de_data->data[i],
-                source_ctx->de_list[de_data->source_de_index].de_id);
+                source_ctx->de_list[source_de_index].de_id);
         }
         curr_addr += line_size;
     }
@@ -493,9 +632,11 @@ static void update_telemetry_data(void)
             continue;
         }
 
-        /* Invoke the telemetry update function for the source */
+        /* Invoke the telemetry update function for the source. */
         status = source_ctx->api->get_data(
-            &source_ctx->de_data_list, source_ctx->de_enabled_count);
+            source_ctx->de_enabled_index_list,
+            source_ctx->de_enabled_count,
+            &source_ctx->de_data_list);
         if (status != FWK_SUCCESS ||
             (source_ctx->de_enabled_count > 0 &&
              source_ctx->de_data_list == NULL)) {
@@ -724,6 +865,7 @@ static inline void write_de_meta_data(
     }
 }
 
+/* Enable a source DE and record its telemetry-owned runtime state */
 static int enable_event(
     uint32_t id,
     uint32_t shmti_id,
@@ -732,7 +874,10 @@ static int enable_event(
     uint32_t *shmti_de_offset,
     uint32_t *blk_ts_offset)
 {
+    bool rollback_enabled_state = false;
+    bool source_was_disabled = false;
     int status;
+    int enable_status;
     uint32_t source_de_list_index;
     uint32_t shmti_ctx_index;
     struct telemetry_source_context *source_ctx;
@@ -750,6 +895,18 @@ static int enable_event(
     source_ctx = get_source_for_de_id(id, &source_de_list_index);
     if (source_ctx == NULL) {
         return FWK_E_PARAM;
+    }
+
+    CONSTRUCT_DE_HANDLE(
+        *de_handle, source_ctx->index, 0U, source_de_list_index);
+    /* Protocol consumers decide how to handle a repeated enable request. */
+    if (is_source_de_enabled(source_ctx, source_de_list_index)) {
+        return FWK_E_STATE;
+    }
+
+    if (telemetry_ctx.total_de_enabled_count >=
+        telemetry_ctx.config->max_enabled_de_count) {
+        return FWK_E_RANGE;
     }
     status = source_ctx->api->get_de_fch_attr(source_de_list_index, &fch_attr);
     if (status != FWK_SUCCESS) {
@@ -777,12 +934,17 @@ static int enable_event(
     }
 
     /* Enable the DE based on its timestamp requirement */
-    status = source_ctx->api->enable_de(source_de_list_index);
-    if (status != FWK_SUCCESS) {
-        return status;
+    if (source_ctx->api->enable_de != NULL) {
+        status = source_ctx->api->enable_de(source_de_list_index);
+        if (status != FWK_SUCCESS) {
+            enable_status = status;
+            goto rollback_shmti;
+        }
     }
 
-    /* If enabling was successful, update the enabled DE list */
+    /* If enabling was successful, update the enabled DE state. */
+    source_ctx->de_enabled_index_list[source_ctx->de_enabled_count] =
+        source_de_list_index;
     source_ctx->de_enabled_count++;
     telemetry_ctx.total_de_enabled_count++;
     source_ctx->de_status_list[source_de_list_index].ts_enabled = enable_ts;
@@ -808,53 +970,77 @@ static int enable_event(
         status =
             start_telemetry_update(telemetry_ctx.current_sampling_rate_msecs);
         if (status != FWK_SUCCESS) {
-            return status;
+            enable_status = status;
+
+            /* Roll back source, SHMTI, and generic enabled state */
+            if (source_ctx->api->disable_de != NULL) {
+                status = source_ctx->api->disable_de(source_de_list_index);
+                if (status != FWK_SUCCESS) {
+                    FWK_LOG_CRIT(
+                        MOD_NAME "Failed to roll back telemetry source DE");
+                    return FWK_E_STATE;
+                }
+                source_was_disabled = true;
+            }
+
+            rollback_enabled_state = true;
+            goto rollback_shmti;
         }
     }
-    /*
-     * Construct the HAL identifier the enabled data event.
-     * DE_HAL_ID = ID(SOURCE_ID, source_de_list_index)
-     */
-    CONSTRUCT_DE_HANDLE(*de_handle, source_ctx->index, 0, source_de_list_index);
-
     return FWK_SUCCESS;
+
+rollback_shmti:
+    /* Release SHMTI space after an enable failure. */
+    status = shmti_free_pool(
+        requested_shmti_ctx, shmti_bytes_required, *shmti_de_offset);
+    if (status != FWK_SUCCESS) {
+        if (source_was_disabled && (source_ctx->api->enable_de != NULL)) {
+            status = source_ctx->api->enable_de(source_de_list_index);
+            if (status != FWK_SUCCESS) {
+                FWK_LOG_CRIT(MOD_NAME "Failed to restore telemetry source DE");
+            }
+        }
+        FWK_LOG_CRIT(MOD_NAME "Failed to roll back SHMTI allocation");
+        return FWK_E_STATE;
+    }
+
+    if (rollback_enabled_state) {
+        remove_enabled_de(
+            source_ctx,
+            source_ctx->de_enabled_count - 1U,
+            &source_ctx->de_status_list[source_de_list_index]);
+    }
+
+    return enable_status;
 }
 
-static int telemetry_enable_de_non_ts(
+static int telemetry_enable_de(
     uint32_t de_id,
     uint32_t shmti_id,
-    telemetry_de_handle_st *de_handle,
+    bool timestamp_enabled,
     uint32_t *shmti_de_offset,
     uint32_t *blk_ts_offset)
 {
-    return enable_event(
-        de_id, shmti_id, false, de_handle, shmti_de_offset, blk_ts_offset);
+    int status;
+    telemetry_de_handle_st de_handle;
+
+    if ((shmti_de_offset == NULL) || (blk_ts_offset == NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    status = enable_event(
+        de_id,
+        shmti_id,
+        timestamp_enabled,
+        &de_handle,
+        shmti_de_offset,
+        blk_ts_offset);
+
+    return status;
 }
 
-static int telemetry_enable_de_ts(
-    uint32_t de_id,
-    uint32_t shmti_id,
-    telemetry_de_handle_st *de_handle,
-    uint32_t *shmti_de_offset,
-    uint32_t *blk_ts_offset)
-{
-    return enable_event(
-        de_id, shmti_id, true, de_handle, shmti_de_offset, blk_ts_offset);
-}
-
-/* Clear generic telemetry state after the source DE and SHMTI are disabled. */
-static void clear_disabled_de_state(
-    struct telemetry_source_context *source_ctx,
-    struct telemetry_de_status *de_status)
-{
-    de_status->ts_enabled = false;
-    de_status->curr_shmti_ctx = NULL;
-    de_status->shmti_de_offset = 0U;
-    source_ctx->de_enabled_count--;
-    telemetry_ctx.total_de_enabled_count--;
-}
-
-static int telemetry_disable_de(telemetry_de_handle_st de_handle)
+/* Disable a DE and release its source and SHMTI runtime state */
+static int disable_de_handle(telemetry_de_handle_st de_handle)
 {
     int status;
     int disable_status;
@@ -862,6 +1048,7 @@ static int telemetry_disable_de(telemetry_de_handle_st de_handle)
     struct telemetry_source_context *source_ctx;
     struct telemetry_de_status *de_status;
     uint8_t source_de_index;
+    uint32_t enabled_list_index;
     bool last_de_disable_stops_update;
 
     status =
@@ -871,6 +1058,12 @@ static int telemetry_disable_de(telemetry_de_handle_st de_handle)
     }
 
     de_status = &source_ctx->de_status_list[source_de_index];
+
+    /* The DE must be present in telemetry's enabled list before disabling */
+    if (!find_source_enabled_de_index(
+            source_ctx, source_de_index, &enabled_list_index)) {
+        return FWK_E_STATE;
+    }
     last_de_disable_stops_update =
         (telemetry_ctx.total_de_enabled_count == 1U) &&
         telemetry_ctx.is_telemetry_update_ongoing;
@@ -887,10 +1080,12 @@ static int telemetry_disable_de(telemetry_de_handle_st de_handle)
     }
 
     /* Disable the DE in the source. */
-    status = source_ctx->api->disable_de(source_de_index);
-    if (status != FWK_SUCCESS) {
-        disable_status = status;
-        goto restore_update;
+    if (source_ctx->api->disable_de != NULL) {
+        status = source_ctx->api->disable_de(source_de_index);
+        if (status != FWK_SUCCESS) {
+            disable_status = status;
+            goto restore_update;
+        }
     }
 
     /* Deallocate the DE from shmti. */
@@ -904,15 +1099,17 @@ static int telemetry_disable_de(telemetry_de_handle_st de_handle)
         de_status->shmti_de_offset);
     if (status != FWK_SUCCESS) {
         disable_status = status;
-        status = source_ctx->api->enable_de(source_de_index);
-        if (status != FWK_SUCCESS) {
-            FWK_LOG_CRIT(MOD_NAME "Failed to restore telemetry source DE");
-            return FWK_E_STATE;
+        if (source_ctx->api->enable_de != NULL) {
+            status = source_ctx->api->enable_de(source_de_index);
+            if (status != FWK_SUCCESS) {
+                FWK_LOG_CRIT(MOD_NAME "Failed to restore telemetry source DE");
+                return FWK_E_STATE;
+            }
         }
         goto restore_update;
     }
 
-    clear_disabled_de_state(source_ctx, de_status);
+    remove_enabled_de(source_ctx, enabled_list_index, de_status);
 
     return FWK_SUCCESS;
 
@@ -927,6 +1124,25 @@ restore_update:
     }
 
     return disable_status;
+}
+
+static int telemetry_disable_de(uint32_t de_id)
+{
+    uint32_t source_de_index;
+    telemetry_de_handle_st de_handle;
+    struct telemetry_source_context *source_ctx;
+
+    source_ctx = get_source_for_de_id(de_id, &source_de_index);
+    if (source_ctx == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    CONSTRUCT_DE_HANDLE(de_handle, source_ctx->index, 0U, source_de_index);
+    if (!is_source_de_enabled(source_ctx, source_de_index)) {
+        return FWK_E_STATE;
+    }
+
+    return disable_de_handle(de_handle);
 }
 
 static int telemetry_disable(void)
@@ -971,7 +1187,7 @@ static int telemetry_disable_all_de(void)
             }
 
             CONSTRUCT_DE_HANDLE(de_handle, source_ctx->index, 0U, de_idx);
-            status = telemetry_disable_de(de_handle);
+            status = disable_de_handle(de_handle);
             if (status != FWK_SUCCESS) {
                 return status;
             }
@@ -1016,6 +1232,18 @@ static int telemetry_enable(void)
             return status;
         }
     }
+
+    return FWK_SUCCESS;
+}
+
+static int telemetry_get_config(bool *enabled, uint32_t *sampling_rate)
+{
+    if ((enabled == NULL) || (sampling_rate == NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    *enabled = telemetry_ctx.telemetry_enabled;
+    *sampling_rate = telemetry_ctx.current_sampling_rate_msecs;
 
     return FWK_SUCCESS;
 }
@@ -1074,19 +1302,20 @@ static struct mod_telemetry_protocol_support_api scmi_protocol_support_api = {
     /* Data Event fetcher APIs. */
     .get_num_de = telemetry_get_num_de,
     .get_de_desc = telemetry_get_de_desc,
-    .is_de_id_valid = telemetry_is_de_id_valid,
     .get_de_fch_desc = telemetry_get_de_fch_attr,
     .get_de_line_ts_rate = telemetry_get_de_line_ts_rate,
     .get_de_name = telemetry_get_de_name,
-    .get_enabled_de_status = telemetry_get_enabled_de_status,
+    .get_enabled_de_count = telemetry_get_enabled_de_count,
+    .get_enabled_de = telemetry_get_enabled_de,
+    .get_de_status = telemetry_get_de_status,
+    .enable_de = telemetry_enable_de,
+    .disable_de = telemetry_disable_de,
+    .disable_all_de = telemetry_disable_all_de,
     /* Update intervals APIs. */
     .get_update_intervals_info = telemetry_get_update_intervals_info,
     .get_update_interval = telemetry_get_update_interval,
+    .get_config = telemetry_get_config,
     .set_sampling_rate = set_sampling_rate,
-    /* Data Event configure APIs. */
-    .disable_de = telemetry_disable_de,
-    .enable_de_non_ts = telemetry_enable_de_non_ts,
-    .enable_de_ts = telemetry_enable_de_ts,
     /* Telemetry configure APIs. */
     .telemetry_disable = telemetry_disable,
     .telemetry_enable = telemetry_enable,
@@ -1100,7 +1329,7 @@ static int telemetry_init(
 {
     const struct mod_telemetry_config *config =
         (const struct mod_telemetry_config *)data;
-    if (config == NULL) {
+    if ((config == NULL) || (config->max_enabled_de_count == 0U)) {
         return FWK_E_PARAM;
     }
 
@@ -1260,8 +1489,14 @@ static int telemetry_start(fwk_id_t id)
     }
 
     source_ctx->de_status_list =
-        fwk_mm_alloc(source_ctx->num_de, sizeof(struct telemetry_de_status));
+        fwk_mm_calloc(source_ctx->num_de, sizeof(struct telemetry_de_status));
     if (source_ctx->de_status_list == NULL) {
+        return FWK_E_NOMEM;
+    }
+    /* Preserve activation order for each source. */
+    source_ctx->de_enabled_index_list =
+        fwk_mm_alloc(source_ctx->num_de, sizeof(uint32_t));
+    if (source_ctx->de_enabled_index_list == NULL) {
         return FWK_E_NOMEM;
     }
     source_ctx->de_data_list =

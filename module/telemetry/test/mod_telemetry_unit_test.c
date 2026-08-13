@@ -8,6 +8,9 @@
 #include "scp_unity.h"
 #include "unity.h"
 
+#include <Mockfwk_id.h>
+#include <Mockfwk_mm.h>
+#include <Mockfwk_module.h>
 #include <internal/Mockfwk_core_internal.h>
 #include <internal/telemetry.h>
 
@@ -25,9 +28,27 @@
 
 #include UNIT_TEST_SRC
 
+static int test_enable_de(
+    bool timestamp_enabled,
+    uint32_t de_id,
+    uint32_t shmti_id,
+    telemetry_de_handle_st *de_handle,
+    uint32_t *shmti_de_offset,
+    uint32_t *blk_ts_offset)
+{
+    return enable_event(
+        de_id,
+        shmti_id,
+        timestamp_enabled,
+        de_handle,
+        shmti_de_offset,
+        blk_ts_offset);
+}
+
 #define TEST_SOURCE_COUNT             2U
 #define TEST_DE_COUNT                 2U
 #define TEST_SHMTI_COUNT              2U
+#define TEST_MAX_ENABLED_DE_COUNT     (TEST_SOURCE_COUNT * TEST_DE_COUNT)
 #define TEST_DEFAULT_SAMPLING_RATE_MS 1000U
 #define TEST_UPDATED_SAMPLING_RATE_MS 2000U
 #define TEST_UPDATED_SAMPLING_RATE_US (TEST_UPDATED_SAMPLING_RATE_MS * 1000U)
@@ -41,9 +62,12 @@ static struct mod_telemetry_config test_config = {
     .num_intervals = 2U,
     .interval_format = MOD_TELEMETRY_UPDATE_INTERVALS_DISCRETE,
     .sampling_rates = test_sampling_rates,
+    .max_enabled_de_count = TEST_MAX_ENABLED_DE_COUNT,
 };
 static struct mod_telemetry_source_config test_source_config[TEST_SOURCE_COUNT];
 static struct telemetry_source_context test_source_ctx[TEST_SOURCE_COUNT];
+static uint32_t test_source_de_enabled_index_list[TEST_SOURCE_COUNT]
+                                                 [TEST_DE_COUNT];
 static struct telemetry_de_status test_de_status[TEST_SOURCE_COUNT]
                                                 [TEST_DE_COUNT];
 static struct mod_telemetry_de_desc test_de_desc[TEST_SOURCE_COUNT]
@@ -65,6 +89,8 @@ static struct fwk_event put_event_last_event;
 static unsigned int source_enable_count;
 static unsigned int source_disable_count;
 static unsigned int source_get_data_count;
+static uint32_t source_get_data_indices[TEST_SOURCE_COUNT][TEST_DE_COUNT];
+static uint32_t source_get_data_index_count[TEST_SOURCE_COUNT];
 static unsigned int shmti_free_count;
 static unsigned int shmti_verify_count;
 static unsigned int shmti_seq_inc_count;
@@ -135,12 +161,24 @@ static int test_get_de_fch_attr(
 
 /* Provide source data to the telemetry update event tests. */
 static int test_source_get_data(
+    const uint32_t *de_indices,
+    uint32_t de_count,
     struct mod_telemetry_de_data **data_array,
-    uint32_t num_des)
+    uint32_t source_index)
 {
+    uint32_t index;
+
     source_get_data_count++;
+    TEST_ASSERT_NOT_NULL(de_indices);
     TEST_ASSERT_NOT_NULL(data_array);
-    TEST_ASSERT_EQUAL_UINT32(test_source_ctx[0].de_enabled_count, num_des);
+    TEST_ASSERT_LESS_THAN_UINT32(TEST_SOURCE_COUNT, source_index);
+    TEST_ASSERT_EQUAL_UINT32(
+        test_source_ctx[source_index].de_enabled_count, de_count);
+
+    source_get_data_index_count[source_index] = de_count;
+    for (index = 0U; index < de_count; ++index) {
+        source_get_data_indices[source_index][index] = de_indices[index];
+    }
 
     if (source_get_data_status == FWK_SUCCESS) {
         *data_array = test_de_data;
@@ -149,11 +187,54 @@ static int test_source_get_data(
     return source_get_data_status;
 }
 
+static int test_source_0_get_data(
+    const uint32_t *de_indices,
+    uint32_t de_count,
+    struct mod_telemetry_de_data **data_array)
+{
+    return test_source_get_data(de_indices, de_count, data_array, 0U);
+}
+
+static int test_source_1_get_data(
+    const uint32_t *de_indices,
+    uint32_t de_count,
+    struct mod_telemetry_de_data **data_array)
+{
+    return test_source_get_data(de_indices, de_count, data_array, 1U);
+}
+
 static const struct mod_telemetry_driver_api test_source_api = {
     .get_de_fch_attr = test_get_de_fch_attr,
     .enable_de = test_source_enable,
     .disable_de = test_source_disable,
-    .get_data = test_source_get_data,
+    .get_data = test_source_0_get_data,
+};
+
+static const struct mod_telemetry_driver_api test_source_1_api = {
+    .get_de_fch_attr = test_get_de_fch_attr,
+    .enable_de = test_source_enable,
+    .disable_de = test_source_disable,
+    .get_data = test_source_1_get_data,
+};
+
+static const struct mod_telemetry_driver_api
+    test_source_api_without_activation_hooks = {
+        .get_de_fch_attr = test_get_de_fch_attr,
+        .get_data = test_source_0_get_data,
+    };
+
+static int test_start_get_de_list(
+    uint32_t *num_de,
+    const struct mod_telemetry_de_desc **de_list)
+{
+    *num_de = TEST_DE_COUNT;
+    *de_list = test_de_desc[0];
+
+    return FWK_SUCCESS;
+}
+
+static const struct mod_telemetry_driver_api test_start_source_api = {
+    .get_de_list = test_start_get_de_list,
 };
 
 /* Capture queued framework events for telemetry timer callback tests. */
@@ -235,6 +316,10 @@ void setUp(void)
     memset(&telemetry_ctx, 0, sizeof(telemetry_ctx));
     memset(test_source_config, 0, sizeof(test_source_config));
     memset(test_source_ctx, 0, sizeof(test_source_ctx));
+    memset(
+        test_source_de_enabled_index_list,
+        0,
+        sizeof(test_source_de_enabled_index_list));
     memset(test_de_status, 0, sizeof(test_de_status));
     memset(test_de_desc, 0, sizeof(test_de_desc));
     memset(test_de_data, 0, sizeof(test_de_data));
@@ -242,6 +327,8 @@ void setUp(void)
     memset(test_shmti_info, 0, sizeof(test_shmti_info));
     memset(test_shmti_mem, 0, sizeof(test_shmti_mem));
     memset(test_data, 0, sizeof(test_data));
+    memset(source_get_data_indices, 0, sizeof(source_get_data_indices));
+    memset(source_get_data_index_count, 0, sizeof(source_get_data_index_count));
     memset(&put_event_last_event, 0, sizeof(put_event_last_event));
 
     alarm_start_count = 0U;
@@ -289,6 +376,8 @@ void setUp(void)
         test_source_ctx[source_idx].num_de = TEST_DE_COUNT;
         test_source_ctx[source_idx].de_list = test_de_desc[source_idx];
         test_source_ctx[source_idx].de_status_list = test_de_status[source_idx];
+        test_source_ctx[source_idx].de_enabled_index_list =
+            test_source_de_enabled_index_list[source_idx];
         test_source_ctx[source_idx].index = source_idx;
 
         for (de_idx = 0U; de_idx < TEST_DE_COUNT; ++de_idx) {
@@ -300,14 +389,127 @@ void setUp(void)
 
     for (de_idx = 0U; de_idx < TEST_DE_COUNT; ++de_idx) {
         test_data[de_idx] = 0xA5A50000U + de_idx;
-        test_de_data[de_idx].source_de_index = de_idx;
         test_de_data[de_idx].data_qword_count = 1U;
         test_de_data[de_idx].data = &test_data[de_idx];
     }
 }
 
+void test_update_uses_each_source_enabled_de_index_list(void)
+{
+    uint32_t source_index;
+    uint32_t de_index;
+    struct de_non_ts_line *source_0_de_1;
+    struct de_non_ts_line *source_0_de_0;
+    struct de_non_ts_line *source_1_de_1;
+    struct de_non_ts_line *source_1_de_0;
+
+    test_source_ctx[0].api = &test_source_api;
+    test_source_ctx[1].api = &test_source_1_api;
+    test_source_ctx[0].de_enabled_count = 2U;
+    test_source_ctx[1].de_enabled_count = 2U;
+    telemetry_ctx.total_de_enabled_count = 4U;
+    test_source_de_enabled_index_list[0][0] = 1U;
+    test_source_de_enabled_index_list[0][1] = 0U;
+    test_source_de_enabled_index_list[1][0] = 1U;
+    test_source_de_enabled_index_list[1][1] = 0U;
+
+    for (source_index = 0U; source_index < TEST_SOURCE_COUNT; ++source_index) {
+        for (de_index = 0U; de_index < TEST_DE_COUNT; ++de_index) {
+            test_de_status[source_index][de_index].curr_shmti_ctx =
+                &test_shmti_ctx[source_index];
+            test_de_status[source_index][de_index].shmti_de_offset =
+                16U + (de_index * MOD_TELEMETRY_DE_LINE_SIZE_NON_TS);
+        }
+    }
+
+    update_telemetry_data();
+
+    TEST_ASSERT_EQUAL_UINT32(2U, source_get_data_count);
+    TEST_ASSERT_EQUAL_UINT32(2U, source_get_data_index_count[0]);
+    TEST_ASSERT_EQUAL_UINT32(1U, source_get_data_indices[0][0]);
+    TEST_ASSERT_EQUAL_UINT32(0U, source_get_data_indices[0][1]);
+    TEST_ASSERT_EQUAL_UINT32(2U, source_get_data_index_count[1]);
+    TEST_ASSERT_EQUAL_UINT32(1U, source_get_data_indices[1][0]);
+    TEST_ASSERT_EQUAL_UINT32(0U, source_get_data_indices[1][1]);
+
+    source_0_de_1 = (struct de_non_ts_line *)&test_shmti_mem[0][32];
+    source_0_de_0 = (struct de_non_ts_line *)&test_shmti_mem[0][16];
+    source_1_de_1 = (struct de_non_ts_line *)&test_shmti_mem[1][32];
+    source_1_de_0 = (struct de_non_ts_line *)&test_shmti_mem[1][16];
+    TEST_ASSERT_EQUAL_UINT32(test_de_desc[0][1].de_id, source_0_de_1->id);
+    TEST_ASSERT_EQUAL_UINT32(test_de_desc[0][0].de_id, source_0_de_0->id);
+    TEST_ASSERT_EQUAL_UINT32(test_de_desc[1][1].de_id, source_1_de_1->id);
+    TEST_ASSERT_EQUAL_UINT32(test_de_desc[1][0].de_id, source_1_de_0->id);
+    TEST_ASSERT_EQUAL_HEX32(LO32(test_data[0]), source_0_de_1->data_low);
+    TEST_ASSERT_EQUAL_HEX32(LO32(test_data[1]), source_0_de_0->data_low);
+    TEST_ASSERT_EQUAL_HEX32(LO32(test_data[0]), source_1_de_1->data_low);
+    TEST_ASSERT_EQUAL_HEX32(LO32(test_data[1]), source_1_de_0->data_low);
+}
+
 void tearDown(void)
 {
+}
+
+void test_telemetry_start_zero_initializes_de_status_list(void)
+{
+    fwk_id_t source_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_TELEMETRY, 0U);
+    struct telemetry_de_status de_status_list[TEST_DE_COUNT] = { 0 };
+    uint32_t de_enabled_index_list[TEST_DE_COUNT];
+    struct mod_telemetry_de_data de_data_list[TEST_DE_COUNT];
+
+    test_source_ctx[0].api = &test_start_source_api;
+    test_source_ctx[0].de_status_list = NULL;
+    test_source_ctx[0].de_enabled_index_list = NULL;
+    test_source_ctx[0].de_data_list = NULL;
+
+    fwk_id_is_type_ExpectAndReturn(source_id, FWK_ID_TYPE_MODULE, false);
+    fwk_module_is_valid_element_id_ExpectAndReturn(source_id, true);
+    fwk_id_get_element_idx_ExpectAndReturn(source_id, 0U);
+    fwk_id_get_element_idx_ExpectAndReturn(source_id, 0U);
+    fwk_mm_calloc_ExpectAndReturn(
+        TEST_DE_COUNT, sizeof(struct telemetry_de_status), de_status_list);
+    fwk_mm_alloc_ExpectAndReturn(
+        TEST_DE_COUNT, sizeof(uint32_t), de_enabled_index_list);
+    fwk_mm_alloc_ExpectAndReturn(
+        TEST_DE_COUNT, sizeof(struct mod_telemetry_de_data), de_data_list);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, telemetry_start(source_id));
+    TEST_ASSERT_EQUAL_PTR(de_status_list, test_source_ctx[0].de_status_list);
+}
+
+/* Verify generic telemetry requires storage for at least one enabled DE. */
+void test_telemetry_init_rejects_zero_enabled_de_capacity(void)
+{
+    struct mod_telemetry_config config = test_config;
+
+    config.max_enabled_de_count = 0U;
+
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM,
+        telemetry_init(
+            FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY),
+            TEST_SOURCE_COUNT,
+            &config));
+}
+
+/* Verify global DE indexes cross source boundaries without aliasing. */
+void test_get_de_desc_routes_indexes_across_sources(void)
+{
+    struct mod_telemetry_de_desc de_desc;
+
+    test_source_ctx[0].num_de = TEST_DE_COUNT;
+    test_source_ctx[1].num_de = TEST_DE_COUNT;
+    telemetry_ctx.total_de_count = TEST_SOURCE_COUNT * TEST_DE_COUNT;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, telemetry_get_de_desc(TEST_DE_COUNT - 1U, &de_desc));
+    TEST_ASSERT_EQUAL_UINT32(test_de_desc[0][1].de_id, de_desc.de_id);
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, telemetry_get_de_desc(TEST_DE_COUNT, &de_desc));
+    TEST_ASSERT_EQUAL_UINT32(test_de_desc[1][0].de_id, de_desc.de_id);
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM,
+        telemetry_get_de_desc(TEST_SOURCE_COUNT * TEST_DE_COUNT, &de_desc));
 }
 
 /* Verify every line of a timestamped multi-line DE uses timestamp metadata. */
@@ -362,7 +564,8 @@ void test_enable_line_ts_multiline_de_allocates_all_lines_as_timestamped(void)
 
     test_de_desc[0][0].de_data_size = MOD_TELEMETRY_DE_DATA_SIZE_PER_LINE * 2U;
 
-    status = telemetry_enable_de_ts(
+    status = test_enable_de(
+        true,
         test_de_desc[0][0].de_id,
         test_shmti_info[0].shmti_id,
         &handle,
@@ -385,7 +588,8 @@ void test_enable_line_ts_partial_de_allocates_complete_timestamped_lines(void)
 
     test_de_desc[0][0].de_data_size = MOD_TELEMETRY_DE_DATA_SIZE_PER_LINE + 1U;
 
-    status = telemetry_enable_de_ts(
+    status = test_enable_de(
+        true,
         test_de_desc[0][0].de_id,
         test_shmti_info[0].shmti_id,
         &handle,
@@ -409,7 +613,6 @@ void test_write_de_data_repeats_timestamp_for_multiline_de(void)
 
     test_source_ctx[0].de_data_list = test_de_data;
     test_de_desc[0][0].de_id = 0xAAU;
-    test_de_data[0].source_de_index = 0U;
     test_de_data[0].data_qword_count = 2U;
     test_de_data[0].data = test_data;
     test_de_data[0].timestamp = timestamp;
@@ -437,6 +640,32 @@ void test_write_de_data_repeats_timestamp_for_multiline_de(void)
     TEST_ASSERT_EQUAL_HEX32(HI32(timestamp), second_line->timestamp_high);
 }
 
+/* Verify the enabled-list position selects the source DE metadata. */
+void test_write_de_data_uses_enabled_de_mapping(void)
+{
+    const uint64_t timestamp = 0x1122334455667788ULL;
+    struct de_ts_line *line = (struct de_ts_line *)test_shmti_mem[0];
+
+    test_source_ctx[0].de_data_list = test_de_data;
+    test_source_ctx[0].de_enabled_index_list[0] = 1U;
+    test_de_desc[0][0].de_id = 0xAAU;
+    test_de_desc[0][1].de_id = 0xBBU;
+    test_de_data[0].data_qword_count = 1U;
+    test_de_data[0].data = test_data;
+    test_de_data[0].timestamp = timestamp;
+    test_data[0] = 0x1111222233334444ULL;
+    test_de_status[0][1].ts_enabled = true;
+    test_de_status[0][1].curr_shmti_ctx = &test_shmti_ctx[0];
+
+    write_de_data(&test_source_ctx[0], 0U);
+
+    TEST_ASSERT_EQUAL_UINT32(0xBBU, line->id);
+    TEST_ASSERT_EQUAL_HEX32(LO32(test_data[0]), line->data_low);
+    TEST_ASSERT_EQUAL_HEX32(HI32(test_data[0]), line->data_high);
+    TEST_ASSERT_EQUAL_HEX32(LO32(timestamp), line->timestamp_low);
+    TEST_ASSERT_EQUAL_HEX32(HI32(timestamp), line->timestamp_high);
+}
+
 /* Verify telemetry can be enabled without starting an empty update timer. */
 void test_telemetry_enable_without_de_does_not_start_timer(void)
 {
@@ -462,7 +691,8 @@ void test_enable_first_de_starts_timer(void)
     status = telemetry_enable();
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    status = telemetry_enable_de_non_ts(
+    status = test_enable_de(
+        false,
         test_de_desc[0][0].de_id,
         test_shmti_info[0].shmti_id,
         &handle,
@@ -485,7 +715,8 @@ void test_enable_additional_de_does_not_restart_timer(void)
 
     status = telemetry_enable();
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
-    status = telemetry_enable_de_non_ts(
+    status = test_enable_de(
+        false,
         test_de_desc[0][0].de_id,
         test_shmti_info[0].shmti_id,
         &handle,
@@ -493,7 +724,8 @@ void test_enable_additional_de_does_not_restart_timer(void)
         &blk_ts_offset);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    status = telemetry_enable_de_non_ts(
+    status = test_enable_de(
+        false,
         test_de_desc[0][1].de_id,
         test_shmti_info[0].shmti_id,
         &handle,
@@ -503,6 +735,63 @@ void test_enable_additional_de_does_not_restart_timer(void)
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL_UINT32(2U, source_enable_count);
     TEST_ASSERT_EQUAL_UINT32(1U, alarm_start_count);
+}
+
+/* Verify source enable failure releases the allocated SHMTI region. */
+void test_enable_source_failure_rolls_back_shmti_allocation(void)
+{
+    int status;
+    telemetry_de_handle_st handle;
+    uint32_t de_offset;
+    uint32_t blk_ts_offset;
+
+    source_enable_status = FWK_E_DEVICE;
+
+    status = test_enable_de(
+        false,
+        test_de_desc[0][1].de_id,
+        test_shmti_info[0].shmti_id,
+        &handle,
+        &de_offset,
+        &blk_ts_offset);
+
+    TEST_ASSERT_EQUAL(FWK_E_DEVICE, status);
+    TEST_ASSERT_EQUAL_UINT32(1U, source_enable_count);
+    TEST_ASSERT_EQUAL_UINT32(1U, shmti_free_count);
+    TEST_ASSERT_EQUAL_UINT32(0U, test_source_ctx[0].de_enabled_count);
+    TEST_ASSERT_EQUAL_UINT32(0U, telemetry_ctx.total_de_enabled_count);
+    TEST_ASSERT_NULL(test_de_status[0][1].curr_shmti_ctx);
+}
+
+/* Verify timer start failure rolls back all enabled DE state. */
+void test_enable_timer_failure_rolls_back_enabled_de(void)
+{
+    int status;
+    telemetry_de_handle_st handle;
+    uint32_t de_offset;
+    uint32_t blk_ts_offset;
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, telemetry_enable());
+    alarm_start_status = FWK_E_DEVICE;
+
+    status = test_enable_de(
+        false,
+        test_de_desc[0][1].de_id,
+        test_shmti_info[0].shmti_id,
+        &handle,
+        &de_offset,
+        &blk_ts_offset);
+
+    TEST_ASSERT_EQUAL(FWK_E_DEVICE, status);
+    TEST_ASSERT_EQUAL_UINT32(1U, source_enable_count);
+    TEST_ASSERT_EQUAL_UINT32(1U, source_disable_count);
+    TEST_ASSERT_EQUAL_UINT32(1U, shmti_free_count);
+    TEST_ASSERT_EQUAL_UINT32(1U, alarm_start_count);
+    TEST_ASSERT_EQUAL_UINT32(0U, test_source_ctx[0].de_enabled_count);
+    TEST_ASSERT_EQUAL_UINT32(0U, telemetry_ctx.total_de_enabled_count);
+    TEST_ASSERT_NULL(test_de_status[0][1].curr_shmti_ctx);
+    TEST_ASSERT_TRUE(telemetry_ctx.telemetry_enabled);
+    TEST_ASSERT_FALSE(telemetry_ctx.is_telemetry_update_ongoing);
 }
 
 /* Verify enabling telemetry with a DE starts one periodic timer. */
@@ -533,6 +822,23 @@ void test_telemetry_enable_repeated_call_succeeds(void)
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL_UINT32(0U, alarm_start_count);
+}
+
+/* Verify configuration queries report telemetry-owned runtime state. */
+void test_get_config_reports_generic_telemetry_state(void)
+{
+    bool enabled;
+    uint32_t sampling_rate;
+
+    telemetry_ctx.telemetry_enabled = true;
+    telemetry_ctx.current_sampling_rate_msecs = TEST_DEFAULT_SAMPLING_RATE_MS;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, telemetry_get_config(&enabled, &sampling_rate));
+    TEST_ASSERT_TRUE(enabled);
+    TEST_ASSERT_EQUAL_UINT32(TEST_DEFAULT_SAMPLING_RATE_MS, sampling_rate);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, telemetry_get_config(NULL, &sampling_rate));
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, telemetry_get_config(&enabled, NULL));
 }
 
 /* Verify a timer start failure rolls back the telemetry enable state. */
@@ -694,7 +1000,7 @@ void test_disable_final_de_with_inactive_timer_does_not_stop_timer(void)
     test_de_status[0][0].curr_shmti_ctx = &test_shmti_ctx[0];
     test_de_status[0][0].shmti_de_offset = 16U;
 
-    status = telemetry_disable_de(handle);
+    status = disable_de_handle(handle);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL_UINT32(0U, alarm_stop_count);
@@ -703,6 +1009,29 @@ void test_disable_final_de_with_inactive_timer_does_not_stop_timer(void)
     TEST_ASSERT_FALSE(test_de_status[0][0].ts_enabled);
     TEST_ASSERT_NULL(test_de_status[0][0].curr_shmti_ctx);
     TEST_ASSERT_EQUAL_UINT32(0U, test_de_status[0][0].shmti_de_offset);
+}
+
+/* Verify an enabled DE missing from the source list is rejected. */
+void test_disable_de_rejects_missing_enabled_index(void)
+{
+    int status;
+    telemetry_de_handle_st handle = test_de_handle(0U, 0U);
+
+    telemetry_ctx.total_de_enabled_count = 1U;
+    test_source_ctx[0].de_enabled_count = 1U;
+    test_de_status[0][0].curr_shmti_ctx = &test_shmti_ctx[0];
+    test_de_status[0][0].shmti_de_offset = 16U;
+    test_source_de_enabled_index_list[0][0] = 1U;
+
+    status = disable_de_handle(handle);
+
+    TEST_ASSERT_EQUAL(FWK_E_STATE, status);
+    TEST_ASSERT_EQUAL_UINT32(0U, source_disable_count);
+    TEST_ASSERT_EQUAL_UINT32(0U, shmti_free_count);
+    TEST_ASSERT_EQUAL_UINT32(1U, telemetry_ctx.total_de_enabled_count);
+    TEST_ASSERT_EQUAL_UINT32(1U, test_source_ctx[0].de_enabled_count);
+    TEST_ASSERT_EQUAL_PTR(
+        &test_shmti_ctx[0], test_de_status[0][0].curr_shmti_ctx);
 }
 
 /* Verify disabling the final active DE stops periodic updates. */
@@ -717,7 +1046,7 @@ void test_disable_final_de_with_active_timer_stops_timer(void)
     test_de_status[0][0].curr_shmti_ctx = &test_shmti_ctx[0];
     test_de_status[0][0].shmti_de_offset = 16U;
 
-    status = telemetry_disable_de(handle);
+    status = disable_de_handle(handle);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL_UINT32(1U, alarm_stop_count);
@@ -736,11 +1065,34 @@ void test_disable_non_final_de_keeps_timer_running(void)
     test_de_status[0][0].curr_shmti_ctx = &test_shmti_ctx[0];
     test_de_status[0][0].shmti_de_offset = 16U;
 
-    status = telemetry_disable_de(handle);
+    status = disable_de_handle(handle);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL_UINT32(0U, alarm_stop_count);
     TEST_ASSERT_TRUE(telemetry_ctx.is_telemetry_update_ongoing);
+}
+
+/* Verify collection follows the enabled list after an entry is removed. */
+void test_write_de_data_uses_compacted_enabled_de_mapping(void)
+{
+    struct de_non_ts_line *line =
+        (struct de_non_ts_line *)&test_shmti_mem[0][16];
+
+    telemetry_ctx.total_de_enabled_count = 2U;
+    test_source_ctx[0].de_enabled_count = 2U;
+    test_source_ctx[0].de_data_list = test_de_data;
+    test_source_ctx[0].de_enabled_index_list[0] = 0U;
+    test_source_ctx[0].de_enabled_index_list[1] = 1U;
+    test_de_status[0][1].curr_shmti_ctx = &test_shmti_ctx[0];
+    test_de_status[0][1].shmti_de_offset = 16U;
+
+    remove_enabled_de(&test_source_ctx[0], 0U, &test_de_status[0][0]);
+    write_de_data(&test_source_ctx[0], 0U);
+
+    TEST_ASSERT_EQUAL_UINT32(1U, test_source_ctx[0].de_enabled_count);
+    TEST_ASSERT_EQUAL_UINT32(1U, test_source_de_enabled_index_list[0][0]);
+    TEST_ASSERT_EQUAL_UINT32(test_de_desc[0][1].de_id, line->id);
+    TEST_ASSERT_EQUAL_HEX32(LO32(test_data[0]), line->data_low);
 }
 
 /* Verify a final-DE timer-stop failure leaves the DE unchanged for retry. */
@@ -756,7 +1108,7 @@ void test_disable_final_de_timer_stop_failure_preserves_de_state(void)
     test_de_status[0][0].shmti_de_offset = 16U;
     alarm_stop_status = FWK_E_DEVICE;
 
-    status = telemetry_disable_de(handle);
+    status = disable_de_handle(handle);
 
     TEST_ASSERT_EQUAL(FWK_E_DEVICE, status);
     TEST_ASSERT_EQUAL_UINT32(1U, alarm_stop_count);
@@ -783,11 +1135,11 @@ void test_disable_final_de_retries_after_timer_stop_failure(void)
     test_de_status[0][0].shmti_de_offset = 16U;
     alarm_stop_status = FWK_E_DEVICE;
 
-    status = telemetry_disable_de(handle);
+    status = disable_de_handle(handle);
     TEST_ASSERT_EQUAL(FWK_E_DEVICE, status);
 
     alarm_stop_status = FWK_SUCCESS;
-    status = telemetry_disable_de(handle);
+    status = disable_de_handle(handle);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL_UINT32(2U, alarm_stop_count);
@@ -814,7 +1166,7 @@ void test_disable_final_de_source_failure_restores_timer(void)
     test_de_status[0][0].shmti_de_offset = 16U;
     source_disable_status = FWK_E_DEVICE;
 
-    status = telemetry_disable_de(handle);
+    status = disable_de_handle(handle);
 
     TEST_ASSERT_EQUAL(FWK_E_DEVICE, status);
     TEST_ASSERT_EQUAL_UINT32(1U, alarm_stop_count);
@@ -840,7 +1192,7 @@ void test_disable_final_de_shmti_failure_restores_source_and_timer(void)
     test_de_status[0][0].shmti_de_offset = 16U;
     shmti_free_status = FWK_E_DEVICE;
 
-    status = telemetry_disable_de(handle);
+    status = disable_de_handle(handle);
 
     TEST_ASSERT_EQUAL(FWK_E_DEVICE, status);
     TEST_ASSERT_EQUAL_UINT32(1U, alarm_stop_count);
@@ -870,7 +1222,7 @@ void test_disable_final_de_source_restore_failure_reports_state_error(void)
     shmti_free_status = FWK_E_DEVICE;
     source_enable_status = FWK_E_DEVICE;
 
-    status = telemetry_disable_de(handle);
+    status = disable_de_handle(handle);
 
     TEST_ASSERT_EQUAL(FWK_E_STATE, status);
     TEST_ASSERT_EQUAL_UINT32(1U, alarm_stop_count);
@@ -901,7 +1253,7 @@ void test_disable_final_de_timer_restore_failure_reports_state_error(void)
     source_disable_status = FWK_E_DEVICE;
     alarm_start_status = FWK_E_DEVICE;
 
-    status = telemetry_disable_de(handle);
+    status = disable_de_handle(handle);
 
     TEST_ASSERT_EQUAL(FWK_E_STATE, status);
     TEST_ASSERT_EQUAL_UINT32(1U, alarm_stop_count);
@@ -928,7 +1280,7 @@ void test_disable_non_final_de_shmti_failure_restores_source(void)
     test_de_status[0][0].shmti_de_offset = 16U;
     shmti_free_status = FWK_E_DEVICE;
 
-    status = telemetry_disable_de(handle);
+    status = disable_de_handle(handle);
 
     TEST_ASSERT_EQUAL(FWK_E_DEVICE, status);
     TEST_ASSERT_EQUAL_UINT32(0U, alarm_stop_count);
@@ -951,7 +1303,8 @@ void test_configure_and_disable_de_while_telemetry_disabled(void)
     uint32_t de_offset;
     uint32_t blk_ts_offset;
 
-    status = telemetry_enable_de_non_ts(
+    status = test_enable_de(
+        false,
         test_de_desc[0][0].de_id,
         test_shmti_info[0].shmti_id,
         &handle,
@@ -959,7 +1312,7 @@ void test_configure_and_disable_de_while_telemetry_disabled(void)
         &blk_ts_offset);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    status = telemetry_disable_de(handle);
+    status = disable_de_handle(handle);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL_UINT32(0U, alarm_start_count);
@@ -1085,6 +1438,7 @@ void test_telemetry_reset_clears_all_runtime_state(void)
         test_source_ctx[source_idx].de_enabled_count = TEST_DE_COUNT;
         test_source_ctx[source_idx].is_data_updated = true;
         for (de_idx = 0U; de_idx < TEST_DE_COUNT; ++de_idx) {
+            test_source_de_enabled_index_list[source_idx][de_idx] = de_idx;
             test_de_status[source_idx][de_idx].ts_enabled = true;
             test_de_status[source_idx][de_idx].curr_shmti_ctx =
                 &test_shmti_ctx[de_idx];
@@ -1157,7 +1511,8 @@ void test_telemetry_can_be_reconfigured_after_reset(void)
     status = telemetry_reset();
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    status = telemetry_enable_de_non_ts(
+    status = test_enable_de(
+        false,
         test_de_desc[0][0].de_id,
         test_shmti_info[0].shmti_id,
         &handle,
@@ -1241,20 +1596,350 @@ void test_telemetry_reset_propagates_shmti_verify_failure(void)
     TEST_ASSERT_TRUE(test_source_ctx[0].is_data_updated);
 }
 
-/* Verify DE identifiers are validated against every registered source. */
-void test_is_de_id_valid_checks_registered_sources(void)
+/* Verify enabled DE queries flatten source lists in configuration order. */
+void test_enabled_de_queries_report_source_configuration_order(void)
 {
-    TEST_ASSERT_TRUE(telemetry_is_de_id_valid(test_de_desc[0][0].de_id));
-    TEST_ASSERT_TRUE(telemetry_is_de_id_valid(test_de_desc[1][1].de_id));
-    TEST_ASSERT_FALSE(telemetry_is_de_id_valid(0U));
-    TEST_ASSERT_FALSE(
-        telemetry_is_de_id_valid(TEST_SOURCE_COUNT * TEST_DE_COUNT + 1U));
+    uint32_t count;
+    struct mod_telemetry_de_status status;
+
+    test_source_de_enabled_index_list[0][0] = 1U;
+    test_source_de_enabled_index_list[1][0] = 0U;
+    test_source_ctx[0].de_enabled_count = 1U;
+    test_source_ctx[1].de_enabled_count = 1U;
+    telemetry_ctx.total_de_enabled_count = 2U;
+    test_de_status[1][0].ts_enabled = true;
+    test_de_status[1][0].curr_shmti_ctx = &test_shmti_ctx[1];
+    test_de_status[1][0].shmti_de_offset = 16U;
+    test_de_status[0][1].curr_shmti_ctx = &test_shmti_ctx[0];
+    test_de_status[0][1].shmti_de_offset = 32U;
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, telemetry_get_enabled_de_count(&count));
+    TEST_ASSERT_EQUAL_UINT32(2U, count);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, telemetry_get_enabled_de(0U, &status));
+    TEST_ASSERT_EQUAL_UINT32(test_de_desc[0][1].de_id, status.de_id);
+    TEST_ASSERT_FALSE(status.ts_enabled);
+    TEST_ASSERT_EQUAL_UINT32(test_shmti_info[0].shmti_id, status.shmti_id);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, telemetry_get_enabled_de(1U, &status));
+    TEST_ASSERT_EQUAL_UINT32(test_de_desc[1][0].de_id, status.de_id);
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, telemetry_get_enabled_de(2U, &status));
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, telemetry_get_enabled_de(0U, NULL));
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, telemetry_get_enabled_de_count(NULL));
+}
+
+void test_find_source_enabled_de_index_reports_source_list_position(void)
+{
+    uint32_t enabled_de_index;
+
+    test_source_de_enabled_index_list[0][0] = 1U;
+    test_source_ctx[0].de_enabled_count = 1U;
+
+    TEST_ASSERT_TRUE(find_source_enabled_de_index(
+        &test_source_ctx[0], 1U, &enabled_de_index));
+    TEST_ASSERT_EQUAL_UINT32(0U, enabled_de_index);
+    TEST_ASSERT_FALSE(find_source_enabled_de_index(
+        &test_source_ctx[0], 0U, &enabled_de_index));
+}
+
+void test_enable_disable_and_reenable_preserve_per_source_order(void)
+{
+    telemetry_de_handle_st first;
+    telemetry_de_handle_st middle;
+    telemetry_de_handle_st last;
+    telemetry_de_handle_st reenabled;
+    uint32_t de_offset;
+    uint32_t blk_ts_offset;
+    struct mod_telemetry_de_status status;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        test_enable_de(
+            false,
+            test_de_desc[0][1].de_id,
+            test_shmti_info[0].shmti_id,
+            &first,
+            &de_offset,
+            &blk_ts_offset));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        test_enable_de(
+            false,
+            test_de_desc[1][0].de_id,
+            test_shmti_info[1].shmti_id,
+            &middle,
+            &de_offset,
+            &blk_ts_offset));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        test_enable_de(
+            false,
+            test_de_desc[0][0].de_id,
+            test_shmti_info[0].shmti_id,
+            &last,
+            &de_offset,
+            &blk_ts_offset));
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, telemetry_get_enabled_de(0U, &status));
+    TEST_ASSERT_EQUAL_UINT32(test_de_desc[0][1].de_id, status.de_id);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, telemetry_get_enabled_de(1U, &status));
+    TEST_ASSERT_EQUAL_UINT32(test_de_desc[0][0].de_id, status.de_id);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, telemetry_get_enabled_de(2U, &status));
+    TEST_ASSERT_EQUAL_UINT32(test_de_desc[1][0].de_id, status.de_id);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, disable_de_handle(middle));
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, telemetry_get_enabled_de(1U, &status));
+    TEST_ASSERT_EQUAL_UINT32(test_de_desc[0][0].de_id, status.de_id);
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        test_enable_de(
+            false,
+            test_de_desc[1][0].de_id,
+            test_shmti_info[1].shmti_id,
+            &reenabled,
+            &de_offset,
+            &blk_ts_offset));
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, telemetry_get_enabled_de(2U, &status));
+    TEST_ASSERT_EQUAL_UINT32(test_de_desc[1][0].de_id, status.de_id);
+}
+
+void test_enable_rejects_generic_capacity_before_source_enable(void)
+{
+    struct mod_telemetry_config config = test_config;
+    telemetry_de_handle_st handle;
+    uint32_t de_offset;
+    uint32_t blk_ts_offset;
+
+    config.max_enabled_de_count = 1U;
+    telemetry_ctx.config = &config;
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        test_enable_de(
+            false,
+            test_de_desc[0][0].de_id,
+            test_shmti_info[0].shmti_id,
+            &handle,
+            &de_offset,
+            &blk_ts_offset));
+    TEST_ASSERT_EQUAL(
+        FWK_E_RANGE,
+        test_enable_de(
+            false,
+            test_de_desc[0][1].de_id,
+            test_shmti_info[0].shmti_id,
+            &handle,
+            &de_offset,
+            &blk_ts_offset));
+    TEST_ASSERT_EQUAL_UINT32(1U, source_enable_count);
+}
+
+void test_enable_and_disable_support_source_without_activation_hooks(void)
+{
+    telemetry_de_handle_st de_handle;
+    uint32_t blk_ts_offset;
+    uint32_t shmti_de_offset;
+
+    test_source_ctx[0].api = &test_source_api_without_activation_hooks;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        test_enable_de(
+            false,
+            test_de_desc[0][0].de_id,
+            test_shmti_info[0].shmti_id,
+            &de_handle,
+            &shmti_de_offset,
+            &blk_ts_offset));
+    TEST_ASSERT_EQUAL_UINT32(0U, source_enable_count);
+    TEST_ASSERT_EQUAL_UINT32(1U, test_source_ctx[0].de_enabled_count);
+    TEST_ASSERT_EQUAL_UINT32(0U, test_source_ctx[0].de_enabled_index_list[0]);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, disable_de_handle(de_handle));
+    TEST_ASSERT_EQUAL_UINT32(0U, source_disable_count);
+    TEST_ASSERT_EQUAL_UINT32(0U, test_source_ctx[0].de_enabled_count);
+}
+
+void test_de_id_api_rejects_duplicate_enable(void)
+{
+    uint32_t blk_ts_offset;
+    uint32_t de_id = test_de_desc[0][0].de_id;
+    uint32_t shmti_de_offset;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        telemetry_enable_de(
+            de_id,
+            test_shmti_info[0].shmti_id,
+            false,
+            &shmti_de_offset,
+            &blk_ts_offset));
+    TEST_ASSERT_EQUAL_UINT32(1U, source_enable_count);
+
+    TEST_ASSERT_EQUAL(
+        FWK_E_STATE,
+        telemetry_enable_de(
+            de_id,
+            test_shmti_info[0].shmti_id,
+            false,
+            &shmti_de_offset,
+            &blk_ts_offset));
+    TEST_ASSERT_EQUAL_UINT32(1U, source_enable_count);
+    TEST_ASSERT_EQUAL(
+        FWK_E_STATE,
+        telemetry_enable_de(
+            de_id,
+            test_shmti_info[0].shmti_id,
+            true,
+            &shmti_de_offset,
+            &blk_ts_offset));
+    TEST_ASSERT_EQUAL_UINT32(1U, source_enable_count);
+}
+
+void test_enable_event_rejects_duplicate_enable(void)
+{
+    telemetry_de_handle_st first_handle;
+    telemetry_de_handle_st duplicate_handle;
+    uint32_t first_de_offset;
+    uint32_t duplicate_de_offset;
+    uint32_t blk_ts_offset;
+    uint32_t de_id = test_de_desc[0][0].de_id;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        test_enable_de(
+            false,
+            de_id,
+            test_shmti_info[0].shmti_id,
+            &first_handle,
+            &first_de_offset,
+            &blk_ts_offset));
+    TEST_ASSERT_EQUAL(
+        FWK_E_STATE,
+        test_enable_de(
+            false,
+            de_id,
+            test_shmti_info[0].shmti_id,
+            &duplicate_handle,
+            &duplicate_de_offset,
+            &blk_ts_offset));
+    TEST_ASSERT_EQUAL_UINT32(1U, source_enable_count);
+    TEST_ASSERT_EQUAL_UINT32(1U, telemetry_ctx.total_de_enabled_count);
+
+    TEST_ASSERT_EQUAL(
+        FWK_E_STATE,
+        test_enable_de(
+            true,
+            de_id,
+            test_shmti_info[0].shmti_id,
+            &duplicate_handle,
+            &duplicate_de_offset,
+            &blk_ts_offset));
+    TEST_ASSERT_EQUAL_UINT32(1U, source_enable_count);
+    TEST_ASSERT_EQUAL_UINT32(1U, telemetry_ctx.total_de_enabled_count);
+}
+
+void test_disable_by_id_requires_enabled_de(void)
+{
+    uint32_t blk_ts_offset;
+    uint32_t de_id = test_de_desc[1][1].de_id;
+    uint32_t shmti_de_offset;
+
+    TEST_ASSERT_EQUAL(FWK_E_STATE, scmi_protocol_support_api.disable_de(de_id));
+    TEST_ASSERT_EQUAL_UINT32(0U, source_disable_count);
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        telemetry_enable_de(
+            de_id,
+            test_shmti_info[1].shmti_id,
+            false,
+            &shmti_de_offset,
+            &blk_ts_offset));
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, scmi_protocol_support_api.disable_de(de_id));
+    TEST_ASSERT_EQUAL_UINT32(1U, source_disable_count);
+    TEST_ASSERT_EQUAL(FWK_E_STATE, scmi_protocol_support_api.disable_de(de_id));
+    TEST_ASSERT_EQUAL_UINT32(1U, source_disable_count);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, scmi_protocol_support_api.disable_de(0U));
+}
+
+void test_get_de_status_distinguishes_enabled_state(void)
+{
+    bool enabled;
+    struct mod_telemetry_de_status status;
+    uint32_t blk_ts_offset;
+    uint32_t de_id = test_de_desc[0][0].de_id;
+    uint32_t shmti_de_offset;
+
+    memset(&status, 0xA5, sizeof(status));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        scmi_protocol_support_api.get_de_status(de_id, &enabled, &status));
+    TEST_ASSERT_FALSE(enabled);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0U, &status, sizeof(status));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        telemetry_enable_de(
+            de_id,
+            test_shmti_info[0].shmti_id,
+            true,
+            &shmti_de_offset,
+            &blk_ts_offset));
+    memset(&status, 0, sizeof(status));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        scmi_protocol_support_api.get_de_status(de_id, &enabled, &status));
+    TEST_ASSERT_TRUE(enabled);
+    TEST_ASSERT_EQUAL_UINT32(de_id, status.de_id);
+    TEST_ASSERT_TRUE(status.ts_enabled);
+    TEST_ASSERT_EQUAL_UINT32(test_shmti_info[0].shmti_id, status.shmti_id);
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM,
+        scmi_protocol_support_api.get_de_status(0U, &enabled, &status));
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM,
+        scmi_protocol_support_api.get_de_status(de_id, NULL, &status));
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM,
+        scmi_protocol_support_api.get_de_status(de_id, &enabled, NULL));
+}
+
+void test_protocol_api_disable_all_clears_per_source_enabled_lists(void)
+{
+    struct mod_telemetry_de_status status;
+    uint32_t blk_ts_offset;
+    uint32_t count;
+    uint32_t shmti_de_offset;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        telemetry_enable_de(
+            test_de_desc[0][1].de_id,
+            test_shmti_info[0].shmti_id,
+            false,
+            &shmti_de_offset,
+            &blk_ts_offset));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        telemetry_enable_de(
+            test_de_desc[1][0].de_id,
+            test_shmti_info[1].shmti_id,
+            true,
+            &shmti_de_offset,
+            &blk_ts_offset));
+
+    TEST_ASSERT_NOT_NULL(scmi_protocol_support_api.disable_all_de);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, scmi_protocol_support_api.disable_all_de());
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, telemetry_get_enabled_de_count(&count));
+    TEST_ASSERT_EQUAL_UINT32(0U, count);
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, telemetry_get_enabled_de(0U, &status));
 }
 
 int main(void)
 {
     UNITY_BEGIN();
 
+    RUN_TEST(test_telemetry_init_rejects_zero_enabled_de_capacity);
+    RUN_TEST(test_get_de_desc_routes_indexes_across_sources);
+    RUN_TEST(test_telemetry_start_zero_initializes_de_status_list);
     RUN_TEST(test_write_de_metadata_marks_all_multiline_de_lines_timestamped);
     RUN_TEST(test_write_de_metadata_rounds_partial_payload_to_next_line);
     RUN_TEST(
@@ -1262,11 +1947,15 @@ int main(void)
     RUN_TEST(
         test_enable_line_ts_partial_de_allocates_complete_timestamped_lines);
     RUN_TEST(test_write_de_data_repeats_timestamp_for_multiline_de);
+    RUN_TEST(test_write_de_data_uses_enabled_de_mapping);
     RUN_TEST(test_telemetry_enable_without_de_does_not_start_timer);
     RUN_TEST(test_enable_first_de_starts_timer);
     RUN_TEST(test_enable_additional_de_does_not_restart_timer);
+    RUN_TEST(test_enable_source_failure_rolls_back_shmti_allocation);
+    RUN_TEST(test_enable_timer_failure_rolls_back_enabled_de);
     RUN_TEST(test_telemetry_enable_with_de_starts_timer);
     RUN_TEST(test_telemetry_enable_repeated_call_succeeds);
+    RUN_TEST(test_get_config_reports_generic_telemetry_state);
     RUN_TEST(test_telemetry_enable_propagates_timer_start_failure);
     RUN_TEST(test_start_telemetry_update_rejects_invalid_state);
     RUN_TEST(test_timer_callback_queues_update_event);
@@ -1274,9 +1963,12 @@ int main(void)
     RUN_TEST(test_timer_callback_clears_pending_on_queue_failure);
     RUN_TEST(test_update_event_exits_after_telemetry_stop);
     RUN_TEST(test_update_event_collects_data_and_writes_shmti);
+    RUN_TEST(test_update_uses_each_source_enabled_de_index_list);
     RUN_TEST(test_disable_final_de_with_inactive_timer_does_not_stop_timer);
+    RUN_TEST(test_disable_de_rejects_missing_enabled_index);
     RUN_TEST(test_disable_final_de_with_active_timer_stops_timer);
     RUN_TEST(test_disable_non_final_de_keeps_timer_running);
+    RUN_TEST(test_write_de_data_uses_compacted_enabled_de_mapping);
     RUN_TEST(test_disable_final_de_timer_stop_failure_preserves_de_state);
     RUN_TEST(test_disable_final_de_retries_after_timer_stop_failure);
     RUN_TEST(test_disable_final_de_source_failure_restores_timer);
@@ -1297,7 +1989,16 @@ int main(void)
     RUN_TEST(test_telemetry_reset_propagates_timer_stop_failure);
     RUN_TEST(test_telemetry_reset_propagates_source_disable_failure);
     RUN_TEST(test_telemetry_reset_propagates_shmti_verify_failure);
-    RUN_TEST(test_is_de_id_valid_checks_registered_sources);
+    RUN_TEST(test_enabled_de_queries_report_source_configuration_order);
+    RUN_TEST(test_find_source_enabled_de_index_reports_source_list_position);
+    RUN_TEST(test_enable_disable_and_reenable_preserve_per_source_order);
+    RUN_TEST(test_enable_rejects_generic_capacity_before_source_enable);
+    RUN_TEST(test_enable_and_disable_support_source_without_activation_hooks);
+    RUN_TEST(test_de_id_api_rejects_duplicate_enable);
+    RUN_TEST(test_enable_event_rejects_duplicate_enable);
+    RUN_TEST(test_disable_by_id_requires_enabled_de);
+    RUN_TEST(test_get_de_status_distinguishes_enabled_state);
+    RUN_TEST(test_protocol_api_disable_all_clears_per_source_enabled_lists);
 
     return UNITY_END();
 }
