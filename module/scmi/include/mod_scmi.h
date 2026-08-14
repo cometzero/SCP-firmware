@@ -684,6 +684,30 @@ struct mod_scmi_from_protocol_api {
     int (*respond)(fwk_id_t service_id, const void *payload, size_t size);
 
     /*!
+     * \brief Send a delayed response for the request retained by a service.
+     *
+     * \details The delayed response uses the token, protocol identifier, and
+     *      message identifier retained in the current request context of
+     *      `service_id`. The retained context must not be replaced by another
+     *      request before this function is called.
+     *
+     * \param service_id Identifier of the original A2P service.
+     * \param payload Payload data to transmit.
+     * \param size Size of the payload in bytes.
+     *
+     * \retval ::FWK_SUCCESS The operation succeeded.
+     * \retval ::FWK_E_PARAM The service identifier is `FWK_ID_NONE`.
+     * \retval ::FWK_E_INIT The A2P or P2A service context is not initialized.
+     * \retval ::FWK_E_SUPPORT No P2A service is configured or available.
+     * \retval ::FWK_E_BUSY The previous P2A message has not been read.
+     * \return One of the standard error codes returned by the transport.
+     */
+    int (*delayed_response)(
+        fwk_id_t service_id,
+        const void *payload,
+        size_t size);
+
+    /*!
      * \brief Validate received protocol message.
      *
      * \param protocol_id Protocol identifier.

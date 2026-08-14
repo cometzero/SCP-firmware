@@ -251,6 +251,7 @@ int domain_attributes_handler_valid_param_respond_callback(
             0U,
         (uint32_t)fast_channels,
         0U,
+        0U,
         0U);
 
     TEST_ASSERT_EQUAL(expected_attributes, return_values->attributes);

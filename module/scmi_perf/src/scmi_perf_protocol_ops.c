@@ -219,6 +219,18 @@ static struct scmi_perf_protocol_ctx {
 
 } perf_prot_ctx;
 
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+struct scmi_perf_qos_config_set_event_params {
+    uint32_t domain_id;
+    bool ignore_delayed_response;
+};
+
+_Static_assert(
+    sizeof(struct scmi_perf_qos_config_set_event_params) <=
+        FWK_EVENT_PARAMETERS_SIZE,
+    "QoS CONFIG_SET event parameters exceed the framework limit");
+#endif
+
 /* This identifier is either:
  * - the element type version of the one built by the perf-plugins-handler
  *      (sub-element type)
@@ -387,6 +399,10 @@ static int scmi_perf_domain_attributes_handler(
     const char *domain_name;
     struct mod_dvfs_opp opp;
     struct scmi_perf_domain_ctx *domain_ctx;
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    const struct mod_scmi_perf_domain_config *domain_config;
+    struct mod_qos_domain_attributes qos_attributes;
+#endif
     struct scmi_perf_domain_attributes_p2a return_values = {
         .status = (int32_t)SCMI_GENERIC_ERROR,
     };
@@ -397,6 +413,7 @@ static int scmi_perf_domain_attributes_handler(
     bool set_levels = false;
     bool set_limits = false;
     bool level_indexing = false;
+    bool async_qos_config = false;
     size_t sustained_perf_level;
 
     struct mod_scmi_perf_ctx *scmi_perf_ctx = perf_prot_ctx.scmi_perf_ctx;
@@ -417,6 +434,27 @@ static int scmi_perf_domain_attributes_handler(
     if (status != FWK_SUCCESS) {
         goto exit;
     }
+
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    domain_config = &(*scmi_perf_ctx->config->domains)[parameters->domain_id];
+
+    if (perf_prot_ctx.agent_version[agent_id] >=
+        SCMI_PROTOCOL_VERSION_PERF_V4_1) {
+        if (scmi_perf_ctx->qos_domain_discovery_api == NULL) {
+            goto exit;
+        }
+
+        if (fwk_id_is_type(domain_config->qos_domain_id, FWK_ID_TYPE_ELEMENT)) {
+            status = scmi_perf_ctx->qos_domain_discovery_api->get_attributes(
+                domain_config->qos_domain_id, &qos_attributes);
+            if (status != FWK_SUCCESS) {
+                goto exit;
+            }
+
+            async_qos_config = qos_attributes.async_qos_config_support;
+        }
+    }
+#endif
 
 #ifndef BUILD_HAS_MOD_RESOURCE_PERMS
     permissions = ((uint32_t)MOD_SCMI_PERF_PERMS_SET_LIMITS) |
@@ -492,7 +530,8 @@ static int scmi_perf_domain_attributes_handler(
             (uint32_t)set_limits,
             (uint32_t)fast_channels,
             (uint32_t)extended_domain,
-            (uint32_t)level_indexing),
+            (uint32_t)level_indexing,
+            (uint32_t)async_qos_config),
         .rate_limit = 0, /* Unsupported */
         .sustained_freq = opp.frequency,
         .sustained_perf_level = (uint32_t)sustained_perf_level,
@@ -1484,33 +1523,6 @@ exit:
         service_id, &return_values, response_size);
 }
 
-static uint32_t scmi_perf_qos_config_effective_reset_flag(uint32_t flags)
-{
-    if ((flags & SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG) != 0U) {
-        return SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG;
-    }
-
-    if ((flags & SCMI_PERF_QOS_CONFIG_SIBLING_RESET_FLAG) != 0U) {
-        return SCMI_PERF_QOS_CONFIG_SIBLING_RESET_FLAG;
-    }
-
-    return flags & SCMI_PERF_QOS_CONFIG_DOMAIN_RESET_FLAG;
-}
-
-static enum mod_scmi_perf_qos_reset_scope scmi_perf_qos_reset_scope(
-    uint32_t reset_flag)
-{
-    if (reset_flag == SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG) {
-        return MOD_SCMI_PERF_QOS_RESET_SCOPE_PLATFORM;
-    }
-
-    if (reset_flag == SCMI_PERF_QOS_CONFIG_SIBLING_RESET_FLAG) {
-        return MOD_SCMI_PERF_QOS_RESET_SCOPE_SIBLING;
-    }
-
-    return MOD_SCMI_PERF_QOS_RESET_SCOPE_DOMAIN;
-}
-
 static int scmi_perf_qos_config_set_handler(
     fwk_id_t service_id,
     const uint32_t *payload)
@@ -1523,11 +1535,15 @@ static int scmi_perf_qos_config_set_handler(
     const struct scmi_perf_qos_config_set_a2p *parameters;
     const struct mod_scmi_perf_domain_config *domain_config;
     unsigned int agent_id;
-    uint32_t capability;
-    uint32_t flags;
-    uint32_t reset_flags;
-    uint32_t reset_flag;
+    struct fwk_event event = {
+        .target_id = fwk_module_id_scmi_perf,
+        .id = FWK_ID_EVENT_INIT(
+            FWK_MODULE_IDX_SCMI_PERF,
+            SCMI_PERF_EVENT_IDX_QOS_CONFIG_SET_REQUEST),
+    };
+    struct scmi_perf_qos_config_set_event_params *event_params;
     fwk_id_t qos_domain_id = FWK_ID_NONE;
+    bool asynchronous;
     int status;
 
     parameters = (const struct scmi_perf_qos_config_set_a2p *)payload;
@@ -1551,56 +1567,53 @@ static int scmi_perf_qos_config_set_handler(
         goto exit;
     }
 
-    flags = parameters->flags;
-    if ((flags & ~SCMI_PERF_QOS_CONFIG_VALID_FLAGS) != 0U) {
-        return_values.status = (int32_t)SCMI_INVALID_PARAMETERS;
-        goto exit;
-    }
+    asynchronous = (parameters->flags & SCMI_PERF_QOS_CONFIG_ASYNC_FLAG) != 0U;
 
-    reset_flags = flags & SCMI_PERF_QOS_CONFIG_RESET_FLAGS;
-    reset_flag = scmi_perf_qos_config_effective_reset_flag(reset_flags);
-
-    /* Validate the requested Performance domain identifier. */
-    if ((reset_flag != SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG) &&
-        (parameters->domain_id >= scmi_perf_ctx->domain_count)) {
-        return_values.status = (int32_t)SCMI_NOT_FOUND;
-        goto exit;
-    }
-
-    capability = parameters->capability;
-
-    if (reset_flag != SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG) {
-        domain_config =
-            &(*scmi_perf_ctx->config->domains)[parameters->domain_id];
-
-        /* Verify that the Performance domain is associated with a QoS domain. */
-        if (!fwk_id_is_type(
-                domain_config->qos_domain_id, FWK_ID_TYPE_ELEMENT)) {
-            return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
+    /* Platform reset ignores the input domain identifier. */
+    if ((parameters->flags & SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG) == 0U) {
+        if (parameters->domain_id >= scmi_perf_ctx->domain_count) {
+            return_values.status = (int32_t)SCMI_NOT_FOUND;
             goto exit;
         }
 
+        domain_config =
+            &(*scmi_perf_ctx->config->domains)[parameters->domain_id];
         qos_domain_id = domain_config->qos_domain_id;
+        if (!fwk_id_is_type(qos_domain_id, FWK_ID_TYPE_ELEMENT)) {
+            return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
+            goto exit;
+        }
     }
 
-    if ((flags & SCMI_PERF_QOS_CONFIG_ASYNC_FLAG) != 0U) {
-        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
+    event_params = (struct scmi_perf_qos_config_set_event_params *)event.params;
+    *event_params = (struct scmi_perf_qos_config_set_event_params){
+        .domain_id = parameters->domain_id,
+        .ignore_delayed_response =
+            (parameters->flags &
+             SCMI_PERF_QOS_CONFIG_IGNORE_DELAYED_RESP_FLAG) != 0U,
+    };
+
+    status = scmi_perf_ctx->qos_domain_configuration_api->set_config(
+        qos_domain_id,
+        agent_id,
+        parameters->capability,
+        parameters->qos_value,
+        parameters->flags,
+        asynchronous ? &event : NULL);
+
+    if (status == FWK_E_BUSY) {
+        return_values.status = (int32_t)SCMI_BUSY;
         goto exit;
-    }
-
-    if (reset_flag == 0U) {
-        status = scmi_perf_ctx->qos_domain_configuration_api->set_config(
-            qos_domain_id, agent_id, capability, parameters->qos_value);
-    } else {
-        status = scmi_perf_ctx->qos_domain_configuration_api->reset_config(
-            qos_domain_id,
-            agent_id,
-            capability,
-            scmi_perf_qos_reset_scope(reset_flag));
     }
 
     if (status == FWK_E_SUPPORT) {
         return_values.status = (int32_t)SCMI_NOT_FOUND;
+        goto exit;
+    }
+
+    if ((status == FWK_E_STATE) &&
+        ((parameters->flags & SCMI_PERF_QOS_CONFIG_ASYNC_FLAG) != 0U)) {
+        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
         goto exit;
     }
 
@@ -1615,10 +1628,66 @@ static int scmi_perf_qos_config_set_handler(
     }
 
     return_values.status = (int32_t)SCMI_SUCCESS;
-
 exit:
     return scmi_perf_ctx->scmi_api->respond(
         service_id, &return_values, sizeof(return_values));
+}
+
+static uint32_t scmi_perf_qos_config_completion_flags(
+    enum mod_qos_domain_config_operation operation)
+{
+    switch (operation) {
+    case MOD_QOS_DOMAIN_CONFIG_RESET_DOMAIN:
+        return SCMI_PERF_QOS_CONFIG_DOMAIN_RESET_FLAG;
+    case MOD_QOS_DOMAIN_CONFIG_RESET_SIBLING:
+        return SCMI_PERF_QOS_CONFIG_SIBLING_RESET_FLAG;
+    case MOD_QOS_DOMAIN_CONFIG_RESET_PLATFORM:
+        return SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG;
+    default:
+        return 0U;
+    }
+}
+
+static int scmi_perf_qos_config_set_complete(
+    fwk_id_t service_id,
+    const struct scmi_perf_qos_config_set_event_params *event_params,
+    int qos_status,
+    const struct mod_qos_domain_config_result *result)
+{
+    int status;
+    uint32_t completion_flags;
+    struct scmi_perf_qos_config_complete_p2a {
+        int32_t status;
+        uint32_t domain_id;
+        uint32_t capability;
+        uint32_t flags;
+        uint32_t qos_value;
+    } return_values;
+
+    completion_flags = scmi_perf_qos_config_completion_flags(result->operation);
+
+    return_values = (struct scmi_perf_qos_config_complete_p2a){
+        .status = (qos_status == FWK_SUCCESS) ? (int32_t)SCMI_SUCCESS :
+            (qos_status == FWK_E_SUPPORT)     ? (int32_t)SCMI_NOT_FOUND :
+            (qos_status == FWK_E_RANGE) ? (int32_t)SCMI_INVALID_PARAMETERS :
+                                          (int32_t)SCMI_GENERIC_ERROR,
+        .domain_id =
+            (result->operation == MOD_QOS_DOMAIN_CONFIG_RESET_PLATFORM) ?
+            UINT32_MAX :
+            event_params->domain_id,
+        .capability = result->capability,
+        .flags = completion_flags,
+        .qos_value = result->qos_value,
+    };
+
+    if (!event_params->ignore_delayed_response) {
+        status = perf_prot_ctx.scmi_perf_ctx->scmi_api->delayed_response(
+            service_id, &return_values, sizeof(return_values));
+    } else {
+        status = FWK_SUCCESS;
+    }
+
+    return status;
 }
 #endif
 
@@ -2151,6 +2220,24 @@ static int process_request_event(const struct fwk_event *event)
     struct mod_dvfs_opp opp;
     size_t ret_level;
     unsigned int agent_id;
+
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    if (fwk_id_get_event_idx(event->id) ==
+        SCMI_PERF_EVENT_IDX_QOS_CONFIG_SET_REQUEST) {
+        struct mod_qos_domain_config_result result;
+        const struct scmi_perf_qos_config_set_event_params *event_params =
+            (const struct scmi_perf_qos_config_set_event_params *)event->params;
+
+        status = perf_prot_ctx.scmi_perf_ctx->qos_domain_configuration_api
+                     ->execute_config(&result);
+        if (status == FWK_E_PARAM) {
+            return status;
+        }
+
+        return scmi_perf_qos_config_set_complete(
+            event->source_id, event_params, status, &result);
+    }
+#endif
 
     /* request event to DVFS HAL */
     if (fwk_id_is_equal(event->id, scmi_perf_get_level)) {

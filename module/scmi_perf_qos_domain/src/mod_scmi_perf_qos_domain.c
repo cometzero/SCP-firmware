@@ -7,6 +7,8 @@
 
 #include <mod_scmi_perf_qos_domain.h>
 
+#include <fwk_core.h>
+#include <fwk_event.h>
 #include <fwk_macros.h>
 #include <fwk_mm.h>
 #include <fwk_module.h>
@@ -51,11 +53,47 @@ struct qos_domain_mod_ctx {
     unsigned int agent_count;
 };
 
+struct qos_domain_pending_config {
+    bool active;
+    fwk_id_t domain_id;
+    unsigned int agent_id;
+    uint32_t capability;
+    uint32_t qos_value;
+    enum mod_qos_domain_config_operation operation;
+};
+
 static struct qos_domain_mod_ctx qos_domain_ctx;
+static struct qos_domain_pending_config pending_config;
 
 static const struct mod_qos_domain_discovery_api qos_domain_discovery_api;
 static const struct mod_qos_domain_configuration_api
     qos_domain_configuration_api;
+
+/* Validate and decode PERFORMANCE_QOS_CONFIG_SET flags. */
+static int qos_domain_decode_config_flags(
+    uint32_t flags,
+    enum mod_qos_domain_config_operation *operation)
+{
+    if (operation == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    if ((flags & ~SCMI_PERF_QOS_CONFIG_VALID_FLAGS) != 0U) {
+        return FWK_E_RANGE;
+    }
+
+    if ((flags & SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG) != 0U) {
+        *operation = MOD_QOS_DOMAIN_CONFIG_RESET_PLATFORM;
+    } else if ((flags & SCMI_PERF_QOS_CONFIG_SIBLING_RESET_FLAG) != 0U) {
+        *operation = MOD_QOS_DOMAIN_CONFIG_RESET_SIBLING;
+    } else if ((flags & SCMI_PERF_QOS_CONFIG_DOMAIN_RESET_FLAG) != 0U) {
+        *operation = MOD_QOS_DOMAIN_CONFIG_RESET_DOMAIN;
+    } else {
+        *operation = MOD_QOS_DOMAIN_CONFIG_SET;
+    }
+
+    return FWK_SUCCESS;
+}
 /*
  * Validate the encoding of a QoS capability selector.
  */
@@ -332,6 +370,10 @@ static int qos_domain_get_attributes(
         return FWK_E_PARAM;
     }
 
+    if (fwk_id_is_type(domain_id, FWK_ID_TYPE_NONE)) {
+        return FWK_E_SUPPORT;
+    }
+
     status = qos_domain_get_ctx(domain_id, &domain_ctx);
     if (status != FWK_SUCCESS) {
         return status;
@@ -465,7 +507,7 @@ static int qos_domain_get_capability_subtypes(
 }
 
 /* Store the QoS configuration value for an agent and capability. */
-static int qos_domain_set_config(
+static int qos_domain_set_value(
     fwk_id_t domain_id,
     unsigned int agent_id,
     uint32_t capability,
@@ -523,7 +565,7 @@ static int qos_domain_set_config(
 }
 
 /* Restore one capability to its platform default for an agent and domain. */
-static int qos_domain_reset_one(
+static int qos_domain_reset_capability(
     struct qos_domain_ctx *domain_ctx,
     unsigned int agent_id,
     uint32_t capability)
@@ -548,14 +590,14 @@ static int qos_domain_reset_config(
     fwk_id_t domain_id,
     unsigned int agent_id,
     uint32_t capability,
-    enum mod_scmi_perf_qos_reset_scope scope)
+    enum mod_qos_domain_config_operation operation)
 {
     int status;
     size_t capability_idx;
     size_t domain_idx;
     bool capability_found = false;
     struct qos_domain_ctx *domain_ctx;
-    struct qos_domain_ctx *target_ctx;
+    struct qos_domain_ctx *target_ctx = NULL;
 
     if (agent_id >= qos_domain_ctx.agent_count) {
         return FWK_E_RANGE;
@@ -566,14 +608,102 @@ static int qos_domain_reset_config(
         return status;
     }
 
-    if (scope == MOD_SCMI_PERF_QOS_RESET_SCOPE_PLATFORM) {
+    if (operation != MOD_QOS_DOMAIN_CONFIG_RESET_PLATFORM) {
+        status = qos_domain_get_ctx(domain_id, &target_ctx);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+
+        if (operation == MOD_QOS_DOMAIN_CONFIG_RESET_DOMAIN) {
+            return qos_domain_reset_capability(
+                target_ctx, agent_id, capability);
+        }
+
+        if (operation != MOD_QOS_DOMAIN_CONFIG_RESET_SIBLING) {
+            return FWK_E_PARAM;
+        }
+
+        if (target_ctx->parent == NULL) {
+            return qos_domain_reset_capability(
+                target_ctx, agent_id, capability);
+        }
+
+        /* The requested domain itself must expose the selected capability. */
+        status = qos_domain_find_capability_idx(
+            target_ctx, capability, &capability_idx);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+    }
+
+    for (domain_idx = 0; domain_idx < qos_domain_ctx.domain_count;
+         domain_idx++) {
+        domain_ctx = &qos_domain_ctx.domain_ctx_table[domain_idx];
+        if ((operation == MOD_QOS_DOMAIN_CONFIG_RESET_SIBLING) &&
+            (domain_ctx->parent != target_ctx->parent)) {
+            continue;
+        }
+
+        status = qos_domain_reset_capability(domain_ctx, agent_id, capability);
+        if (status == FWK_SUCCESS) {
+            capability_found = true;
+        } else if (status != FWK_E_SUPPORT) {
+            return status;
+        }
+    }
+
+    return capability_found ? FWK_SUCCESS : FWK_E_SUPPORT;
+}
+
+static int qos_domain_validate_config(
+    fwk_id_t domain_id,
+    unsigned int agent_id,
+    uint32_t capability,
+    uint32_t *qos_value,
+    enum mod_qos_domain_config_operation operation,
+    bool asynchronous)
+{
+    int status;
+    size_t capability_idx;
+    size_t domain_idx;
+    bool capability_found = false;
+    struct qos_domain_ctx *domain_ctx;
+    struct mod_qos_domain_attributes attributes;
+    const struct mod_qos_domain_capability *capability_config;
+
+    if (qos_value == NULL) {
+        return FWK_E_PARAM;
+    }
+
+    if (agent_id >= qos_domain_ctx.agent_count) {
+        return FWK_E_RANGE;
+    }
+
+    status = qos_domain_validate_capability(capability);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    if (operation == MOD_QOS_DOMAIN_CONFIG_RESET_PLATFORM) {
+        /*
+         * Platform reset has no selected domain. Every domain affected by an
+         * asynchronous capability reset must support asynchronous QoS.
+         */
         for (domain_idx = 0; domain_idx < qos_domain_ctx.domain_count;
              domain_idx++) {
             domain_ctx = &qos_domain_ctx.domain_ctx_table[domain_idx];
-            status = qos_domain_reset_one(domain_ctx, agent_id, capability);
+            status = qos_domain_find_capability_idx(
+                domain_ctx, capability, &capability_idx);
             if (status == FWK_SUCCESS) {
                 capability_found = true;
-            } else if (status != FWK_E_SUPPORT) {
+                if (asynchronous &&
+                    !domain_ctx->domain_config->attributes
+                         .async_qos_config_support) {
+                    return FWK_E_STATE;
+                }
+                continue;
+            }
+            if (status != FWK_E_SUPPORT) {
                 return status;
             }
         }
@@ -581,44 +711,153 @@ static int qos_domain_reset_config(
         return capability_found ? FWK_SUCCESS : FWK_E_SUPPORT;
     }
 
-    status = qos_domain_get_ctx(domain_id, &target_ctx);
+    status = qos_domain_get_attributes(domain_id, &attributes);
     if (status != FWK_SUCCESS) {
         return status;
     }
 
-    if (scope == MOD_SCMI_PERF_QOS_RESET_SCOPE_DOMAIN) {
-        return qos_domain_reset_one(target_ctx, agent_id, capability);
+    if (asynchronous && !attributes.async_qos_config_support) {
+        return FWK_E_STATE;
     }
 
-    if (scope != MOD_SCMI_PERF_QOS_RESET_SCOPE_SIBLING) {
-        return FWK_E_PARAM;
+    status = qos_domain_get_ctx(domain_id, &domain_ctx);
+    if (status != FWK_SUCCESS) {
+        return status;
     }
 
-    if (target_ctx->parent == NULL) {
-        return qos_domain_reset_one(target_ctx, agent_id, capability);
-    }
-
-    /* The requested domain itself must expose the selected capability. */
     status =
-        qos_domain_find_capability_idx(target_ctx, capability, &capability_idx);
+        qos_domain_find_capability_idx(domain_ctx, capability, &capability_idx);
     if (status != FWK_SUCCESS) {
         return status;
     }
 
-    for (domain_idx = 0; domain_idx < qos_domain_ctx.domain_count;
-         domain_idx++) {
-        domain_ctx = &qos_domain_ctx.domain_ctx_table[domain_idx];
-        if (domain_ctx->parent != target_ctx->parent) {
-            continue;
+    if (operation != MOD_QOS_DOMAIN_CONFIG_SET) {
+        return FWK_SUCCESS;
+    }
+
+    capability_config =
+        &domain_ctx->domain_config->qos_capabilities[capability_idx];
+    if (*qos_value < capability_config->qos_attribute_1_min) {
+        return FWK_E_RANGE;
+    }
+
+    if (*qos_value > capability_config->qos_attribute_1_max) {
+        uint32_t capability_type =
+            capability & MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_MASK;
+
+        if ((*qos_value == UINT32_MAX) ||
+            ((capability_type != QOS_RELATIVE_PRIORITY_TYPE) &&
+             (capability_type != QOS_PROPORTIONAL_PRIORITY_TYPE))) {
+            return FWK_E_RANGE;
         }
 
-        status = qos_domain_reset_one(domain_ctx, agent_id, capability);
-        if ((status != FWK_SUCCESS) && (status != FWK_E_SUPPORT)) {
-            return status;
-        }
+        *qos_value = capability_config->qos_attribute_1_max;
     }
 
     return FWK_SUCCESS;
+}
+
+static int qos_domain_apply_config(
+    fwk_id_t domain_id,
+    unsigned int agent_id,
+    uint32_t capability,
+    uint32_t qos_value,
+    enum mod_qos_domain_config_operation operation)
+{
+    if (operation == MOD_QOS_DOMAIN_CONFIG_SET) {
+        return qos_domain_set_value(domain_id, agent_id, capability, qos_value);
+    }
+
+    return qos_domain_reset_config(domain_id, agent_id, capability, operation);
+}
+
+static int qos_domain_execute_config(
+    struct mod_qos_domain_config_result *result)
+{
+    int status;
+
+    if ((result == NULL) || !pending_config.active) {
+        return FWK_E_PARAM;
+    }
+
+    *result = (struct mod_qos_domain_config_result){
+        .capability = pending_config.capability,
+        .qos_value = pending_config.qos_value,
+        .operation = pending_config.operation,
+    };
+
+    status = qos_domain_apply_config(
+        pending_config.domain_id,
+        pending_config.agent_id,
+        pending_config.capability,
+        pending_config.qos_value,
+        pending_config.operation);
+
+    pending_config = (struct qos_domain_pending_config){ 0 };
+
+    return status;
+}
+
+/* Apply a QoS CONFIG_SET operation. */
+static int qos_domain_set_config(
+    fwk_id_t domain_id,
+    unsigned int agent_id,
+    uint32_t capability,
+    uint32_t qos_value,
+    uint32_t flags,
+    const struct fwk_event *request_event)
+{
+    int status;
+    enum mod_qos_domain_config_operation decoded_operation;
+    bool asynchronous;
+    struct fwk_event event;
+
+    status = qos_domain_decode_config_flags(flags, &decoded_operation);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    asynchronous = (flags & SCMI_PERF_QOS_CONFIG_ASYNC_FLAG) != 0U;
+    status = qos_domain_validate_config(
+        domain_id,
+        agent_id,
+        capability,
+        &qos_value,
+        decoded_operation,
+        asynchronous);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    if (asynchronous) {
+        if (request_event == NULL) {
+            return FWK_E_PARAM;
+        }
+
+        if (pending_config.active) {
+            return FWK_E_BUSY;
+        }
+
+        pending_config = (struct qos_domain_pending_config){
+            .active = true,
+            .domain_id = domain_id,
+            .agent_id = agent_id,
+            .capability = capability,
+            .qos_value = qos_value,
+            .operation = decoded_operation,
+        };
+
+        event = *request_event;
+        status = fwk_put_event(&event);
+        if (status != FWK_SUCCESS) {
+            pending_config = (struct qos_domain_pending_config){ 0 };
+        }
+    } else {
+        status = qos_domain_apply_config(
+            domain_id, agent_id, capability, qos_value, decoded_operation);
+    }
+
+    return status;
 }
 
 /* Return the QoS configuration value for an agent and capability. */
@@ -709,8 +948,8 @@ static const struct mod_qos_domain_discovery_api qos_domain_discovery_api = {
 static const struct mod_qos_domain_configuration_api
     qos_domain_configuration_api = {
         .set_config = qos_domain_set_config,
+        .execute_config = qos_domain_execute_config,
         .get_config = qos_domain_get_config,
-        .reset_config = qos_domain_reset_config,
     };
 
 const struct fwk_module module_scmi_perf_qos_domain = {

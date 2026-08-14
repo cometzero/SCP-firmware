@@ -8,6 +8,7 @@
 #ifndef MOD_SCMI_PERF_QOS_DOMAIN_H
 #define MOD_SCMI_PERF_QOS_DOMAIN_H
 
+#include <fwk_event.h>
 #include <fwk_id.h>
 
 #include <stdbool.h>
@@ -69,6 +70,26 @@
     (SCMI_PERF_QOS_CONFIG_IGNORE_DELAYED_RESP_FLAG | \
      SCMI_PERF_QOS_CONFIG_ASYNC_FLAG | SCMI_PERF_QOS_CONFIG_RESET_FLAGS)
 
+/*! Effective QoS configuration operation. */
+enum mod_qos_domain_config_operation {
+    MOD_QOS_DOMAIN_CONFIG_SET,
+    MOD_QOS_DOMAIN_CONFIG_RESET_DOMAIN,
+    MOD_QOS_DOMAIN_CONFIG_RESET_SIBLING,
+    MOD_QOS_DOMAIN_CONFIG_RESET_PLATFORM,
+};
+
+/*! Result of an asynchronous QoS configuration operation. */
+struct mod_qos_domain_config_result {
+    /*! QoS capability identifier. */
+    uint32_t capability;
+
+    /*! Requested QoS value. */
+    uint32_t qos_value;
+
+    /*! Effective QoS configuration operation. */
+    enum mod_qos_domain_config_operation operation;
+};
+
 /*! QoS capability configuration. */
 struct mod_qos_domain_capability {
     /*! Capability identifier. */
@@ -119,14 +140,6 @@ struct mod_qos_domain_config {
     unsigned int agent_count;
 };
 
-/*! Scope of a QoS configuration reset operation. */
-enum mod_scmi_perf_qos_reset_scope {
-    MOD_SCMI_PERF_QOS_RESET_SCOPE_NONE,
-    MOD_SCMI_PERF_QOS_RESET_SCOPE_DOMAIN,
-    MOD_SCMI_PERF_QOS_RESET_SCOPE_SIBLING,
-    MOD_SCMI_PERF_QOS_RESET_SCOPE_PLATFORM,
-};
-
 /*! QoS domain API indices. */
 enum mod_scmi_perf_qos_domain_api_idx {
     /*! QoS domain discovery API. */
@@ -170,12 +183,23 @@ struct mod_qos_domain_discovery_api {
 
 /*! QoS domain configuration API. */
 struct mod_qos_domain_configuration_api {
-    /*! Set the QoS configuration for an agent. */
+    /*!
+     * Set or reset the QoS configuration for an agent.
+     *
+     * Synchronous requests are validated and executed before returning.
+     * Asynchronous requests are validated, prepared, and queued using the
+     * supplied request event before returning successfully.
+     */
     int (*set_config)(
         fwk_id_t domain_id,
         unsigned int agent_id,
         uint32_t capability,
-        uint32_t qos_value);
+        uint32_t qos_value,
+        uint32_t flags,
+        const struct fwk_event *request_event);
+
+    /*! Execute and consume the pending asynchronous QoS configuration. */
+    int (*execute_config)(struct mod_qos_domain_config_result *result);
 
     /*! Get the QoS configuration for an agent. */
     int (*get_config)(
@@ -183,13 +207,6 @@ struct mod_qos_domain_configuration_api {
         unsigned int agent_id,
         uint32_t capability,
         uint32_t *qos_value);
-
-    /*! Reset the QoS configuration for an agent over the selected scope. */
-    int (*reset_config)(
-        fwk_id_t domain_id,
-        unsigned int agent_id,
-        uint32_t capability,
-        enum mod_scmi_perf_qos_reset_scope scope);
 };
 
 #endif /* MOD_SCMI_PERF_QOS_DOMAIN_H */

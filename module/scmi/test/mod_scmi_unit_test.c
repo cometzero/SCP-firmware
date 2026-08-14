@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2022-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2022-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -31,11 +31,12 @@
 
 #define BUILD_HAS_BASE_PROTOCOL
 
-#define FAKE_MODULE_ID 0x5
+#define FAKE_MODULE_ID FWK_MODULE_IDX_SCMI
 
 enum fake_services {
     FAKE_SERVICE_IDX_PSCI,
     FAKE_SERVICE_IDX_OSPM,
+    FAKE_SERVICE_IDX_OSPM_P2A,
     FAKE_SERVICE_IDX_COUNT,
 };
 
@@ -64,6 +65,22 @@ static const struct fwk_element element_table[] = {
             .transport_id = FWK_ID_ELEMENT_INIT(
                 FAKE_MODULE_ID,
                 FAKE_SERVICE_IDX_OSPM),
+            .transport_api_id = FWK_ID_API_INIT(
+                FAKE_MODULE_ID,
+                FAKE_API_IDX_SCMI_TRANSPORT),
+            .scmi_agent_id = (unsigned int) FAKE_SCMI_AGENT_IDX_OSPM,
+            .scmi_p2a_id = FWK_ID_ELEMENT_INIT(
+                FAKE_MODULE_ID,
+                FAKE_SERVICE_IDX_OSPM_P2A),
+        },
+    },
+
+    [FAKE_SERVICE_IDX_OSPM_P2A] = {
+        .name = "OSPM-P2A-0",
+        .data = &(struct mod_scmi_service_config) {
+            .transport_id = FWK_ID_ELEMENT_INIT(
+                FAKE_MODULE_ID,
+                FAKE_SERVICE_IDX_OSPM_P2A),
             .transport_api_id = FWK_ID_API_INIT(
                 FAKE_MODULE_ID,
                 FAKE_API_IDX_SCMI_TRANSPORT),
@@ -132,9 +149,75 @@ static const struct mod_scmi_from_protocol_api from_protocol_api = {
     .get_max_payload_size = mod_scmi_from_protocol_get_max_payload_size,
     .write_payload = mod_scmi_from_protocol_write_payload,
     .respond = mod_scmi_from_protocol_respond,
+    .delayed_response = delayed_response,
     .scmi_message_validation = mod_scmi_from_protocol_scmi_message_validation,
     .notify = mod_scmi_from_protocol_notify,
 };
+
+static fwk_id_t expected_delayed_channel_id;
+static uint32_t expected_delayed_message_header;
+static const void *expected_delayed_payload;
+static size_t expected_delayed_payload_size;
+static int delayed_transmit_status;
+
+static int delayed_transmit_callback(
+    fwk_id_t channel_id,
+    uint32_t message_header,
+    const void *payload,
+    size_t size,
+    bool request_ack_by_interrupt)
+{
+    TEST_ASSERT_EQUAL_MEMORY(
+        &expected_delayed_channel_id, &channel_id, sizeof(fwk_id_t));
+    TEST_ASSERT_EQUAL_HEX32(expected_delayed_message_header, message_header);
+    TEST_ASSERT_EQUAL_PTR(expected_delayed_payload, payload);
+    TEST_ASSERT_EQUAL(expected_delayed_payload_size, size);
+    TEST_ASSERT_FALSE(request_ack_by_interrupt);
+
+    return delayed_transmit_status;
+}
+
+static bool test_fwk_id_is_type(
+    fwk_id_t id,
+    enum fwk_id_type type,
+    int cmock_num_calls)
+{
+    (void)cmock_num_calls;
+    return id.common.type == (uint32_t)type;
+}
+
+static bool test_fwk_id_is_equal(
+    fwk_id_t left,
+    fwk_id_t right,
+    int cmock_num_calls)
+{
+    (void)cmock_num_calls;
+    return left.value == right.value;
+}
+
+static unsigned int test_fwk_id_get_module_idx(fwk_id_t id, int cmock_num_calls)
+{
+    (void)cmock_num_calls;
+    return id.common.module_idx;
+}
+
+static unsigned int test_fwk_id_get_element_idx(
+    fwk_id_t id,
+    int cmock_num_calls)
+{
+    (void)cmock_num_calls;
+    return id.element.element_idx;
+}
+
+static void stub_id_functions(void)
+{
+#if !defined(TEST_ON_TARGET)
+    fwk_id_is_type_Stub(test_fwk_id_is_type);
+    fwk_id_is_equal_Stub(test_fwk_id_is_equal);
+    fwk_id_get_module_idx_Stub(test_fwk_id_get_module_idx);
+    fwk_id_get_element_idx_Stub(test_fwk_id_get_element_idx);
+#endif
+}
 
 void setUp(void)
 {
@@ -176,6 +259,21 @@ void setUp(void)
     ctx->transport_id = ctx->config->transport_id;
     ctx->respond = transport_api->respond;
     ctx->transmit = transport_api->transmit;
+
+    ctx = &scmi_ctx.service_ctx_table[FAKE_SERVICE_IDX_OSPM_P2A];
+    ctx->config = (struct mod_scmi_service_config *)
+                      element_table[FAKE_SERVICE_IDX_OSPM_P2A]
+                          .data;
+    ctx->transport_api = transport_api;
+    ctx->transport_id = ctx->config->transport_id;
+    ctx->respond = transport_api->respond;
+    ctx->transmit = transport_api->transmit;
+
+    expected_delayed_channel_id = FWK_ID_NONE;
+    expected_delayed_message_header = 0U;
+    expected_delayed_payload = NULL;
+    expected_delayed_payload_size = 0U;
+    delayed_transmit_status = FWK_SUCCESS;
 }
 
 void tearDown(void)
@@ -389,6 +487,95 @@ void test_message_validation_success(void)
     TEST_ASSERT_EQUAL(status, SCMI_SUCCESS);
 }
 
+void test_delayed_response_success(void)
+{
+    const uint32_t payload[] = { 0U, 1U, 2U };
+    fwk_id_t service_id =
+        FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, FAKE_SERVICE_IDX_OSPM);
+    struct scmi_service_ctx *ctx =
+        &scmi_ctx.service_ctx_table[FAKE_SERVICE_IDX_OSPM];
+    struct scmi_service_ctx *p2a_ctx =
+        &scmi_ctx.service_ctx_table[FAKE_SERVICE_IDX_OSPM_P2A];
+
+    ctx->scmi_token = UINT16_C(0x3FF);
+    ctx->scmi_protocol_id = MOD_SCMI_PROTOCOL_ID_PERF;
+    ctx->scmi_message_id = 0x20U;
+    p2a_ctx->transmit = delayed_transmit_callback;
+
+    expected_delayed_channel_id = p2a_ctx->transport_id;
+    expected_delayed_message_header = UINT32_C(0x0FFC4E20);
+    expected_delayed_payload = payload;
+    expected_delayed_payload_size = sizeof(payload);
+
+    stub_id_functions();
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, delayed_response(service_id, payload, sizeof(payload)));
+}
+
+void test_delayed_response_transport_failure(void)
+{
+    const uint32_t payload = 0U;
+    fwk_id_t service_id =
+        FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, FAKE_SERVICE_IDX_OSPM);
+    struct scmi_service_ctx *ctx =
+        &scmi_ctx.service_ctx_table[FAKE_SERVICE_IDX_OSPM];
+    struct scmi_service_ctx *p2a_ctx =
+        &scmi_ctx.service_ctx_table[FAKE_SERVICE_IDX_OSPM_P2A];
+
+    p2a_ctx->transmit = delayed_transmit_callback;
+    delayed_transmit_status = FWK_E_DEVICE;
+    expected_delayed_channel_id = p2a_ctx->transport_id;
+    expected_delayed_message_header = scmi_message_header(
+        (uint8_t)ctx->scmi_message_id,
+        (uint8_t)MOD_SCMI_MESSAGE_TYPE_DELAYED_RESPONSE,
+        (uint8_t)ctx->scmi_protocol_id,
+        ctx->scmi_token);
+    expected_delayed_payload = &payload;
+    expected_delayed_payload_size = sizeof(payload);
+
+    stub_id_functions();
+
+    TEST_ASSERT_EQUAL(
+        FWK_E_DEVICE, delayed_response(service_id, &payload, sizeof(payload)));
+}
+
+void test_delayed_response_invalid_service(void)
+{
+    stub_id_functions();
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, delayed_response(FWK_ID_NONE, NULL, 0U));
+}
+
+void test_delayed_response_uninitialized_service(void)
+{
+    fwk_id_t service_id =
+        FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, FAKE_SERVICE_IDX_OSPM);
+
+    scmi_ctx.service_ctx_table[FAKE_SERVICE_IDX_OSPM].config = NULL;
+    stub_id_functions();
+
+    TEST_ASSERT_EQUAL(FWK_E_INIT, delayed_response(service_id, NULL, 0U));
+}
+
+void test_delayed_response_without_p2a_service(void)
+{
+    fwk_id_t service_id =
+        FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, FAKE_SERVICE_IDX_PSCI);
+    stub_id_functions();
+
+    TEST_ASSERT_EQUAL(FWK_E_SUPPORT, delayed_response(service_id, NULL, 0U));
+}
+
+void test_delayed_response_without_transmit_api(void)
+{
+    fwk_id_t service_id =
+        FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, FAKE_SERVICE_IDX_OSPM);
+    scmi_ctx.service_ctx_table[FAKE_SERVICE_IDX_OSPM_P2A].transmit = NULL;
+    stub_id_functions();
+
+    TEST_ASSERT_EQUAL(FWK_E_SUPPORT, delayed_response(service_id, NULL, 0U));
+}
+
 int scmi_test_main(void)
 {
     UNITY_BEGIN();
@@ -403,6 +590,12 @@ int scmi_test_main(void)
     RUN_TEST(test_message_validation_not_found);
     RUN_TEST(test_message_validation_protocol_error);
     RUN_TEST(test_message_validation_success);
+    RUN_TEST(test_delayed_response_success);
+    RUN_TEST(test_delayed_response_transport_failure);
+    RUN_TEST(test_delayed_response_invalid_service);
+    RUN_TEST(test_delayed_response_uninitialized_service);
+    RUN_TEST(test_delayed_response_without_p2a_service);
+    RUN_TEST(test_delayed_response_without_transmit_api);
     return UNITY_END();
 }
 

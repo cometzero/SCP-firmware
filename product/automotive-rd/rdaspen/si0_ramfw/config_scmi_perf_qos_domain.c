@@ -295,7 +295,7 @@ static const uint32_t qos_cluster3_default_values[] = {
 static const struct mod_qos_domain_element_config qos_cluster0_config = {
     .parent_idx = RDASPEN_QOS_DOMAIN_IDX_CPU_SUBSYSTEM,
     .attributes = {
-        .async_qos_config_support = false,
+        .async_qos_config_support = true,
         .qos_only = false,
     },
     .qos_capabilities = cluster_qos_capabilities,
@@ -306,7 +306,7 @@ static const struct mod_qos_domain_element_config qos_cluster0_config = {
 static const struct mod_qos_domain_element_config qos_cluster1_config = {
     .parent_idx = RDASPEN_QOS_DOMAIN_IDX_CPU_SUBSYSTEM,
     .attributes = {
-        .async_qos_config_support = false,
+        .async_qos_config_support = true,
         .qos_only = false,
     },
     .qos_capabilities = cluster_qos_capabilities,
@@ -317,7 +317,7 @@ static const struct mod_qos_domain_element_config qos_cluster1_config = {
 static const struct mod_qos_domain_element_config qos_cluster2_config = {
     .parent_idx = RDASPEN_QOS_DOMAIN_IDX_CPU_SUBSYSTEM,
     .attributes = {
-        .async_qos_config_support = false,
+        .async_qos_config_support = true,
         .qos_only = false,
     },
     .qos_capabilities = cluster_qos_capabilities,
@@ -328,7 +328,7 @@ static const struct mod_qos_domain_element_config qos_cluster2_config = {
 static const struct mod_qos_domain_element_config qos_cluster3_config = {
     .parent_idx = RDASPEN_QOS_DOMAIN_IDX_CPU_SUBSYSTEM,
     .attributes = {
-        .async_qos_config_support = false,
+        .async_qos_config_support = true,
         .qos_only = false,
     },
     .qos_capabilities = cluster_qos_capabilities,

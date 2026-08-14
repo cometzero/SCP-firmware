@@ -124,8 +124,11 @@ typedef const void *(*scmi_notification_get_payload_t)(
  * identifier, a 2-bit message type, an 8-bit protocol identifier,
  * and a 10-bit token.
  */
-static uint32_t scmi_message_header(uint8_t message_id,
-    uint8_t message_type, uint8_t protocol_id, uint8_t token)
+static uint32_t scmi_message_header(
+    uint8_t message_id,
+    uint8_t message_type,
+    uint8_t protocol_id,
+    uint16_t token)
 {
     return (
         (((message_id) << SCMI_MESSAGE_HEADER_MESSAGE_ID_POS) &
@@ -406,6 +409,48 @@ static int respond(fwk_id_t service_id, const void *payload, size_t size)
     return status;
 }
 
+static int delayed_response(
+    fwk_id_t service_id,
+    const void *payload,
+    size_t size)
+{
+    uint32_t message_header;
+    const struct scmi_service_ctx *ctx;
+    const struct scmi_service_ctx *p2a_ctx;
+
+    if (fwk_id_is_equal(service_id, FWK_ID_NONE)) {
+        return FWK_E_PARAM;
+    }
+
+    ctx = &scmi_ctx.service_ctx_table[fwk_id_get_element_idx(service_id)];
+    if (ctx->config == NULL) {
+        return FWK_E_INIT;
+    }
+
+    if (fwk_id_is_equal(ctx->config->scmi_p2a_id, FWK_ID_NONE)) {
+        return FWK_E_SUPPORT;
+    }
+
+    p2a_ctx = &scmi_ctx.service_ctx_table[fwk_id_get_element_idx(
+        ctx->config->scmi_p2a_id)];
+    if (p2a_ctx->config == NULL) {
+        return FWK_E_INIT;
+    }
+
+    if (p2a_ctx->transmit == NULL) {
+        return FWK_E_SUPPORT;
+    }
+
+    message_header = scmi_message_header(
+        (uint8_t)ctx->scmi_message_id,
+        (uint8_t)MOD_SCMI_MESSAGE_TYPE_DELAYED_RESPONSE,
+        (uint8_t)ctx->scmi_protocol_id,
+        ctx->scmi_token);
+
+    return p2a_ctx->transmit(
+        p2a_ctx->transport_id, message_header, payload, size, false);
+}
+
 #ifdef BUILD_HAS_MOD_RESOURCE_PERMS
 static int scmi_permissions_handler(
     fwk_id_t service_id,
@@ -630,6 +675,7 @@ static const struct mod_scmi_from_protocol_api scmi_from_protocol_api = {
     .get_max_payload_size = get_max_payload_size,
     .write_payload = write_payload,
     .respond = respond,
+    .delayed_response = delayed_response,
     .scmi_message_validation = scmi_message_validation,
     .notify = scmi_notify,
 };

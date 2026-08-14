@@ -15,8 +15,8 @@ set(MODULE_INC ${MODULE_ROOT}/${TEST_MODULE}/include)
 
 set(MODULE_UT_SRC ${CMAKE_CURRENT_LIST_DIR})
 set(MODULE_UT_INC ${CMAKE_CURRENT_LIST_DIR})
-
 list(APPEND MOCK_REPLACEMENTS fwk_mm)
 list(APPEND MOCK_REPLACEMENTS fwk_module)
+list(APPEND MOCK_REPLACEMENTS fwk_core)
 
 include(${SCP_ROOT}/unit_test/module_common.cmake)
