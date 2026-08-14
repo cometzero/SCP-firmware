@@ -1141,6 +1141,287 @@ void test_qos_domain_per_capability_isolation(void)
     TEST_ASSERT_EQUAL_UINT32(test_cluster0_defaults[1], qos_value);
 }
 
+void test_qos_domain_reset_domain_isolated(void)
+{
+    uint32_t value;
+
+    initialize_test_domains(2);
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_set_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER0),
+            0,
+            TEST_CAPABILITY_LATENCY,
+            7));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_set_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER0),
+            1,
+            TEST_CAPABILITY_LATENCY,
+            8));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_set_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER1),
+            0,
+            TEST_CAPABILITY_LATENCY,
+            9));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_set_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER0),
+            0,
+            TEST_CAPABILITY_BANDWIDTH,
+            80));
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_reset_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER0),
+            0,
+            TEST_CAPABILITY_LATENCY,
+            MOD_SCMI_PERF_QOS_RESET_SCOPE_DOMAIN));
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_get_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER0),
+            0,
+            TEST_CAPABILITY_LATENCY,
+            &value));
+    TEST_ASSERT_EQUAL_UINT32(test_cluster0_defaults[0], value);
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_get_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER0),
+            1,
+            TEST_CAPABILITY_LATENCY,
+            &value));
+    TEST_ASSERT_EQUAL_UINT32(8, value);
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_get_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER1),
+            0,
+            TEST_CAPABILITY_LATENCY,
+            &value));
+    TEST_ASSERT_EQUAL_UINT32(9, value);
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_get_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER0),
+            0,
+            TEST_CAPABILITY_BANDWIDTH,
+            &value));
+    TEST_ASSERT_EQUAL_UINT32(80, value);
+}
+
+void test_qos_domain_reset_siblings(void)
+{
+    uint32_t value;
+
+    initialize_and_bind_test_domains(2);
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_set_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER0),
+            0,
+            TEST_CAPABILITY_LATENCY,
+            7));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_set_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER1),
+            0,
+            TEST_CAPABILITY_LATENCY,
+            8));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_set_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER1),
+            1,
+            TEST_CAPABILITY_LATENCY,
+            9));
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_reset_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER0),
+            0,
+            TEST_CAPABILITY_LATENCY,
+            MOD_SCMI_PERF_QOS_RESET_SCOPE_SIBLING));
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_get_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER0),
+            0,
+            TEST_CAPABILITY_LATENCY,
+            &value));
+    TEST_ASSERT_EQUAL_UINT32(test_cluster0_defaults[0], value);
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_get_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER1),
+            0,
+            TEST_CAPABILITY_LATENCY,
+            &value));
+    TEST_ASSERT_EQUAL_UINT32(test_cluster1_defaults[0], value);
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_get_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER1),
+            1,
+            TEST_CAPABILITY_LATENCY,
+            &value));
+    TEST_ASSERT_EQUAL_UINT32(9, value);
+}
+
+void test_qos_domain_reset_sibling_without_parent(void)
+{
+    uint32_t value;
+    const struct mod_qos_domain_element_config config = {
+        .parent_idx = UINT32_MAX,
+        .qos_capabilities = test_capabilities,
+        .qos_capability_count = FWK_ARRAY_SIZE(test_capabilities),
+        .qos_default_values = test_cluster0_defaults,
+    };
+
+    prepare_module_context(1U, 1U);
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, qos_domain_element_init(test_domain_id(0U), 0U, &config));
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, qos_domain_bind(test_module_id(), 0U));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_set_config(
+            test_domain_id(0U), 0U, TEST_CAPABILITY_LATENCY, 7U));
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_reset_config(
+            test_domain_id(0U),
+            0U,
+            TEST_CAPABILITY_LATENCY,
+            MOD_SCMI_PERF_QOS_RESET_SCOPE_SIBLING));
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_get_config(
+            test_domain_id(0U), 0U, TEST_CAPABILITY_LATENCY, &value));
+    TEST_ASSERT_EQUAL_UINT32(test_cluster0_defaults[0], value);
+}
+
+void test_qos_domain_rejects_foreign_module_element(void)
+{
+    struct qos_domain_ctx *domain_ctx;
+    fwk_id_t foreign_domain_id =
+        FWK_ID_ELEMENT_INIT(TEST_OTHER_MODULE_IDX, TEST_DOMAIN_CLUSTER0);
+
+    initialize_test_domains(1U);
+
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM, qos_domain_get_ctx(foreign_domain_id, &domain_ctx));
+}
+
+void test_qos_domain_reset_platform(void)
+{
+    uint32_t value;
+
+    initialize_and_bind_test_domains(2);
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_set_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER0),
+            0,
+            TEST_CAPABILITY_LATENCY,
+            7));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_set_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER1),
+            0,
+            TEST_CAPABILITY_LATENCY,
+            8));
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_set_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER0),
+            1,
+            TEST_CAPABILITY_LATENCY,
+            9));
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_reset_config(
+            FWK_ID_NONE,
+            0,
+            TEST_CAPABILITY_LATENCY,
+            MOD_SCMI_PERF_QOS_RESET_SCOPE_PLATFORM));
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_get_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER0),
+            0,
+            TEST_CAPABILITY_LATENCY,
+            &value));
+    TEST_ASSERT_EQUAL_UINT32(test_cluster0_defaults[0], value);
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_get_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER1),
+            0,
+            TEST_CAPABILITY_LATENCY,
+            &value));
+    TEST_ASSERT_EQUAL_UINT32(test_cluster1_defaults[0], value);
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        qos_domain_get_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER0),
+            1,
+            TEST_CAPABILITY_LATENCY,
+            &value));
+    TEST_ASSERT_EQUAL_UINT32(9, value);
+}
+
+void test_qos_domain_reset_validation(void)
+{
+    initialize_and_bind_test_domains(1);
+
+    TEST_ASSERT_EQUAL(
+        FWK_E_RANGE,
+        qos_domain_reset_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER0),
+            1,
+            TEST_CAPABILITY_LATENCY,
+            MOD_SCMI_PERF_QOS_RESET_SCOPE_DOMAIN));
+    TEST_ASSERT_EQUAL(
+        FWK_E_RANGE,
+        qos_domain_reset_config(
+            test_domain_id(TEST_DOMAIN_CLUSTER0),
+            0,
+            UINT32_C(0x00030001),
+            MOD_SCMI_PERF_QOS_RESET_SCOPE_DOMAIN));
+    TEST_ASSERT_EQUAL(
+        FWK_E_SUPPORT,
+        qos_domain_reset_config(
+            FWK_ID_NONE,
+            0,
+            UINT32_C(0x00040001),
+            MOD_SCMI_PERF_QOS_RESET_SCOPE_PLATFORM));
+    TEST_ASSERT_EQUAL(
+        FWK_E_SUPPORT,
+        qos_domain_reset_config(
+            test_domain_id(TEST_DOMAIN_ROOT),
+            0,
+            TEST_CAPABILITY_LATENCY,
+            MOD_SCMI_PERF_QOS_RESET_SCOPE_SIBLING));
+}
+
 /*
  * API binding tests.
  */
@@ -1293,7 +1574,12 @@ int main(void)
     RUN_TEST(test_qos_domain_per_agent_isolation);
     RUN_TEST(test_qos_domain_per_domain_isolation);
     RUN_TEST(test_qos_domain_per_capability_isolation);
-
+    RUN_TEST(test_qos_domain_reset_domain_isolated);
+    RUN_TEST(test_qos_domain_reset_siblings);
+    RUN_TEST(test_qos_domain_reset_sibling_without_parent);
+    RUN_TEST(test_qos_domain_rejects_foreign_module_element);
+    RUN_TEST(test_qos_domain_reset_platform);
+    RUN_TEST(test_qos_domain_reset_validation);
     RUN_TEST(test_qos_domain_bind_request_discovery_api);
     RUN_TEST(test_qos_domain_bind_request_configuration_api);
     RUN_TEST(test_qos_domain_bind_request_unknown_api);

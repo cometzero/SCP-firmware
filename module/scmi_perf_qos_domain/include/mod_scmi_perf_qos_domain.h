@@ -119,6 +119,14 @@ struct mod_qos_domain_config {
     unsigned int agent_count;
 };
 
+/*! Scope of a QoS configuration reset operation. */
+enum mod_scmi_perf_qos_reset_scope {
+    MOD_SCMI_PERF_QOS_RESET_SCOPE_NONE,
+    MOD_SCMI_PERF_QOS_RESET_SCOPE_DOMAIN,
+    MOD_SCMI_PERF_QOS_RESET_SCOPE_SIBLING,
+    MOD_SCMI_PERF_QOS_RESET_SCOPE_PLATFORM,
+};
+
 /*! QoS domain API indices. */
 enum mod_scmi_perf_qos_domain_api_idx {
     /*! QoS domain discovery API. */
@@ -175,6 +183,13 @@ struct mod_qos_domain_configuration_api {
         unsigned int agent_id,
         uint32_t capability,
         uint32_t *qos_value);
+
+    /*! Reset the QoS configuration for an agent over the selected scope. */
+    int (*reset_config)(
+        fwk_id_t domain_id,
+        unsigned int agent_id,
+        uint32_t capability,
+        enum mod_scmi_perf_qos_reset_scope scope);
 };
 
 #endif /* MOD_SCMI_PERF_QOS_DOMAIN_H */

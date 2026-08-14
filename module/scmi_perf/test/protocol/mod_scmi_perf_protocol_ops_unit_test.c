@@ -108,6 +108,12 @@ static unsigned int test_qos_set_config_call_count;
 static unsigned int test_qos_set_agent_id;
 static uint32_t test_qos_set_capability;
 static uint32_t test_qos_set_value;
+static int test_qos_reset_config_status;
+static unsigned int test_qos_reset_config_call_count;
+static fwk_id_t test_qos_reset_domain_id;
+static unsigned int test_qos_reset_agent_id;
+static uint32_t test_qos_reset_capability;
+static enum mod_scmi_perf_qos_reset_scope test_qos_reset_scope;
 
 static int test_qos_get_capability_by_idx(
     fwk_id_t domain_id,
@@ -211,6 +217,21 @@ static int test_qos_set_config(
     return test_qos_set_config_status;
 }
 
+static int test_qos_reset_config(
+    fwk_id_t domain_id,
+    unsigned int agent_id,
+    uint32_t capability,
+    enum mod_scmi_perf_qos_reset_scope scope)
+{
+    test_qos_reset_config_call_count++;
+    test_qos_reset_domain_id = domain_id;
+    test_qos_reset_agent_id = agent_id;
+    test_qos_reset_capability = capability;
+    test_qos_reset_scope = scope;
+
+    return test_qos_reset_config_status;
+}
+
 static const struct mod_qos_domain_discovery_api test_qos_discovery_api = {
     .get_capability_by_idx = test_qos_get_capability_by_idx,
     .get_capability_attributes = test_qos_get_capability_attributes,
@@ -221,6 +242,7 @@ static const struct mod_qos_domain_configuration_api
     test_qos_configuration_api = {
         .set_config = test_qos_set_config,
         .get_config = test_qos_get_config,
+        .reset_config = test_qos_reset_config,
     };
 
 #endif
@@ -268,6 +290,12 @@ void setUp(void)
     test_qos_set_agent_id = 0U;
     test_qos_set_capability = 0U;
     test_qos_set_value = 0U;
+    test_qos_reset_config_status = FWK_SUCCESS;
+    test_qos_reset_config_call_count = 0U;
+    test_qos_reset_domain_id = FWK_ID_NONE;
+    test_qos_reset_agent_id = 0U;
+    test_qos_reset_capability = 0U;
+    test_qos_reset_scope = MOD_SCMI_PERF_QOS_RESET_SCOPE_DOMAIN;
 #endif
 
     for (i = 0; i < FWK_ARRAY_SIZE(perf_ops_table); i++) {
@@ -1839,6 +1867,113 @@ void utest_scmi_perf_qos_config_set_invalid_flags(void)
     TEST_ASSERT_EQUAL(0U, test_qos_set_config_call_count);
 }
 
+static void run_qos_config_set_sync_reset_test(
+    uint32_t domain_id,
+    uint32_t flags,
+    enum mod_scmi_perf_qos_reset_scope expected_scope)
+{
+    const uint32_t capability = UINT32_C(0x00010001);
+    fwk_id_t expected_domain_id = FWK_ID_NONE;
+
+    test_qos_reset_config_call_count = 0U;
+    setup_qos_config_set();
+    if (expected_scope != MOD_SCMI_PERF_QOS_RESET_SCOPE_PLATFORM) {
+        expect_qos_config_set_domain();
+        expected_domain_id =
+            (*scmi_perf_ctx.config->domains)[domain_id].qos_domain_id;
+    }
+    expected_qos_status = (int32_t)SCMI_SUCCESS;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(
+            domain_id, capability, flags, UINT32_C(0xDEADBEEF)));
+
+    TEST_ASSERT_EQUAL_UINT32(0U, test_qos_set_config_call_count);
+    TEST_ASSERT_EQUAL_UINT32(1U, test_qos_reset_config_call_count);
+    TEST_ASSERT_EQUAL_MEMORY(
+        &expected_domain_id,
+        &test_qos_reset_domain_id,
+        sizeof(expected_domain_id));
+    TEST_ASSERT_EQUAL_UINT32(TEST_SCMI_AGENT_IDX_0, test_qos_reset_agent_id);
+    TEST_ASSERT_EQUAL_UINT32(capability, test_qos_reset_capability);
+    TEST_ASSERT_EQUAL(expected_scope, test_qos_reset_scope);
+}
+
+void utest_scmi_perf_qos_config_set_domain_reset(void)
+{
+    run_qos_config_set_sync_reset_test(
+        0U,
+        SCMI_PERF_QOS_CONFIG_DOMAIN_RESET_FLAG,
+        MOD_SCMI_PERF_QOS_RESET_SCOPE_DOMAIN);
+}
+
+void utest_scmi_perf_qos_config_set_sibling_reset(void)
+{
+    run_qos_config_set_sync_reset_test(
+        0U,
+        SCMI_PERF_QOS_CONFIG_SIBLING_RESET_FLAG,
+        MOD_SCMI_PERF_QOS_RESET_SCOPE_SIBLING);
+}
+
+void utest_scmi_perf_qos_config_set_platform_reset(void)
+{
+    run_qos_config_set_sync_reset_test(
+        UINT32_MAX,
+        SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG,
+        MOD_SCMI_PERF_QOS_RESET_SCOPE_PLATFORM);
+}
+
+void utest_scmi_perf_qos_config_set_reset_precedence(void)
+{
+    run_qos_config_set_sync_reset_test(
+        0U,
+        SCMI_PERF_QOS_CONFIG_DOMAIN_RESET_FLAG |
+            SCMI_PERF_QOS_CONFIG_SIBLING_RESET_FLAG,
+        MOD_SCMI_PERF_QOS_RESET_SCOPE_SIBLING);
+    run_qos_config_set_sync_reset_test(
+        UINT32_MAX,
+        SCMI_PERF_QOS_CONFIG_DOMAIN_RESET_FLAG |
+            SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG,
+        MOD_SCMI_PERF_QOS_RESET_SCOPE_PLATFORM);
+    run_qos_config_set_sync_reset_test(
+        UINT32_MAX,
+        SCMI_PERF_QOS_CONFIG_SIBLING_RESET_FLAG |
+            SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG,
+        MOD_SCMI_PERF_QOS_RESET_SCOPE_PLATFORM);
+    run_qos_config_set_sync_reset_test(
+        UINT32_MAX,
+        SCMI_PERF_QOS_CONFIG_RESET_FLAGS,
+        MOD_SCMI_PERF_QOS_RESET_SCOPE_PLATFORM);
+}
+
+void utest_scmi_perf_qos_config_set_reset_status_mapping(void)
+{
+    setup_qos_config_set();
+    expect_qos_config_set_domain();
+    test_qos_reset_config_status = FWK_E_RANGE;
+    expected_qos_status = (int32_t)SCMI_INVALID_PARAMETERS;
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(
+            0U,
+            UINT32_C(0x00030001),
+            SCMI_PERF_QOS_CONFIG_DOMAIN_RESET_FLAG,
+            0U));
+
+    setup_qos_config_set();
+    expect_qos_config_set_domain();
+    test_qos_reset_config_status = FWK_E_SUPPORT;
+    expected_qos_status = (int32_t)SCMI_NOT_FOUND;
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(
+            0U,
+            UINT32_C(0x00040001),
+            SCMI_PERF_QOS_CONFIG_DOMAIN_RESET_FLAG,
+            0U));
+}
+
 #endif
 
 int limits_get_handler_respond_callback(
@@ -2770,6 +2905,11 @@ int scmi_perf_protocol_ops_test_main(void)
     RUN_TEST(utest_scmi_perf_qos_config_set_missing_qos_domain);
     RUN_TEST(utest_scmi_perf_qos_config_set_api_failure);
     RUN_TEST(utest_scmi_perf_qos_config_set_invalid_flags);
+    RUN_TEST(utest_scmi_perf_qos_config_set_domain_reset);
+    RUN_TEST(utest_scmi_perf_qos_config_set_sibling_reset);
+    RUN_TEST(utest_scmi_perf_qos_config_set_platform_reset);
+    RUN_TEST(utest_scmi_perf_qos_config_set_reset_precedence);
+    RUN_TEST(utest_scmi_perf_qos_config_set_reset_status_mapping);
 #endif
 
     RUN_TEST(utest_scmi_perf_limits_get_handler_level_indexing_v4);

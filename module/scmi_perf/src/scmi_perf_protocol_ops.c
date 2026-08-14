@@ -1484,6 +1484,33 @@ exit:
         service_id, &return_values, response_size);
 }
 
+static uint32_t scmi_perf_qos_config_effective_reset_flag(uint32_t flags)
+{
+    if ((flags & SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG) != 0U) {
+        return SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG;
+    }
+
+    if ((flags & SCMI_PERF_QOS_CONFIG_SIBLING_RESET_FLAG) != 0U) {
+        return SCMI_PERF_QOS_CONFIG_SIBLING_RESET_FLAG;
+    }
+
+    return flags & SCMI_PERF_QOS_CONFIG_DOMAIN_RESET_FLAG;
+}
+
+static enum mod_scmi_perf_qos_reset_scope scmi_perf_qos_reset_scope(
+    uint32_t reset_flag)
+{
+    if (reset_flag == SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG) {
+        return MOD_SCMI_PERF_QOS_RESET_SCOPE_PLATFORM;
+    }
+
+    if (reset_flag == SCMI_PERF_QOS_CONFIG_SIBLING_RESET_FLAG) {
+        return MOD_SCMI_PERF_QOS_RESET_SCOPE_SIBLING;
+    }
+
+    return MOD_SCMI_PERF_QOS_RESET_SCOPE_DOMAIN;
+}
+
 static int scmi_perf_qos_config_set_handler(
     fwk_id_t service_id,
     const uint32_t *payload)
@@ -1499,6 +1526,8 @@ static int scmi_perf_qos_config_set_handler(
     uint32_t capability;
     uint32_t flags;
     uint32_t reset_flags;
+    uint32_t reset_flag;
+    fwk_id_t qos_domain_id = FWK_ID_NONE;
     int status;
 
     parameters = (const struct scmi_perf_qos_config_set_a2p *)payload;
@@ -1529,41 +1558,46 @@ static int scmi_perf_qos_config_set_handler(
     }
 
     reset_flags = flags & SCMI_PERF_QOS_CONFIG_RESET_FLAGS;
-
-    /* Platform reset ignores domain_id and qos_value. */
-    if ((reset_flags & SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG) != 0U) {
-        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
-        goto exit;
-    }
+    reset_flag = scmi_perf_qos_config_effective_reset_flag(reset_flags);
 
     /* Validate the requested Performance domain identifier. */
-    if (parameters->domain_id >= scmi_perf_ctx->domain_count) {
+    if ((reset_flag != SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG) &&
+        (parameters->domain_id >= scmi_perf_ctx->domain_count)) {
         return_values.status = (int32_t)SCMI_NOT_FOUND;
-        goto exit;
-    }
-
-    /* The current API supports neither scoped resets nor async execution. */
-    if ((reset_flags != 0U) ||
-        ((flags & SCMI_PERF_QOS_CONFIG_ASYNC_FLAG) != 0U)) {
-        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
         goto exit;
     }
 
     capability = parameters->capability;
 
-    domain_config = &(*scmi_perf_ctx->config->domains)[parameters->domain_id];
+    if (reset_flag != SCMI_PERF_QOS_CONFIG_PLATFORM_RESET_FLAG) {
+        domain_config =
+            &(*scmi_perf_ctx->config->domains)[parameters->domain_id];
 
-    /* Verify that the Performance domain is associated with a QoS domain. */
-    if (!fwk_id_is_type(domain_config->qos_domain_id, FWK_ID_TYPE_ELEMENT)) {
+        /* Verify that the Performance domain is associated with a QoS domain. */
+        if (!fwk_id_is_type(
+                domain_config->qos_domain_id, FWK_ID_TYPE_ELEMENT)) {
+            return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
+            goto exit;
+        }
+
+        qos_domain_id = domain_config->qos_domain_id;
+    }
+
+    if ((flags & SCMI_PERF_QOS_CONFIG_ASYNC_FLAG) != 0U) {
         return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
         goto exit;
     }
 
-    status = scmi_perf_ctx->qos_domain_configuration_api->set_config(
-        domain_config->qos_domain_id,
-        agent_id,
-        capability,
-        parameters->qos_value);
+    if (reset_flag == 0U) {
+        status = scmi_perf_ctx->qos_domain_configuration_api->set_config(
+            qos_domain_id, agent_id, capability, parameters->qos_value);
+    } else {
+        status = scmi_perf_ctx->qos_domain_configuration_api->reset_config(
+            qos_domain_id,
+            agent_id,
+            capability,
+            scmi_perf_qos_reset_scope(reset_flag));
+    }
 
     if (status == FWK_E_SUPPORT) {
         return_values.status = (int32_t)SCMI_NOT_FOUND;

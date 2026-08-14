@@ -7,8 +7,10 @@
 
 #include <mod_scmi_perf_qos_domain.h>
 
+#include <fwk_macros.h>
 #include <fwk_mm.h>
 #include <fwk_module.h>
+#include <fwk_module_idx.h>
 #include <fwk_status.h>
 
 /*
@@ -54,7 +56,6 @@ static struct qos_domain_mod_ctx qos_domain_ctx;
 static const struct mod_qos_domain_discovery_api qos_domain_discovery_api;
 static const struct mod_qos_domain_configuration_api
     qos_domain_configuration_api;
-
 /*
  * Validate the encoding of a QoS capability selector.
  */
@@ -96,7 +97,9 @@ static int qos_domain_get_ctx(
         return FWK_E_PARAM;
     }
 
-    if (!fwk_id_is_type(domain_id, FWK_ID_TYPE_ELEMENT)) {
+    if (!fwk_id_is_type(domain_id, FWK_ID_TYPE_ELEMENT) ||
+        (fwk_id_get_module_idx(domain_id) !=
+         FWK_MODULE_IDX_SCMI_PERF_QOS_DOMAIN)) {
         return FWK_E_PARAM;
     }
 
@@ -519,6 +522,105 @@ static int qos_domain_set_config(
     return FWK_SUCCESS;
 }
 
+/* Restore one capability to its platform default for an agent and domain. */
+static int qos_domain_reset_one(
+    struct qos_domain_ctx *domain_ctx,
+    unsigned int agent_id,
+    uint32_t capability)
+{
+    int status;
+    size_t capability_idx;
+
+    status =
+        qos_domain_find_capability_idx(domain_ctx, capability, &capability_idx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    domain_ctx->agent_ctx_table[agent_id].config_values[capability_idx] =
+        domain_ctx->domain_config->qos_default_values[capability_idx];
+
+    return FWK_SUCCESS;
+}
+
+/* Restore a capability to its platform default over the requested scope. */
+static int qos_domain_reset_config(
+    fwk_id_t domain_id,
+    unsigned int agent_id,
+    uint32_t capability,
+    enum mod_scmi_perf_qos_reset_scope scope)
+{
+    int status;
+    size_t capability_idx;
+    size_t domain_idx;
+    bool capability_found = false;
+    struct qos_domain_ctx *domain_ctx;
+    struct qos_domain_ctx *target_ctx;
+
+    if (agent_id >= qos_domain_ctx.agent_count) {
+        return FWK_E_RANGE;
+    }
+
+    status = qos_domain_validate_capability(capability);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    if (scope == MOD_SCMI_PERF_QOS_RESET_SCOPE_PLATFORM) {
+        for (domain_idx = 0; domain_idx < qos_domain_ctx.domain_count;
+             domain_idx++) {
+            domain_ctx = &qos_domain_ctx.domain_ctx_table[domain_idx];
+            status = qos_domain_reset_one(domain_ctx, agent_id, capability);
+            if (status == FWK_SUCCESS) {
+                capability_found = true;
+            } else if (status != FWK_E_SUPPORT) {
+                return status;
+            }
+        }
+
+        return capability_found ? FWK_SUCCESS : FWK_E_SUPPORT;
+    }
+
+    status = qos_domain_get_ctx(domain_id, &target_ctx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    if (scope == MOD_SCMI_PERF_QOS_RESET_SCOPE_DOMAIN) {
+        return qos_domain_reset_one(target_ctx, agent_id, capability);
+    }
+
+    if (scope != MOD_SCMI_PERF_QOS_RESET_SCOPE_SIBLING) {
+        return FWK_E_PARAM;
+    }
+
+    if (target_ctx->parent == NULL) {
+        return qos_domain_reset_one(target_ctx, agent_id, capability);
+    }
+
+    /* The requested domain itself must expose the selected capability. */
+    status =
+        qos_domain_find_capability_idx(target_ctx, capability, &capability_idx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    for (domain_idx = 0; domain_idx < qos_domain_ctx.domain_count;
+         domain_idx++) {
+        domain_ctx = &qos_domain_ctx.domain_ctx_table[domain_idx];
+        if (domain_ctx->parent != target_ctx->parent) {
+            continue;
+        }
+
+        status = qos_domain_reset_one(domain_ctx, agent_id, capability);
+        if ((status != FWK_SUCCESS) && (status != FWK_E_SUPPORT)) {
+            return status;
+        }
+    }
+
+    return FWK_SUCCESS;
+}
+
 /* Return the QoS configuration value for an agent and capability. */
 static int qos_domain_get_config(
     fwk_id_t domain_id,
@@ -608,6 +710,7 @@ static const struct mod_qos_domain_configuration_api
     qos_domain_configuration_api = {
         .set_config = qos_domain_set_config,
         .get_config = qos_domain_get_config,
+        .reset_config = qos_domain_reset_config,
     };
 
 const struct fwk_module module_scmi_perf_qos_domain = {
