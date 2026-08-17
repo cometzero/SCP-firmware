@@ -114,7 +114,7 @@ static unsigned int find_active_node(const struct mod_fmu_dev_config *config)
 
         if (errgsr != 0) {
             return (errgsr_idx * FMU_ERRGSR_NUM_BITS * 2) +
-                fwk_math_log2(LSB_GET(errgsr));
+                fwk_math_log2(errgsr);
         }
     }
 

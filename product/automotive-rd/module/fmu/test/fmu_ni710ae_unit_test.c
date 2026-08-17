@@ -79,6 +79,21 @@ void test_fmu_ni710ae_next_fault_simple(void)
     TEST_ASSERT_TRUE(fault_tracked);
 }
 
+void test_fmu_ni710ae_next_fault_multiple_pending(void)
+{
+    bool exists;
+    unsigned int node;
+
+    fwk_mmio_write_32(
+        (uintptr_t)fmu_reg + FMU_FIELD_ERRGSR_L(0),
+        FWK_BIT(1) | FWK_BIT(5));
+
+    exists = fault_peek(&fmu_config, &node);
+
+    TEST_ASSERT_TRUE(exists);
+    TEST_ASSERT_EQUAL(5, node);
+}
+
 void test_fmu_ni710ae_set_enabled(void)
 {
     int status;
@@ -137,6 +152,7 @@ int fmu_test_main(void)
     UNITY_BEGIN();
 
     RUN_TEST(test_fmu_ni710ae_next_fault_simple);
+    RUN_TEST(test_fmu_ni710ae_next_fault_multiple_pending);
     RUN_TEST(test_fmu_ni710ae_set_enabled);
     RUN_TEST(test_fmu_ni710ae_set_critical);
     RUN_TEST(test_fmu_ni710ae_inject);
