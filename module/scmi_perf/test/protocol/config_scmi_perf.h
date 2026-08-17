@@ -23,6 +23,7 @@
 
 #define TEST_MODULE_IDX       0x5
 #define TEST_SCMI_AGENT_IDX_0 0x1
+#define TEST_SCMI_AGENT_IDX_1 0x2
 
 #define TEST_OPP_COUNT 0x5
 
@@ -68,6 +69,9 @@ static const struct mod_scmi_perf_domain_config domains[] = {
 static struct mod_scmi_perf_config perf_config = {
     .domains = &domains,
     .perf_doms_count = SCMI_PERF_ELEMENT_IDX_COUNT,
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    .qos_agent_id = TEST_SCMI_AGENT_IDX_0,
+#endif
 };
 
 struct fwk_module_config config_scmi_perf = {

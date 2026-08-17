@@ -405,6 +405,13 @@ static int scmi_perf_init(fwk_id_t module_id, unsigned int element_count,
         return FWK_E_PARAM;
     }
 
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    if ((config->qos_agent_id == MOD_SCMI_PLATFORM_ID) ||
+        (config->qos_agent_id > MOD_SCMI_AGENT_ID_MAX)) {
+        return FWK_E_RANGE;
+    }
+#endif
+
     status_code = fwk_module_get_element_count(
         FWK_ID_MODULE(FWK_MODULE_IDX_DVFS), &dvfs_doms_count);
 

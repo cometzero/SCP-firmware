@@ -186,6 +186,11 @@ struct mod_scmi_perf_config {
     /*! Per-domain configuration data */
     const struct mod_scmi_perf_domain_config (*domains)[];
 
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    /*! Identifier of the only SCMI agent permitted to access QoS commands. */
+    unsigned int qos_agent_id;
+#endif
+
     /*!
      * \brief Performance domain count
      *

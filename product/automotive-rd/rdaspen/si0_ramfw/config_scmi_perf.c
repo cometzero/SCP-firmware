@@ -110,6 +110,9 @@ const struct fwk_module_config config_scmi_perf = {
     .data = &((struct mod_scmi_perf_config){
         .domains = &domains,
         .perf_doms_count = FWK_ARRAY_SIZE(domains),
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+        .qos_agent_id = SI0_SCMI_AGENT_IDX_OSPM,
+#endif
 #ifdef BUILD_HAS_SCMI_PERF_FAST_CHANNELS
         .fast_channels_rate_limit = RDASPEN_FCH_RATE,
 #endif

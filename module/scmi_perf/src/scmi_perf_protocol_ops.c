@@ -1248,6 +1248,29 @@ exit:
 }
 
 #ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+static int scmi_perf_qos_get_agent_id(
+    fwk_id_t service_id,
+    unsigned int *agent_id)
+{
+    int status;
+    struct mod_scmi_perf_ctx *scmi_perf_ctx = perf_prot_ctx.scmi_perf_ctx;
+
+    status = scmi_perf_ctx->scmi_api->get_agent_id(service_id, agent_id);
+    if (status != FWK_SUCCESS) {
+        return SCMI_GENERIC_ERROR;
+    }
+
+    if (*agent_id > MOD_SCMI_AGENT_ID_MAX) {
+        return SCMI_GENERIC_ERROR;
+    }
+
+    if (*agent_id != scmi_perf_ctx->config->qos_agent_id) {
+        return SCMI_DENIED;
+    }
+
+    return SCMI_SUCCESS;
+}
+
 static int scmi_perf_qos_capability_subtypes_handler(
     fwk_id_t service_id,
     const uint32_t *payload)
@@ -1266,21 +1289,14 @@ static int scmi_perf_qos_capability_subtypes_handler(
 
     parameters = (const struct scmi_perf_qos_capability_subtypes_a2p *)payload;
 
+    status = scmi_perf_qos_get_agent_id(service_id, &agent_id);
+    if (status != SCMI_SUCCESS) {
+        return_values.status = (int32_t)status;
+        goto exit;
+    }
+
     /* Validate the requested Performance domain identifier. */
     if (parameters->domain_id >= scmi_perf_ctx->domain_count) {
-        goto exit;
-    }
-
-    /* Resolve the SCMI agent that issued the request. */
-    status = scmi_perf_ctx->scmi_api->get_agent_id(service_id, &agent_id);
-    if (status != FWK_SUCCESS) {
-        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
-        goto exit;
-    }
-
-    /* Validate the agent before accessing its negotiated version. */
-    if (agent_id > MOD_SCMI_AGENT_ID_MAX) {
-        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
         goto exit;
     }
 
@@ -1348,22 +1364,15 @@ static int scmi_perf_qos_attributes_handler(
 
     parameters = (const struct scmi_perf_qos_attributes_a2p *)payload;
 
+    status = scmi_perf_qos_get_agent_id(service_id, &agent_id);
+    if (status != SCMI_SUCCESS) {
+        return_values.status = (int32_t)status;
+        goto exit;
+    }
+
     /* Validate the requested Performance domain identifier. */
     if (parameters->domain_id >= scmi_perf_ctx->domain_count) {
         return_values.status = (int32_t)SCMI_NOT_FOUND;
-        goto exit;
-    }
-
-    /* Resolve the SCMI agent that issued the request. */
-    status = scmi_perf_ctx->scmi_api->get_agent_id(service_id, &agent_id);
-    if (status != FWK_SUCCESS) {
-        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
-        goto exit;
-    }
-
-    /* Validate the agent before accessing its negotiated version. */
-    if (agent_id > MOD_SCMI_AGENT_ID_MAX) {
-        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
         goto exit;
     }
 
@@ -1458,22 +1467,15 @@ static int scmi_perf_qos_config_get_handler(
 
     parameters = (const struct scmi_perf_qos_config_get_a2p *)payload;
 
+    status = scmi_perf_qos_get_agent_id(service_id, &agent_id);
+    if (status != SCMI_SUCCESS) {
+        return_values.status = (int32_t)status;
+        goto exit;
+    }
+
     /* Validate the requested Performance domain identifier. */
     if (parameters->domain_id >= scmi_perf_ctx->domain_count) {
         return_values.status = (int32_t)SCMI_NOT_FOUND;
-        goto exit;
-    }
-
-    /* Resolve the SCMI agent that issued the request. */
-    status = scmi_perf_ctx->scmi_api->get_agent_id(service_id, &agent_id);
-    if (status != FWK_SUCCESS) {
-        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
-        goto exit;
-    }
-
-    /* Validate the agent before accessing its negotiated version. */
-    if (agent_id > MOD_SCMI_AGENT_ID_MAX) {
-        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
         goto exit;
     }
 
@@ -1548,15 +1550,9 @@ static int scmi_perf_qos_config_set_handler(
 
     parameters = (const struct scmi_perf_qos_config_set_a2p *)payload;
 
-    /* Resolve and validate the SCMI agent before accessing its version. */
-    status = scmi_perf_ctx->scmi_api->get_agent_id(service_id, &agent_id);
-    if (status != FWK_SUCCESS) {
-        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
-        goto exit;
-    }
-
-    if (agent_id > MOD_SCMI_AGENT_ID_MAX) {
-        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
+    status = scmi_perf_qos_get_agent_id(service_id, &agent_id);
+    if (status != SCMI_SUCCESS) {
+        return_values.status = (int32_t)status;
         goto exit;
     }
 

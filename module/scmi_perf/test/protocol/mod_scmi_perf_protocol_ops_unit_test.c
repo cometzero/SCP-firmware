@@ -473,6 +473,17 @@ static void expect_test_agent_id(void)
         &test_agent_id_value);
 }
 
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+static void expect_unauthorized_qos_agent_id(void)
+{
+    test_agent_id_value = TEST_SCMI_AGENT_IDX_1;
+
+    mod_scmi_from_protocol_api_get_agent_id_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    mod_scmi_from_protocol_api_get_agent_id_ReturnThruPtr_agent_id(
+        &test_agent_id_value);
+}
+#endif
+
 static void expect_level_id(fwk_id_t domain_id, uint32_t level, size_t level_id)
 {
     size_t *return_value;
@@ -1350,6 +1361,7 @@ static int send_qos_config_set_request(
 void utest_scmi_perf_qos_capability_subtypes_invalid_domain(void)
 {
     scmi_perf_ctx.qos_domain_discovery_api = &test_qos_discovery_api;
+    expect_test_agent_id();
 
     expected_qos_status = (int32_t)SCMI_NOT_FOUND;
 
@@ -1357,6 +1369,17 @@ void utest_scmi_perf_qos_capability_subtypes_invalid_domain(void)
         FWK_SUCCESS,
         send_qos_capability_subtypes_request(
             scmi_perf_ctx.domain_count, UINT32_C(0x1)));
+}
+
+/* QoS discovery is restricted to the configured SCMI agent. */
+void utest_scmi_perf_qos_capability_subtypes_unauthorized_agent(void)
+{
+    scmi_perf_ctx.qos_domain_discovery_api = &test_qos_discovery_api;
+    expect_unauthorized_qos_agent_id();
+    expected_qos_status = (int32_t)SCMI_DENIED;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, send_qos_capability_subtypes_request(0U, UINT32_C(0x1)));
 }
 
 /* Performance protocol v4.0 does not support this v4.1 command. */
@@ -1458,6 +1481,17 @@ void utest_scmi_perf_qos_attributes_success(void)
         FWK_SUCCESS, send_qos_attributes_request(0U, UINT32_C(0x00010001)));
 }
 
+/* QoS attributes are restricted to the configured SCMI agent. */
+void utest_scmi_perf_qos_attributes_unauthorized_agent(void)
+{
+    scmi_perf_ctx.qos_domain_discovery_api = &test_qos_discovery_api;
+    expect_unauthorized_qos_agent_id();
+    expected_qos_status = (int32_t)SCMI_DENIED;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, send_qos_attributes_request(0U, UINT32_C(0x00010001)));
+}
+
 /* An existing Performance domain without a QoS domain is not supported. */
 void utest_scmi_perf_qos_attributes_no_qos_domain(void)
 {
@@ -1503,6 +1537,7 @@ void utest_scmi_perf_qos_attributes_zero_subtype(void)
 void utest_scmi_perf_qos_attributes_invalid_domain(void)
 {
     scmi_perf_ctx.qos_domain_discovery_api = &test_qos_discovery_api;
+    expect_test_agent_id();
 
     expected_qos_status = (int32_t)SCMI_NOT_FOUND;
 
@@ -1691,10 +1726,22 @@ void utest_scmi_perf_qos_config_get_success(void)
         FWK_SUCCESS, send_qos_config_get_request(0U, UINT32_C(0x00010001)));
 }
 
+/* QoS configuration reads are restricted to the configured SCMI agent. */
+void utest_scmi_perf_qos_config_get_unauthorized_agent(void)
+{
+    scmi_perf_ctx.qos_domain_configuration_api = &test_qos_configuration_api;
+    expect_unauthorized_qos_agent_id();
+    expected_qos_status = (int32_t)SCMI_DENIED;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, send_qos_config_get_request(0U, UINT32_C(0x00010001)));
+}
+
 /* The requested Performance domain does not exist. */
 void utest_scmi_perf_qos_config_get_invalid_domain(void)
 {
     scmi_perf_ctx.qos_domain_configuration_api = &test_qos_configuration_api;
+    expect_test_agent_id();
 
     expected_qos_status = (int32_t)SCMI_NOT_FOUND;
 
@@ -1969,6 +2016,19 @@ void utest_scmi_perf_qos_config_set_success(void)
     TEST_ASSERT_EQUAL(TEST_SCMI_AGENT_IDX_0, test_qos_set_agent_id);
     TEST_ASSERT_EQUAL(UINT32_C(0x00010001), test_qos_set_capability);
     TEST_ASSERT_EQUAL(UINT32_C(2), test_qos_set_value);
+}
+
+/* QoS configuration writes are restricted to the configured SCMI agent. */
+void utest_scmi_perf_qos_config_set_unauthorized_agent(void)
+{
+    scmi_perf_ctx.qos_domain_configuration_api = &test_qos_configuration_api;
+    expect_unauthorized_qos_agent_id();
+    expected_qos_status = (int32_t)SCMI_DENIED;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        send_qos_config_set_request(0U, UINT32_C(0x00010001), 0U, UINT32_C(2)));
+    TEST_ASSERT_EQUAL(0U, test_qos_set_config_call_count);
 }
 
 /* Ignore-delayed-response is ignored for a synchronous request. */
@@ -3500,10 +3560,12 @@ int scmi_perf_protocol_ops_test_main(void)
 #endif
 #ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
     RUN_TEST(utest_scmi_perf_qos_capability_subtypes_invalid_domain);
+    RUN_TEST(utest_scmi_perf_qos_capability_subtypes_unauthorized_agent);
     RUN_TEST(utest_scmi_perf_qos_capability_subtypes_unsupported_version);
     RUN_TEST(utest_scmi_perf_qos_capability_subtypes_invalid_type);
     RUN_TEST(utest_scmi_perf_qos_capability_subtypes_success);
     RUN_TEST(utest_scmi_perf_qos_attributes_success);
+    RUN_TEST(utest_scmi_perf_qos_attributes_unauthorized_agent);
     RUN_TEST(utest_scmi_perf_qos_attributes_no_qos_domain);
     RUN_TEST(utest_scmi_perf_qos_attributes_zero_subtype);
     RUN_TEST(utest_scmi_perf_qos_attributes_invalid_domain);
@@ -3516,6 +3578,7 @@ int scmi_perf_protocol_ops_test_main(void)
     RUN_TEST(utest_scmi_perf_qos_attributes_null_name);
     RUN_TEST(utest_scmi_perf_qos_attributes_long_name);
     RUN_TEST(utest_scmi_perf_qos_config_get_success);
+    RUN_TEST(utest_scmi_perf_qos_config_get_unauthorized_agent);
     RUN_TEST(utest_scmi_perf_qos_config_get_invalid_domain);
     RUN_TEST(utest_scmi_perf_qos_config_get_agent_lookup_failure);
     RUN_TEST(utest_scmi_perf_qos_config_get_agent_id_out_of_range);
@@ -3531,6 +3594,7 @@ int scmi_perf_protocol_ops_test_main(void)
     RUN_TEST(utest_scmi_perf_qos_config_get_agent_range_error);
     RUN_TEST(utest_scmi_perf_qos_config_get_generic_error);
     RUN_TEST(utest_scmi_perf_qos_config_set_success);
+    RUN_TEST(utest_scmi_perf_qos_config_set_unauthorized_agent);
     RUN_TEST(utest_scmi_perf_qos_config_set_sync_ignore_delayed_response);
     RUN_TEST(utest_scmi_perf_qos_config_set_min_max);
     RUN_TEST(utest_scmi_perf_qos_config_set_below_min);
