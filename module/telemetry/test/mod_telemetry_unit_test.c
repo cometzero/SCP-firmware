@@ -94,6 +94,7 @@ static uint32_t source_get_data_index_count[TEST_SOURCE_COUNT];
 static unsigned int shmti_free_count;
 static unsigned int shmti_verify_count;
 static unsigned int shmti_seq_inc_count;
+static unsigned int shmti_seq_inc_fail_call;
 static size_t shmti_alloc_bytes;
 static int alarm_start_status;
 static int alarm_stop_status;
@@ -103,6 +104,7 @@ static int source_get_data_status;
 static int shmti_free_status;
 static int shmti_verify_status;
 static unsigned int shmti_verify_fail_call;
+static int shmti_seq_inc_status;
 
 static int test_alarm_start(
     fwk_id_t alarm_id,
@@ -290,6 +292,10 @@ int shmti_free_pool(
 int shmti_seq_inc(const struct telemetry_shmti_context *shmti_ctx)
 {
     shmti_seq_inc_count++;
+    if ((shmti_seq_inc_fail_call != 0U) &&
+        (shmti_seq_inc_count == shmti_seq_inc_fail_call)) {
+        return shmti_seq_inc_status;
+    }
 
     return FWK_SUCCESS;
 }
@@ -344,6 +350,7 @@ void setUp(void)
     shmti_free_count = 0U;
     shmti_verify_count = 0U;
     shmti_seq_inc_count = 0U;
+    shmti_seq_inc_fail_call = 0U;
     shmti_alloc_bytes = 0U;
     alarm_start_status = FWK_SUCCESS;
     alarm_stop_status = FWK_SUCCESS;
@@ -353,6 +360,7 @@ void setUp(void)
     shmti_free_status = FWK_SUCCESS;
     shmti_verify_status = FWK_E_DEVICE;
     shmti_verify_fail_call = 0U;
+    shmti_seq_inc_status = FWK_E_DEVICE;
 
     __fwk_put_event_Stub(test_fwk_put_event);
 
@@ -986,6 +994,33 @@ void test_update_event_collects_data_and_writes_shmti(void)
     TEST_ASSERT_EQUAL_UINT32(1U, source_get_data_count);
     TEST_ASSERT_EQUAL_UINT32(TEST_SHMTI_COUNT * 2U, shmti_seq_inc_count);
     TEST_ASSERT_FALSE(telemetry_ctx.is_update_event_pending);
+}
+
+/* Verify a first-SHMTI lock failure stops publication immediately. */
+void test_write_data_rejects_first_shmti_lock_failure(void)
+{
+    shmti_seq_inc_fail_call = 1U;
+
+    TEST_ASSERT_EQUAL(FWK_E_ACCESS, telemetry_write_data());
+    TEST_ASSERT_EQUAL_UINT32(1U, shmti_seq_inc_count);
+}
+
+/* Verify a later lock failure restores each previously locked SHMTI. */
+void test_write_data_restores_prior_shmti_after_lock_failure(void)
+{
+    shmti_seq_inc_fail_call = 2U;
+
+    TEST_ASSERT_EQUAL(FWK_E_ACCESS, telemetry_write_data());
+    TEST_ASSERT_EQUAL_UINT32(3U, shmti_seq_inc_count);
+}
+
+/* Verify an SHMTI unlock failure is returned to the update caller. */
+void test_write_data_propagates_shmti_unlock_failure(void)
+{
+    shmti_seq_inc_fail_call = 3U;
+
+    TEST_ASSERT_EQUAL(FWK_E_DEVICE, telemetry_write_data());
+    TEST_ASSERT_EQUAL_UINT32(3U, shmti_seq_inc_count);
 }
 
 /* Verify disabling the final inactive DE does not stop an idle timer. */
@@ -1963,6 +1998,9 @@ int main(void)
     RUN_TEST(test_timer_callback_clears_pending_on_queue_failure);
     RUN_TEST(test_update_event_exits_after_telemetry_stop);
     RUN_TEST(test_update_event_collects_data_and_writes_shmti);
+    RUN_TEST(test_write_data_rejects_first_shmti_lock_failure);
+    RUN_TEST(test_write_data_restores_prior_shmti_after_lock_failure);
+    RUN_TEST(test_write_data_propagates_shmti_unlock_failure);
     RUN_TEST(test_update_uses_each_source_enabled_de_index_list);
     RUN_TEST(test_disable_final_de_with_inactive_timer_does_not_stop_timer);
     RUN_TEST(test_disable_de_rejects_missing_enabled_index);

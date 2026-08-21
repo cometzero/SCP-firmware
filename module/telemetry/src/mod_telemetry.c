@@ -575,6 +575,7 @@ static inline void write_de_data(
 static int telemetry_write_data(void)
 {
     int status;
+    int operation_status = FWK_SUCCESS;
     int32_t shmti_iter;
     unsigned int i, de_idx;
     struct telemetry_source_context *source_ctx;
@@ -584,7 +585,7 @@ static int telemetry_write_data(void)
          ++shmti_iter) {
         status = shmti_seq_inc(&telemetry_ctx.shmti_ctx_table[shmti_iter]);
         if (status != FWK_SUCCESS) {
-            status = FWK_E_ACCESS;
+            operation_status = FWK_E_ACCESS;
             goto restore;
         }
     }
@@ -610,7 +611,7 @@ restore:
         }
     }
 
-    return FWK_SUCCESS;
+    return operation_status;
 }
 
 static void update_telemetry_data(void)
