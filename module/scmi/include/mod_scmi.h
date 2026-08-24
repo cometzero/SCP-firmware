@@ -579,6 +579,22 @@ struct mod_scmi_notification_api {
         const void *payloads_p2a,
         size_t payload_count,
         size_t payload_size);
+
+    /*!
+     * \brief Notify one subscribed agent and return the transport status.
+     *
+     * \details This opt-in interface leaves the existing notification
+     *      broadcast semantics unchanged. If the agent is not subscribed,
+     *      the call succeeds without transmitting a notification.
+     */
+    int (*scmi_notification_notify_agent_with_status)(
+        unsigned int protocol_id,
+        unsigned int operation_id,
+        unsigned int resource_id,
+        unsigned int agent_id,
+        unsigned int scmi_response_message_id,
+        const void *payload_p2a,
+        size_t payload_size);
 };
 #endif
 

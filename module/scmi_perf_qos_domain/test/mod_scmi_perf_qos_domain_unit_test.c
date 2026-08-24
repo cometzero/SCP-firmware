@@ -217,9 +217,7 @@ static void initialize_priority_domains(void)
     prepare_module_context(TEST_DOMAIN_COUNT, 1);
     for (domain_idx = 0U; domain_idx < TEST_DOMAIN_COUNT; domain_idx++) {
         status = qos_domain_element_init(
-            test_domain_id(domain_idx),
-            0U,
-            &test_priority_configs[domain_idx]);
+            test_domain_id(domain_idx), 0U, &test_priority_configs[domain_idx]);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     }
 
@@ -2116,15 +2114,15 @@ void test_qos_power_request_admitted_with_available_budget(void)
     struct mod_qos_domain_power_decision decision;
     const struct mod_qos_domain_power_state states[] = {
         {
-            .domain_id = FWK_ID_ELEMENT_INIT(
-                TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER0),
+            .domain_id =
+                FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER0),
             .current_power = 30,
             .max_power = 50,
             .floor_power = 20,
         },
         {
-            .domain_id = FWK_ID_ELEMENT_INIT(
-                TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER1),
+            .domain_id =
+                FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER1),
             .current_power = 30,
             .max_power = 50,
             .floor_power = 20,
@@ -2254,15 +2252,15 @@ void test_qos_power_request_selects_lower_priority_victim(void)
     struct mod_qos_domain_power_decision decision;
     const struct mod_qos_domain_power_state states[] = {
         {
-            .domain_id = FWK_ID_ELEMENT_INIT(
-                TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER0),
+            .domain_id =
+                FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER0),
             .current_power = 30,
             .max_power = 50,
             .floor_power = 20,
         },
         {
-            .domain_id = FWK_ID_ELEMENT_INIT(
-                TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER1),
+            .domain_id =
+                FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER1),
             .current_power = 80,
             .max_power = 50,
             .floor_level = 1000,
@@ -2281,8 +2279,8 @@ void test_qos_power_request_selects_lower_priority_victim(void)
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(MOD_QOS_DOMAIN_POWER_THROTTLE, decision.action);
-    TEST_ASSERT_TRUE(fwk_id_is_equal(
-        states[1].domain_id, decision.victim_domain_id));
+    TEST_ASSERT_TRUE(
+        fwk_id_is_equal(states[1].domain_id, decision.victim_domain_id));
     TEST_ASSERT_EQUAL_UINT32(1000U, decision.victim_target_level);
 }
 
@@ -2292,15 +2290,15 @@ void test_qos_power_request_denied_when_reclaim_is_insufficient(void)
     struct mod_qos_domain_power_decision decision;
     const struct mod_qos_domain_power_state states[] = {
         {
-            .domain_id = FWK_ID_ELEMENT_INIT(
-                TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER0),
+            .domain_id =
+                FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER0),
             .current_power = 30,
             .max_power = 50,
             .floor_power = 20,
         },
         {
-            .domain_id = FWK_ID_ELEMENT_INIT(
-                TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER1),
+            .domain_id =
+                FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER1),
             .current_power = 50,
             .max_power = 20,
             .floor_power = 40,

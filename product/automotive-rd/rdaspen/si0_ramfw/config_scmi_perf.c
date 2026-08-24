@@ -22,8 +22,14 @@
 
 #include <stdint.h>
 
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+#    define RDASPEN_SCMI_PERF_DOMAIN_COUNT SCMI_PERF_QOS_DOMAIN_IDX_COUNT
+#else
+#    define RDASPEN_SCMI_PERF_DOMAIN_COUNT DVFS_ELEMENT_IDX_COUNT
+#endif
+
 static const struct mod_scmi_perf_domain_config
-    domains[DVFS_ELEMENT_IDX_COUNT] = {
+    domains[RDASPEN_SCMI_PERF_DOMAIN_COUNT] = {
         [DVFS_ELEMENT_IDX_CLUSTER0] = {
 #ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
             .qos_domain_id = FWK_ID_ELEMENT_INIT(
@@ -104,6 +110,13 @@ static const struct mod_scmi_perf_domain_config
          .supports_fast_channels = true,
 #endif
         },
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+        [SCMI_PERF_QOS_DOMAIN_IDX_CPU_SUBSYSTEM] = {
+            .qos_domain_id = FWK_ID_ELEMENT_INIT(
+                FWK_MODULE_IDX_SCMI_PERF_QOS_DOMAIN,
+                SCMI_PERF_QOS_DOMAIN_IDX_CPU_SUBSYSTEM),
+        },
+#endif
     };
 
 const struct fwk_module_config config_scmi_perf = {
@@ -112,6 +125,14 @@ const struct fwk_module_config config_scmi_perf = {
         .perf_doms_count = FWK_ARRAY_SIZE(domains),
 #ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
         .qos_agent_id = SI0_SCMI_AGENT_IDX_OSPM,
+#    ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+        .qos_notification_retry_alarm_id = FWK_ID_SUB_ELEMENT_INIT(
+            FWK_MODULE_IDX_TIMER,
+            SI0_SI0_TIMER_ALARM_ELEMENT_IDX,
+            SI0_CFGD_SCMI_PERF_QOS_NOTIFICATION_RETRY_ALARM_IDX),
+        /* Product policy: retry mailbox backpressure after one millisecond. */
+        .qos_notification_retry_period_us = 1000U,
+#    endif
 #endif
 #ifdef BUILD_HAS_SCMI_PERF_FAST_CHANNELS
         .fast_channels_rate_limit = RDASPEN_FCH_RATE,

@@ -15,13 +15,12 @@
 #include <fwk_module_idx.h>
 #include <fwk_status.h>
 
-
-#define QOS_RELATIVE_PRIORITY_TYPE UINT32_C(0x00010000)
+#define QOS_RELATIVE_PRIORITY_TYPE     UINT32_C(0x00010000)
 #define QOS_PROPORTIONAL_PRIORITY_TYPE UINT32_C(0x00020000)
-#define QOS_EDP_TYPE               UINT32_C(0x00040000)
-#define QOS_PRIORITY_BOOST         UINT32_C(0x1)
-#define QOS_PRIORITY_THROTTLE      UINT32_C(0x2)
-#define QOS_PRIORITY_COMBINED      UINT32_C(0x4)
+#define QOS_EDP_TYPE                   UINT32_C(0x00040000)
+#define QOS_PRIORITY_BOOST             UINT32_C(0x1)
+#define QOS_PRIORITY_THROTTLE          UINT32_C(0x2)
+#define QOS_PRIORITY_COMBINED          UINT32_C(0x4)
 
 /*
  * QoS configuration for a single agent within a QoS domain.
@@ -399,9 +398,8 @@ static int qos_domain_get_attributes(
     for (capability_idx = 0U;
          capability_idx < domain_ctx->domain_config->qos_capability_count;
          capability_idx++) {
-        capability =
-            domain_ctx->domain_config->qos_capabilities[capability_idx]
-                .capability;
+        capability = domain_ctx->domain_config->qos_capabilities[capability_idx]
+                         .capability;
         capability_type =
             (capability & MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_MASK) >> 16;
 
@@ -957,8 +955,7 @@ static void qos_domain_get_priority(
             continue;
         }
 
-        subtype =
-            capability & MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_SUBTYPE_MASK;
+        subtype = capability & MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_SUBTYPE_MASK;
         value = domain_ctx->agent_ctx_table[agent_id].config_values[idx];
         if (subtype == QOS_PRIORITY_BOOST) {
             *boost = value;
@@ -1009,8 +1006,7 @@ static bool qos_domain_is_preferred_victim(
     }
 
     return (candidate_edp > victim_edp) ||
-        ((candidate_edp == victim_edp) &&
-         (candidate_reclaim > victim_reclaim));
+        ((candidate_edp == victim_edp) && (candidate_reclaim > victim_reclaim));
 }
 
 static bool qos_domain_uses_proportional_priority(
@@ -1030,14 +1026,12 @@ static bool qos_domain_uses_proportional_priority(
         }
 
         for (capability_idx = 0U;
-             capability_idx <
-             domain_ctx->domain_config->qos_capability_count;
+             capability_idx < domain_ctx->domain_config->qos_capability_count;
              capability_idx++) {
-            capability = domain_ctx->domain_config
-                             ->qos_capabilities[capability_idx]
-                             .capability;
-            if (((capability &
-                  MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_MASK) ==
+            capability =
+                domain_ctx->domain_config->qos_capabilities[capability_idx]
+                    .capability;
+            if (((capability & MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_MASK) ==
                  QOS_PROPORTIONAL_PRIORITY_TYPE) &&
                 (domain_ctx->agent_ctx_table[agent_id]
                      .config_values[capability_idx] !=
@@ -1081,8 +1075,7 @@ static int qos_domain_evaluate_power_request(
     const struct mod_qos_domain_power_state *state;
     const struct mod_qos_domain_power_state *victim = NULL;
 
-    if ((domain_states == NULL) || (domain_count == 0U) ||
-        (decision == NULL)) {
+    if ((domain_states == NULL) || (domain_count == 0U) || (decision == NULL)) {
         return FWK_E_PARAM;
     }
 
@@ -1091,19 +1084,15 @@ static int qos_domain_evaluate_power_request(
         return (status != FWK_SUCCESS) ? status : FWK_E_PARAM;
     }
 
-    budget_ctx = (requester_ctx->parent != NULL) ? requester_ctx->parent :
-                                                   requester_ctx;
+    budget_ctx =
+        (requester_ctx->parent != NULL) ? requester_ctx->parent : requester_ctx;
 
-    priority_type = qos_domain_uses_proportional_priority(
-                        requester_ctx, agent_id) ?
+    priority_type =
+        qos_domain_uses_proportional_priority(requester_ctx, agent_id) ?
         QOS_PROPORTIONAL_PRIORITY_TYPE :
         QOS_RELATIVE_PRIORITY_TYPE;
     qos_domain_get_priority(
-        requester_ctx,
-        agent_id,
-        priority_type,
-        &requester_priority,
-        &unused);
+        requester_ctx, agent_id, priority_type, &requester_priority, &unused);
 
     *decision = (struct mod_qos_domain_power_decision){
         .action = MOD_QOS_DOMAIN_POWER_DENY,

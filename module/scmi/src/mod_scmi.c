@@ -979,6 +979,74 @@ static int scmi_notification_notify_per_agent_payload(
         &payload);
 }
 
+static int scmi_notification_notify_agent_with_status(
+    unsigned int protocol_id,
+    unsigned int operation_id,
+    unsigned int resource_id,
+    unsigned int agent_id,
+    unsigned int scmi_response_id,
+    const void *payload_p2a,
+    size_t payload_size)
+{
+    unsigned int operation_idx;
+    unsigned int service_id_idx;
+    uint32_t message_header;
+    fwk_id_t service_id;
+    const struct scmi_service_ctx *ctx;
+    const struct scmi_service_ctx *p2a_ctx;
+    struct scmi_notification_subscribers *subscribers =
+        notification_subscribers(protocol_id);
+
+    if ((payload_p2a == NULL) || (payload_size == 0U) ||
+        (resource_id >= subscribers->element_count) ||
+        (operation_id >= MOD_SCMI_PROTOCOL_MAX_OPERATION_ID) ||
+        (agent_id == MOD_SCMI_PLATFORM_ID) ||
+        (agent_id >= subscribers->agent_count)) {
+        return FWK_E_PARAM;
+    }
+
+    operation_idx = subscribers->operation_id_to_idx[operation_id];
+    if (operation_idx == MOD_SCMI_PROTOCOL_OPERATION_IDX_INVALID) {
+        return FWK_SUCCESS;
+    }
+
+    service_id_idx = (unsigned int)scmi_notification_service_idx(
+        agent_id,
+        resource_id,
+        operation_idx,
+        subscribers->agent_count,
+        subscribers->element_count);
+    service_id = subscribers->agent_service_ids[service_id_idx];
+    if (fwk_id_is_equal(service_id, FWK_ID_NONE)) {
+        return FWK_SUCCESS;
+    }
+
+    ctx = &scmi_ctx.service_ctx_table[fwk_id_get_element_idx(service_id)];
+    if ((ctx->config == NULL) ||
+        fwk_id_is_equal(ctx->config->scmi_p2a_id, FWK_ID_NONE)) {
+        return FWK_E_SUPPORT;
+    }
+
+    p2a_ctx = &scmi_ctx.service_ctx_table[fwk_id_get_element_idx(
+        ctx->config->scmi_p2a_id)];
+    if (p2a_ctx->transmit == NULL) {
+        return FWK_E_SUPPORT;
+    }
+
+    message_header = scmi_message_header(
+        (uint8_t)scmi_response_id,
+        (uint8_t)MOD_SCMI_MESSAGE_TYPE_NOTIFICATION,
+        (uint8_t)protocol_id,
+        0U);
+
+    return p2a_ctx->transmit(
+        p2a_ctx->transport_id,
+        message_header,
+        payload_p2a,
+        payload_size,
+        false);
+}
+
 static struct mod_scmi_notification_api mod_scmi_notif_api = {
     .scmi_notification_init = scmi_notification_init,
     .scmi_notification_add_subscriber = scmi_notification_add_subscriber,
@@ -986,6 +1054,8 @@ static struct mod_scmi_notification_api mod_scmi_notif_api = {
     .scmi_notification_notify = scmi_notification_notify,
     .scmi_notification_notify_per_agent_payload =
         scmi_notification_notify_per_agent_payload,
+    .scmi_notification_notify_agent_with_status =
+        scmi_notification_notify_agent_with_status,
 };
 #endif
 

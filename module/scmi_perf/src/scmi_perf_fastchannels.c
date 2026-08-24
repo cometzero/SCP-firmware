@@ -676,6 +676,10 @@ int perf_fch_bind(fwk_id_t id, unsigned int round)
     /* Bind fast channels */
     for (domain_idx = 0; domain_idx < perf_fch_ctx.perf_ctx->domain_count;
          domain_idx++) {
+        if (!perf_fch_domain_has_fastchannels(domain_idx)) {
+            continue;
+        }
+
         unsigned int fch_idx;
         for (fch_idx = 0; fch_idx < MOD_SCMI_PERF_FAST_CHANNEL_COUNT;
              fch_idx++) {

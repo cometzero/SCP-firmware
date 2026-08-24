@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2017-2024, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2017-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -582,10 +582,22 @@ static int dvfs_complete(
         }
     }
 
+    if ((req_status != FWK_SUCCESS) && (ctx->state != DVFS_DOMAIN_GET_OPP) &&
+        !ctx->request.retry_request) {
+        dvfs_ctx.scmi_perf_updated_api->notify_level_updated(
+            ctx->domain_id,
+            ctx->request.cookie,
+            ctx->request.new_opp.level,
+            req_status);
+    }
+
     /* notify the HAL that the level has been updated */
     if ((req_status == FWK_SUCCESS) && (ctx->state != DVFS_DOMAIN_GET_OPP)) {
         dvfs_ctx.scmi_perf_updated_api->notify_level_updated(
-            ctx->domain_id, ctx->request.cookie, ctx->current_opp.level);
+            ctx->domain_id,
+            ctx->request.cookie,
+            ctx->current_opp.level,
+            FWK_SUCCESS);
 
 #ifdef BUILD_HAS_MOD_PERF_CONTROLLER
         struct fwk_event hal_set_opp_event = {

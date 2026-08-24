@@ -60,12 +60,15 @@ static const struct mod_dvfs_domain_api dvfs_domain_api = {
 char *name = "Test Name";
 
 static int return_status;
+static struct scmi_perf_domain_ctx domain_ctx_table[PERF_DOMAINS_IDX_COUNT];
 
 void setUp(void)
 {
+    memset(domain_ctx_table, 0, sizeof(domain_ctx_table));
     scmi_perf_ctx.scmi_api = &from_protocol_api;
     scmi_perf_ctx.config = config_scmi_perf.data;
     scmi_perf_ctx.domain_count = scmi_perf_ctx.config->perf_doms_count;
+    scmi_perf_ctx.domain_ctx_table = domain_ctx_table;
 
     perf_fch_ctx.perf_ctx = &scmi_perf_ctx;
 
@@ -250,6 +253,9 @@ int domain_attributes_handler_valid_param_respond_callback(
             1U :
             0U,
         (uint32_t)fast_channels,
+        0U,
+        0U,
+        0U,
         0U,
         0U,
         0U);

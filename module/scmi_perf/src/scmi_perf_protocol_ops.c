@@ -53,6 +53,17 @@ struct scmi_perf_event_parameters {
 
 #define MOD_SCMI_PERF_NOTIFICATION_COUNT 2
 
+#if defined(BUILD_HAS_SCMI_NOTIFICATIONS) && \
+    defined(BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN)
+struct scmi_perf_qos_notification_queue {
+    struct scmi_perf_level_changed *entries;
+    size_t depth;
+    size_t head;
+    size_t tail;
+    size_t count;
+};
+#endif
+
 static int scmi_perf_protocol_version_handler(
     fwk_id_t service_id,
     const uint32_t *payload);
@@ -203,6 +214,10 @@ static struct scmi_perf_protocol_ctx {
 
     /* SCMI notification API */
     const struct mod_scmi_notification_api *scmi_notification_api;
+
+#    ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    struct scmi_perf_qos_notification_queue qos_notification_queue;
+#    endif
 #endif
 
 #ifdef BUILD_HAS_MOD_RESOURCE_PERMS
@@ -309,6 +324,11 @@ static int scmi_perf_permissions_handler(
  * Protocol command handlers
  */
 
+static bool scmi_perf_domain_is_qos_only(uint32_t domain_id)
+{
+    return perf_prot_ctx.scmi_perf_ctx->domain_ctx_table[domain_id].qos_only;
+}
+
 static int scmi_perf_protocol_version_handler(
     fwk_id_t service_id,
     const uint32_t *payload)
@@ -326,18 +346,36 @@ static int scmi_perf_protocol_attributes_handler(
     fwk_id_t service_id,
     const uint32_t *payload)
 {
+    int status;
+    uint32_t domain_idx;
+    uint32_t visible_domain_count;
+    unsigned int agent_id;
     struct mod_scmi_perf_ctx *scmi_perf_ctx = perf_prot_ctx.scmi_perf_ctx;
 
-#ifdef BUILD_HAS_MOD_STATISTICS
-    int status;
-#endif
     struct scmi_perf_protocol_attributes_p2a return_values = {
         .status = (int32_t)SCMI_SUCCESS,
-        .attributes = SCMI_PERF_PROTOCOL_ATTRIBUTES(
-            SCMI_PERF_POWER_CONSUMPTION_UNIT_MILLIWATT,
-            scmi_perf_ctx->domain_count),
     };
     uint32_t addr_low = 0, addr_high = 0, len = 0;
+
+    status = scmi_perf_ctx->scmi_api->get_agent_id(service_id, &agent_id);
+    if (status != FWK_SUCCESS) {
+        return_values.status = (int32_t)SCMI_GENERIC_ERROR;
+        goto exit;
+    }
+
+    visible_domain_count = scmi_perf_ctx->domain_count;
+    if (perf_prot_ctx.agent_version[agent_id] <
+        SCMI_PROTOCOL_VERSION_PERF_V4_1) {
+        for (domain_idx = 0U; domain_idx < scmi_perf_ctx->domain_count;
+             domain_idx++) {
+            if (scmi_perf_domain_is_qos_only(domain_idx)) {
+                visible_domain_count--;
+            }
+        }
+    }
+
+    return_values.attributes = SCMI_PERF_PROTOCOL_ATTRIBUTES(
+        SCMI_PERF_POWER_CONSUMPTION_UNIT_MILLIWATT, visible_domain_count);
 
 #ifdef BUILD_HAS_MOD_STATISTICS
     status = perf_prot_ctx.stats_api->get_statistics_desc(
@@ -351,8 +389,12 @@ static int scmi_perf_protocol_attributes_handler(
     return_values.statistics_address_low = addr_low;
     return_values.statistics_address_high = addr_high;
 
+exit:
     return scmi_perf_ctx->scmi_api->respond(
-        service_id, &return_values, sizeof(return_values));
+        service_id,
+        &return_values,
+        (return_values.status == SCMI_SUCCESS) ? sizeof(return_values) :
+                                                 sizeof(return_values.status));
 }
 
 static int scmi_perf_protocol_message_attributes_handler(
@@ -387,26 +429,50 @@ static int scmi_perf_protocol_message_attributes_handler(
                                                  sizeof(return_values.status));
 }
 
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+static int scmi_perf_qos_id_to_domain_id(
+    fwk_id_t qos_domain_id,
+    uint32_t *scmi_domain_id)
+{
+    uint32_t domain_idx;
+    const struct mod_scmi_perf_domain_config *domain_config;
+    struct mod_scmi_perf_ctx *scmi_perf_ctx = perf_prot_ctx.scmi_perf_ctx;
+
+    for (domain_idx = 0U; domain_idx < scmi_perf_ctx->domain_count;
+         domain_idx++) {
+        domain_config = &(*scmi_perf_ctx->config->domains)[domain_idx];
+        if (fwk_id_is_equal(domain_config->qos_domain_id, qos_domain_id)) {
+            *scmi_domain_id = domain_idx;
+            return FWK_SUCCESS;
+        }
+    }
+
+    return FWK_E_SUPPORT;
+}
+#endif
+
 static int scmi_perf_domain_attributes_handler(
     fwk_id_t service_id,
     const uint32_t *payload)
 {
-    int status, respond_status;
+    int status = FWK_SUCCESS;
+    int respond_status;
     unsigned int agent_id;
     const struct scmi_perf_domain_attributes_a2p *parameters;
-    uint32_t permissions = 0;
-    fwk_id_t domain_id;
+    uint32_t permissions = 0U;
+    fwk_id_t domain_id = FWK_ID_NONE;
     const char *domain_name;
-    struct mod_dvfs_opp opp;
+    struct mod_dvfs_opp opp = { 0 };
     struct scmi_perf_domain_ctx *domain_ctx;
-#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
-    const struct mod_scmi_perf_domain_config *domain_config;
-    struct mod_qos_domain_attributes qos_attributes;
-#endif
-    struct scmi_perf_domain_attributes_p2a return_values = {
-        .status = (int32_t)SCMI_GENERIC_ERROR,
+    struct scmi_perf_domain_attributes_v4_1_p2a return_values = {
+        .common.status = (int32_t)SCMI_GENERIC_ERROR,
+        .qos_parent_id = UINT32_MAX,
     };
-
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    fwk_id_t qos_parent_id;
+    const struct mod_scmi_perf_domain_config *domain_config;
+    struct mod_qos_domain_attributes qos_attributes = { 0 };
+#endif
     bool notifications = false;
     bool fast_channels = false;
     bool extended_domain = false;
@@ -414,17 +480,18 @@ static int scmi_perf_domain_attributes_handler(
     bool set_limits = false;
     bool level_indexing = false;
     bool async_qos_config = false;
-    size_t sustained_perf_level;
-
+    bool qos_only = false;
+    bool sustained_reduction = false;
+    bool autonomous_perf = false;
+    bool use_v4_1_format = false;
+    size_t sustained_perf_level = 0U;
+    size_t guaranteed_perf_level = 0U;
+    size_t response_size;
     struct mod_scmi_perf_ctx *scmi_perf_ctx = perf_prot_ctx.scmi_perf_ctx;
 
     parameters = (const struct scmi_perf_domain_attributes_a2p *)payload;
-
-    /* Validate the domain identifier */
     if (parameters->domain_id >= scmi_perf_ctx->domain_count) {
-        status = FWK_SUCCESS;
-        return_values.status = (int32_t)SCMI_NOT_FOUND;
-
+        return_values.common.status = (int32_t)SCMI_NOT_FOUND;
         goto exit;
     }
 
@@ -435,93 +502,131 @@ static int scmi_perf_domain_attributes_handler(
         goto exit;
     }
 
+    use_v4_1_format = perf_prot_ctx.agent_version[agent_id] >=
+        SCMI_PROTOCOL_VERSION_PERF_V4_1;
+    if (domain_ctx->qos_only && !use_v4_1_format) {
+        return_values.common.status = (int32_t)SCMI_NOT_FOUND;
+        goto exit;
+    }
+    qos_only = domain_ctx->qos_only;
+
 #ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
     domain_config = &(*scmi_perf_ctx->config->domains)[parameters->domain_id];
-
-    if (perf_prot_ctx.agent_version[agent_id] >=
-        SCMI_PROTOCOL_VERSION_PERF_V4_1) {
-        if (scmi_perf_ctx->qos_domain_discovery_api == NULL) {
-            goto exit;
-        }
-
-        if (fwk_id_is_type(domain_config->qos_domain_id, FWK_ID_TYPE_ELEMENT)) {
-            status = scmi_perf_ctx->qos_domain_discovery_api->get_attributes(
-                domain_config->qos_domain_id, &qos_attributes);
-            if (status != FWK_SUCCESS) {
-                goto exit;
-            }
-
-            async_qos_config = qos_attributes.async_qos_config_support;
-        }
-    }
-#endif
-
-#ifndef BUILD_HAS_MOD_RESOURCE_PERMS
-    permissions = ((uint32_t)MOD_SCMI_PERF_PERMS_SET_LIMITS) |
-        ((uint32_t)MOD_SCMI_PERF_PERMS_SET_LEVEL);
-#else
-    status = scmi_perf_permissions_handler(
-        service_id, payload, (unsigned int)MOD_SCMI_PERF_LIMITS_SET);
-    if (status == FWK_SUCCESS) {
-        permissions = (uint8_t)MOD_SCMI_PERF_PERMS_SET_LIMITS;
-    }
-    status = scmi_perf_permissions_handler(
-        service_id, payload, (unsigned int)MOD_SCMI_PERF_LEVEL_SET);
-    if (status == FWK_SUCCESS) {
-        permissions |= (uint32_t)MOD_SCMI_PERF_PERMS_SET_LEVEL;
-    }
-#endif
-
-    domain_id = get_dvfs_dependency_id(parameters->domain_id);
-    status = scmi_perf_ctx->dvfs_api->get_sustained_opp(domain_id, &opp);
-    if (status != FWK_SUCCESS) {
+    if (use_v4_1_format && (scmi_perf_ctx->qos_domain_discovery_api == NULL)) {
         goto exit;
     }
 
-#ifdef BUILD_HAS_SCMI_NOTIFICATIONS
-    notifications = true;
-#endif
-#ifdef BUILD_HAS_SCMI_PERF_FAST_CHANNELS
-    fast_channels = perf_fch_domain_has_fastchannels(parameters->domain_id);
-#endif
+    if (use_v4_1_format &&
+        fwk_id_is_type(domain_config->qos_domain_id, FWK_ID_TYPE_ELEMENT)) {
+        status = scmi_perf_ctx->qos_domain_discovery_api->get_attributes(
+            domain_config->qos_domain_id, &qos_attributes);
+        if (status != FWK_SUCCESS) {
+            goto exit;
+        }
 
-    set_levels = ((permissions & (uint32_t)MOD_SCMI_PERF_PERMS_SET_LEVEL) !=
-                  (uint32_t)0) ?
-        1U :
-        0U;
-    set_limits = ((permissions & (uint32_t)MOD_SCMI_PERF_PERMS_SET_LIMITS) !=
-                  (uint32_t)0) ?
-        1U :
-        0U;
+        async_qos_config = qos_attributes.async_qos_config_support;
+        qos_only = qos_attributes.qos_only;
+        sustained_reduction = qos_attributes.sustained_perf_reduction_support;
+        autonomous_perf = qos_attributes.autonomous_perf_support;
+        guaranteed_perf_level = qos_attributes.guaranteed_perf_level;
+        return_values.qos_capability_types =
+            qos_attributes.qos_capability_types;
 
-    domain_name = fwk_module_get_element_name(
-        fwk_id_build_element_id(domain_id, fwk_id_get_element_idx(domain_id)));
-
-    if (perf_prot_ctx.agent_version[agent_id] < SCMI_PROTOCOL_VERSION_PERF_V3) {
-        extended_domain = false;
-    } else {
-        extended_domain =
-            (strlen(domain_name) >= DOMAIN_NAME_LEGACY_MAX_LENGTH) ? 1U : 0U;
-    }
-
-    if (perf_prot_ctx.agent_version[agent_id] < SCMI_PROTOCOL_VERSION_PERF_V4) {
-        level_indexing = false;
-        sustained_perf_level = opp.level;
-    } else {
-        level_indexing = domain_ctx->level_indexing_enabled;
-
-        if (level_indexing == true) {
-            status = perf_prot_ctx.scmi_perf_ctx->dvfs_api->get_level_id(
-                domain_id, opp.level, &sustained_perf_level);
+        status = scmi_perf_ctx->qos_domain_discovery_api->get_parent_id(
+            domain_config->qos_domain_id, &qos_parent_id);
+        if (status == FWK_SUCCESS) {
+            status = scmi_perf_qos_id_to_domain_id(
+                qos_parent_id, &return_values.qos_parent_id);
             if (status != FWK_SUCCESS) {
                 goto exit;
             }
+        } else if (status == FWK_E_SUPPORT) {
+            status = FWK_SUCCESS;
         } else {
+            goto exit;
+        }
+    }
+#endif
+
+    if (!qos_only) {
+#ifndef BUILD_HAS_MOD_RESOURCE_PERMS
+        permissions = ((uint32_t)MOD_SCMI_PERF_PERMS_SET_LIMITS) |
+            ((uint32_t)MOD_SCMI_PERF_PERMS_SET_LEVEL);
+#else
+        status = scmi_perf_permissions_handler(
+            service_id, payload, (unsigned int)MOD_SCMI_PERF_LIMITS_SET);
+        if (status == FWK_SUCCESS) {
+            permissions = (uint8_t)MOD_SCMI_PERF_PERMS_SET_LIMITS;
+        }
+        status = scmi_perf_permissions_handler(
+            service_id, payload, (unsigned int)MOD_SCMI_PERF_LEVEL_SET);
+        if (status == FWK_SUCCESS) {
+            permissions |= (uint32_t)MOD_SCMI_PERF_PERMS_SET_LEVEL;
+        }
+#endif
+
+        domain_id = get_dvfs_dependency_id(parameters->domain_id);
+        status = scmi_perf_ctx->dvfs_api->get_sustained_opp(domain_id, &opp);
+        if (status != FWK_SUCCESS) {
+            goto exit;
+        }
+
+#ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+        notifications = true;
+#endif
+#ifdef BUILD_HAS_SCMI_PERF_FAST_CHANNELS
+        fast_channels = perf_fch_domain_has_fastchannels(parameters->domain_id);
+#endif
+
+        set_levels =
+            (permissions & (uint32_t)MOD_SCMI_PERF_PERMS_SET_LEVEL) != 0U;
+        set_limits =
+            (permissions & (uint32_t)MOD_SCMI_PERF_PERMS_SET_LIMITS) != 0U;
+        domain_name = fwk_module_get_element_name(fwk_id_build_element_id(
+            domain_id, fwk_id_get_element_idx(domain_id)));
+    } else {
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+        domain_name = fwk_module_get_element_name(domain_config->qos_domain_id);
+#else
+        return_values.common.status = (int32_t)SCMI_NOT_SUPPORTED;
+        goto exit;
+#endif
+    }
+
+    if (perf_prot_ctx.agent_version[agent_id] >=
+        SCMI_PROTOCOL_VERSION_PERF_V3) {
+        extended_domain = strlen(domain_name) >= DOMAIN_NAME_LEGACY_MAX_LENGTH;
+    }
+
+    if (!qos_only) {
+        if (perf_prot_ctx.agent_version[agent_id] <
+            SCMI_PROTOCOL_VERSION_PERF_V4) {
             sustained_perf_level = opp.level;
+        } else {
+            level_indexing = domain_ctx->level_indexing_enabled;
+            if (level_indexing) {
+                status = scmi_perf_ctx->dvfs_api->get_level_id(
+                    domain_id, opp.level, &sustained_perf_level);
+                if (status != FWK_SUCCESS) {
+                    goto exit;
+                }
+
+                if (guaranteed_perf_level != 0U) {
+                    status = scmi_perf_ctx->dvfs_api->get_level_id(
+                        domain_id,
+                        guaranteed_perf_level,
+                        &guaranteed_perf_level);
+                    if (status != FWK_SUCCESS) {
+                        goto exit;
+                    }
+                }
+            } else {
+                sustained_perf_level = opp.level;
+            }
         }
     }
 
-    return_values = (struct scmi_perf_domain_attributes_p2a){
+    return_values.common = (struct scmi_perf_domain_attributes_p2a){
         .status = SCMI_SUCCESS,
         .attributes = SCMI_PERF_DOMAIN_ATTRIBUTES(
             (uint32_t)notifications,
@@ -531,24 +636,28 @@ static int scmi_perf_domain_attributes_handler(
             (uint32_t)fast_channels,
             (uint32_t)extended_domain,
             (uint32_t)level_indexing,
-            (uint32_t)async_qos_config),
-        .rate_limit = 0, /* Unsupported */
+            (uint32_t)async_qos_config,
+            (uint32_t)qos_only,
+            (uint32_t)sustained_reduction,
+            (uint32_t)autonomous_perf),
+        .rate_limit = 0U,
         .sustained_freq = opp.frequency,
         .sustained_perf_level = (uint32_t)sustained_perf_level,
     };
 
-    /* Copy the legacy domain name into the mailbox. */
     fwk_str_strncpy(
-        (char *)return_values.name,
+        (char *)return_values.common.name,
         domain_name,
-        sizeof(return_values.name) - 1);
+        sizeof(return_values.common.name) - 1U);
+    return_values.guaranteed_perf_level = (uint32_t)guaranteed_perf_level;
 
 exit:
+    response_size = (return_values.common.status != SCMI_SUCCESS) ?
+        sizeof(return_values.common.status) :
+        use_v4_1_format ? sizeof(return_values) :
+                          sizeof(return_values.common);
     respond_status = scmi_perf_ctx->scmi_api->respond(
-        service_id,
-        &return_values,
-        (return_values.status == SCMI_SUCCESS) ? sizeof(return_values) :
-                                                 sizeof(return_values.status));
+        service_id, &return_values, response_size);
 
     if (respond_status != FWK_SUCCESS) {
         FWK_LOG_DEBUG("[SCMI-PERF] %s @%d", __func__, __LINE__);
@@ -603,6 +712,12 @@ static int scmi_perf_describe_levels_handler(
     if (parameters->domain_id >= scmi_perf_ctx->domain_count) {
         return_values.status = (int32_t)SCMI_NOT_FOUND;
 
+        goto exit;
+    }
+
+    if (scmi_perf_domain_is_qos_only(parameters->domain_id)) {
+        status = FWK_SUCCESS;
+        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
         goto exit;
     }
 
@@ -735,6 +850,12 @@ static int scmi_perf_limits_set_handler(
         goto exit;
     }
 
+    if (scmi_perf_domain_is_qos_only(parameters->domain_id)) {
+        status = FWK_SUCCESS;
+        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
+        goto exit;
+    }
+
     status = scmi_perf_ctx->scmi_api->get_agent_id(service_id, &agent_id);
     if (status != FWK_SUCCESS) {
         goto exit;
@@ -848,6 +969,12 @@ static int scmi_perf_limits_get_handler(
         goto exit;
     }
 
+    if (scmi_perf_domain_is_qos_only(parameters->domain_id)) {
+        status = FWK_SUCCESS;
+        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
+        goto exit;
+    }
+
     domain_id = get_dependency_id(parameters->domain_id);
 
     domain_ctx =
@@ -919,6 +1046,12 @@ static int scmi_perf_level_set_handler(
         goto exit;
     }
 
+    if (scmi_perf_domain_is_qos_only(parameters->domain_id)) {
+        status = FWK_SUCCESS;
+        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
+        goto exit;
+    }
+
     status = scmi_perf_ctx->scmi_api->get_agent_id(service_id, &agent_id);
     if (status != FWK_SUCCESS) {
         goto exit;
@@ -966,6 +1099,10 @@ static int scmi_perf_level_set_handler(
         return_values.status = (int32_t)SCMI_SUCCESS;
     } else if (status == FWK_E_RANGE) {
         return_values.status = (int32_t)SCMI_OUT_OF_RANGE;
+    } else if (status == FWK_E_BUSY) {
+        return_values.status = (int32_t)SCMI_BUSY;
+    } else if (status == FWK_E_ACCESS) {
+        return_values.status = (int32_t)SCMI_DENIED;
     }
 
 exit:
@@ -996,6 +1133,12 @@ static int scmi_perf_level_get_handler(
         status = FWK_SUCCESS;
         return_values.status = (int32_t)SCMI_NOT_FOUND;
 
+        goto exit;
+    }
+
+    if (scmi_perf_domain_is_qos_only(parameters->domain_id)) {
+        status = FWK_SUCCESS;
+        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
         goto exit;
     }
 
@@ -1072,6 +1215,12 @@ static int scmi_perf_limits_notify(fwk_id_t service_id, const uint32_t *payload)
         goto exit;
     }
 
+    if (scmi_perf_domain_is_qos_only(id)) {
+        status = FWK_SUCCESS;
+        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
+        goto exit;
+    }
+
     if ((parameters->notify_enable &
          ~SCMI_PERF_NOTIFY_LIMITS_NOTIFY_ENABLE_MASK) != 0x0) {
         status = FWK_SUCCESS;
@@ -1136,6 +1285,12 @@ static int scmi_perf_level_notify(fwk_id_t service_id, const uint32_t *payload)
         status = FWK_SUCCESS;
         return_values.status = (int32_t)SCMI_NOT_FOUND;
 
+        goto exit;
+    }
+
+    if (scmi_perf_domain_is_qos_only(id)) {
+        status = FWK_SUCCESS;
+        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
         goto exit;
     }
 
@@ -1227,10 +1382,29 @@ static int scmi_perf_domain_name_get_handler(
         goto exit;
     }
 
-    domain_id = get_dependency_id(parameters->domain_id);
+    if (scmi_perf_domain_is_qos_only(parameters->domain_id) &&
+        (perf_prot_ctx.agent_version[agent_id] <
+         SCMI_PROTOCOL_VERSION_PERF_V4_1)) {
+        return_values.status = (int32_t)SCMI_NOT_FOUND;
+        goto exit;
+    }
 
-    domain_name = fwk_module_get_element_name(
-        fwk_id_build_element_id(domain_id, fwk_id_get_element_idx(domain_id)));
+    if (scmi_perf_domain_is_qos_only(parameters->domain_id)) {
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+        const struct mod_scmi_perf_domain_config *domain_config =
+            &(*perf_prot_ctx.scmi_perf_ctx->config
+                   ->domains)[parameters->domain_id];
+
+        domain_name = fwk_module_get_element_name(domain_config->qos_domain_id);
+#else
+        return_values.status = (int32_t)SCMI_NOT_SUPPORTED;
+        goto exit;
+#endif
+    } else {
+        domain_id = get_dependency_id(parameters->domain_id);
+        domain_name = fwk_module_get_element_name(fwk_id_build_element_id(
+            domain_id, fwk_id_get_element_idx(domain_id)));
+    }
 
     return_values.status = (int32_t)SCMI_SUCCESS;
 
@@ -1870,10 +2044,142 @@ static void scmi_perf_respond(void *return_values, fwk_id_t domain_id, int size)
 }
 
 #ifdef BUILD_HAS_SCMI_NOTIFICATIONS
-void perf_prot_ops_notify_level(
+#    ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+static int perf_prot_ops_send_qos_notification(
+    const struct scmi_perf_level_changed *payload)
+{
+    const struct mod_scmi_perf_ctx *ctx = perf_prot_ctx.scmi_perf_ctx;
+
+    return perf_prot_ctx.scmi_notification_api
+        ->scmi_notification_notify_agent_with_status(
+            MOD_SCMI_PROTOCOL_ID_PERF,
+            MOD_SCMI_PERF_NOTIFY_LEVEL,
+            payload->domain_id,
+            ctx->config->qos_agent_id,
+            SCMI_PERF_LEVEL_CHANGED,
+            payload,
+            sizeof(*payload));
+}
+
+static void perf_prot_ops_enqueue_qos_notification(
+    const struct scmi_perf_level_changed *payload)
+{
+    struct scmi_perf_qos_notification_queue *queue =
+        &perf_prot_ctx.qos_notification_queue;
+
+    if (!fwk_expect(queue->count < queue->depth)) {
+        FWK_LOG_ERR("[SCMI-PERF] QoS notification FIFO overflow");
+        fwk_unexpected();
+        return;
+    }
+
+    queue->entries[queue->tail] = *payload;
+    queue->tail = (queue->tail + 1U) % queue->depth;
+    queue->count++;
+}
+
+bool perf_prot_ops_qos_notification_pending(void)
+{
+    return perf_prot_ctx.qos_notification_queue.count != 0U;
+}
+
+void perf_prot_ops_retry_qos_notification(void)
+{
+    int status;
+    struct scmi_perf_qos_notification_queue *queue =
+        &perf_prot_ctx.qos_notification_queue;
+
+    if (queue->count == 0U) {
+        return;
+    }
+
+    status = perf_prot_ops_send_qos_notification(&queue->entries[queue->head]);
+    if (status == FWK_SUCCESS) {
+        queue->head = (queue->head + 1U) % queue->depth;
+        queue->count--;
+        if (queue->count != 0U) {
+            status = perf_schedule_qos_notification_retry();
+        }
+    } else if (status == FWK_E_BUSY) {
+        status = perf_schedule_qos_notification_retry();
+    } else {
+        FWK_LOG_ERR(
+            "[SCMI-PERF] QoS notification retry failed: %s",
+            fwk_status_str(status));
+        return;
+    }
+
+    if (status != FWK_SUCCESS) {
+        FWK_LOG_ERR(
+            "[SCMI-PERF] Failed to schedule QoS notification retry: %s",
+            fwk_status_str(status));
+    }
+}
+
+static void perf_prot_ops_notify_qos_level(
     unsigned int domain_idx,
     uint32_t level,
     uint32_t cookie)
+{
+    int status;
+    struct scmi_perf_level_changed payload;
+    struct scmi_perf_domain_ctx *domain_ctx;
+    fwk_id_t domain_id;
+    size_t level_id;
+    unsigned int agent_id = perf_prot_ctx.scmi_perf_ctx->config->qos_agent_id;
+
+    payload = (struct scmi_perf_level_changed){
+        .agent_id = cookie,
+        .domain_id = (uint32_t)domain_idx,
+        .performance_level = level,
+    };
+
+    domain_ctx = &perf_prot_ctx.scmi_perf_ctx->domain_ctx_table[domain_idx];
+    if ((perf_prot_ctx.agent_version[agent_id] >=
+         SCMI_PROTOCOL_VERSION_PERF_V4) &&
+        domain_ctx->level_indexing_enabled) {
+        domain_id = get_dependency_id(domain_idx);
+        status = perf_prot_ctx.scmi_perf_ctx->dvfs_api->get_level_id(
+            domain_id, level, &level_id);
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_ERR("[SCMI-PERF] Failed to build QoS notification");
+            return;
+        }
+        payload.performance_level = (uint32_t)level_id;
+    }
+
+    if (perf_prot_ops_qos_notification_pending()) {
+        perf_prot_ops_enqueue_qos_notification(&payload);
+        status = perf_schedule_qos_notification_retry();
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_ERR(
+                "[SCMI-PERF] Failed to schedule QoS notification retry: %s",
+                fwk_status_str(status));
+        }
+        return;
+    }
+
+    status = perf_prot_ops_send_qos_notification(&payload);
+    if (status == FWK_E_BUSY) {
+        perf_prot_ops_enqueue_qos_notification(&payload);
+        status = perf_schedule_qos_notification_retry();
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_ERR(
+                "[SCMI-PERF] Failed to schedule QoS notification retry: %s",
+                fwk_status_str(status));
+        }
+    } else if (status != FWK_SUCCESS) {
+        FWK_LOG_ERR(
+            "[SCMI-PERF] QoS notification failed: %s", fwk_status_str(status));
+    }
+}
+#    endif
+
+void perf_prot_ops_notify_level(
+    unsigned int domain_idx,
+    uint32_t level,
+    uint32_t cookie,
+    bool qos_induced)
 {
     int status;
     struct scmi_perf_level_changed level_changed[MOD_SCMI_AGENT_ID_MAX + 1];
@@ -1882,6 +2188,15 @@ void perf_prot_ops_notify_level(
     fwk_id_t domain_id;
     size_t level_id;
     unsigned int i;
+
+#    ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    if (qos_induced) {
+        perf_prot_ops_notify_qos_level(domain_idx, level, cookie);
+        return;
+    }
+#    else
+    (void)qos_induced;
+#    endif
 
     status =
         perf_prot_ctx.scmi_perf_ctx->scmi_api->get_agent_count(&agent_count);
@@ -2110,6 +2425,18 @@ int perf_prot_ops_init(
 
     perf_prot_ctx.scmi_perf_ctx = mod_ctx;
     perf_prot_ctx.api_stub = api;
+
+#if defined(BUILD_HAS_SCMI_NOTIFICATIONS) && \
+    defined(BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN)
+    perf_prot_ctx.qos_notification_queue.depth =
+        mod_ctx->config->perf_doms_count;
+    if (perf_prot_ctx.qos_notification_queue.depth == 0U) {
+        return FWK_E_PARAM;
+    }
+    perf_prot_ctx.qos_notification_queue.entries = fwk_mm_calloc(
+        perf_prot_ctx.qos_notification_queue.depth,
+        sizeof(perf_prot_ctx.qos_notification_queue.entries[0]));
+#endif
 
     perf_prot_ctx.perf_ops_table = fwk_mm_calloc(
         perf_prot_ctx.scmi_perf_ctx->config->perf_doms_count,

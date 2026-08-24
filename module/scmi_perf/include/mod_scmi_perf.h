@@ -189,6 +189,14 @@ struct mod_scmi_perf_config {
 #ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
     /*! Identifier of the only SCMI agent permitted to access QoS commands. */
     unsigned int qos_agent_id;
+
+#    ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    /*! Timer alarm used to retry a busy QoS notification. */
+    fwk_id_t qos_notification_retry_alarm_id;
+
+    /*! Delay before retrying a busy QoS notification, in microseconds. */
+    uint32_t qos_notification_retry_period_us;
+#    endif
 #endif
 
     /*!
@@ -276,12 +284,14 @@ struct mod_scmi_perf_updated_api {
      *
      * \param domain_id Domain identifier.
      * \param cookie Context-specific value.
-     * \param level The new performance level of the domain.
+     * \param target_level Target performance level of the operation.
+     * \param status Status of the level update operation.
      */
     void (*notify_level_updated)(
         fwk_id_t domain_id,
         uintptr_t cookie,
-        uint32_t level);
+        uint32_t target_level,
+        int status);
 };
 
 /*!

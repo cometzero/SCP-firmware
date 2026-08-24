@@ -52,6 +52,10 @@ enum scmi_perf_event_idx {
 #endif
 #ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
     SCMI_PERF_EVENT_IDX_QOS_CONFIG_SET_REQUEST,
+    SCMI_PERF_EVENT_IDX_QOS_POWER_TRANSITION,
+#    ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    SCMI_PERF_EVENT_IDX_QOS_NOTIFICATION_RETRY,
+#    endif
 #endif
     SCMI_PERF_EVENT_IDX_COUNT,
 };
@@ -119,6 +123,9 @@ struct scmi_perf_domain_ctx {
 #endif
     /* level indexing enabled */
     bool level_indexing_enabled;
+
+    /* Domain supports QoS configuration only and has no DVFS dependency. */
+    bool qos_only;
 };
 
 struct mod_scmi_perf_ctx {
@@ -192,6 +199,9 @@ struct scmi_perf_protocol_attributes_p2a {
 #define SCMI_PERF_DOMAIN_ATTRIBUTES_EXTENDED_DOMAIN_NAME_POS 26U
 #define SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_INDEXING_MODE_POS  25U
 #define SCMI_PERF_DOMAIN_ATTRIBUTES_ASYNC_QOS_CONFIG_POS     24U
+#define SCMI_PERF_DOMAIN_ATTRIBUTES_QOS_ONLY_POS             23U
+#define SCMI_PERF_DOMAIN_ATTRIBUTES_SUSTAINED_REDUCTION_POS  22U
+#define SCMI_PERF_DOMAIN_ATTRIBUTES_AUTONOMOUS_PERF_POS      21U
 
 #define SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LIMITS_MASK \
     (UINT32_C(0x1) << SCMI_PERF_DOMAIN_ATTRIBUTES_CAN_SET_LIMITS_POS)
@@ -216,6 +226,12 @@ struct scmi_perf_protocol_attributes_p2a {
 
 #define SCMI_PERF_DOMAIN_ATTRIBUTES_ASYNC_QOS_CONFIG_MASK \
     (UINT32_C(0x1) << SCMI_PERF_DOMAIN_ATTRIBUTES_ASYNC_QOS_CONFIG_POS)
+#define SCMI_PERF_DOMAIN_ATTRIBUTES_QOS_ONLY_MASK \
+    (UINT32_C(0x1) << SCMI_PERF_DOMAIN_ATTRIBUTES_QOS_ONLY_POS)
+#define SCMI_PERF_DOMAIN_ATTRIBUTES_SUSTAINED_REDUCTION_MASK \
+    (UINT32_C(0x1) << SCMI_PERF_DOMAIN_ATTRIBUTES_SUSTAINED_REDUCTION_POS)
+#define SCMI_PERF_DOMAIN_ATTRIBUTES_AUTONOMOUS_PERF_MASK \
+    (UINT32_C(0x1) << SCMI_PERF_DOMAIN_ATTRIBUTES_AUTONOMOUS_PERF_POS)
 
 #define SCMI_PERF_DOMAIN_ATTRIBUTES( \
     LEVEL_NOTIFY, \
@@ -225,7 +241,10 @@ struct scmi_perf_protocol_attributes_p2a {
     FAST_CHANNEL, \
     EXTENDED_DOMAIN_NAME, \
     LEVEL_INDEXING_MODE, \
-    ASYNC_QOS_CONFIG) \
+    ASYNC_QOS_CONFIG, \
+    QOS_ONLY, \
+    SUSTAINED_REDUCTION, \
+    AUTONOMOUS_PERF) \
     ((((LEVEL_NOTIFY) << SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_NOTIFY_POS) & \
       SCMI_PERF_DOMAIN_ATTRIBUTES_LEVEL_NOTIFY_MASK) | \
      (((LIMITS_NOTIFY) << SCMI_PERF_DOMAIN_ATTRIBUTES_LIMITS_NOTIFY_POS) & \
@@ -245,7 +264,14 @@ struct scmi_perf_protocol_attributes_p2a {
      (( \
           (ASYNC_QOS_CONFIG) \
           << SCMI_PERF_DOMAIN_ATTRIBUTES_ASYNC_QOS_CONFIG_POS) & \
-      SCMI_PERF_DOMAIN_ATTRIBUTES_ASYNC_QOS_CONFIG_MASK))
+      SCMI_PERF_DOMAIN_ATTRIBUTES_ASYNC_QOS_CONFIG_MASK) | \
+     (((QOS_ONLY) << SCMI_PERF_DOMAIN_ATTRIBUTES_QOS_ONLY_POS) & \
+      SCMI_PERF_DOMAIN_ATTRIBUTES_QOS_ONLY_MASK) | \
+     (((SUSTAINED_REDUCTION) \
+       << SCMI_PERF_DOMAIN_ATTRIBUTES_SUSTAINED_REDUCTION_POS) & \
+      SCMI_PERF_DOMAIN_ATTRIBUTES_SUSTAINED_REDUCTION_MASK) | \
+     (((AUTONOMOUS_PERF) << SCMI_PERF_DOMAIN_ATTRIBUTES_AUTONOMOUS_PERF_POS) & \
+      SCMI_PERF_DOMAIN_ATTRIBUTES_AUTONOMOUS_PERF_MASK))
 
 struct scmi_perf_domain_attributes_a2p {
     uint32_t domain_id;
@@ -265,6 +291,13 @@ struct scmi_perf_domain_attributes_p2a {
     uint32_t sustained_freq;
     uint32_t sustained_perf_level;
     uint8_t name[DOMAIN_NAME_LEGACY_MAX_LENGTH];
+};
+
+struct scmi_perf_domain_attributes_v4_1_p2a {
+    struct scmi_perf_domain_attributes_p2a common;
+    uint32_t guaranteed_perf_level;
+    uint32_t qos_capability_types;
+    uint32_t qos_parent_id;
 };
 
 struct scmi_perf_qos_capability_subtypes_a2p {
@@ -605,6 +638,14 @@ void perf_prot_ops_notify_limits(
 void perf_prot_ops_notify_level(
     unsigned int domain_idx,
     uint32_t level,
-    uint32_t cookie);
+    uint32_t cookie,
+    bool qos_induced);
+
+#if defined(BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN) && \
+    defined(BUILD_HAS_SCMI_NOTIFICATIONS)
+bool perf_prot_ops_qos_notification_pending(void);
+void perf_prot_ops_retry_qos_notification(void);
+int perf_schedule_qos_notification_retry(void);
+#endif
 
 #endif /* INTERNAL_SCMI_PERF_H */

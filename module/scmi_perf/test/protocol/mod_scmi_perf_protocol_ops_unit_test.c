@@ -143,6 +143,8 @@ static int test_qos_get_capability_subtypes_status;
 static struct mod_qos_domain_attributes test_qos_domain_attributes;
 static int test_qos_get_attributes_status;
 static unsigned int test_qos_get_attributes_call_count;
+static int test_qos_get_parent_id_status;
+static fwk_id_t test_qos_parent_id;
 static enum test_qos_config_operation test_qos_config_operation;
 
 static uint32_t expected_qos_attribute_1;
@@ -207,6 +209,17 @@ static int test_qos_get_attributes(
     *attributes = test_qos_domain_attributes;
 
     return FWK_SUCCESS;
+}
+
+static int test_qos_get_parent_id(fwk_id_t domain_id, fwk_id_t *parent_id)
+{
+    (void)domain_id;
+
+    if (test_qos_get_parent_id_status == FWK_SUCCESS) {
+        *parent_id = test_qos_parent_id;
+    }
+
+    return test_qos_get_parent_id_status;
 }
 
 static int test_qos_get_capability_attributes(
@@ -362,6 +375,7 @@ static int test_qos_execute_config(struct mod_qos_domain_config_result *result)
 }
 
 static const struct mod_qos_domain_discovery_api test_qos_discovery_api = {
+    .get_parent_id = test_qos_get_parent_id,
     .get_attributes = test_qos_get_attributes,
     .get_capability_by_idx = test_qos_get_capability_by_idx,
     .get_capability_attributes = test_qos_get_capability_attributes,
@@ -421,6 +435,8 @@ void setUp(void)
     };
     test_qos_get_attributes_status = FWK_SUCCESS;
     test_qos_get_attributes_call_count = 0U;
+    test_qos_get_parent_id_status = FWK_E_SUPPORT;
+    test_qos_parent_id = FWK_ID_NONE;
     test_qos_config_operation = TEST_QOS_CONFIG_SET;
     expected_qos_attribute_1 = 0U;
     expected_qos_capability = 0U;
@@ -605,6 +621,7 @@ void utest_scmi_perf_protocol_attributes_handler(void)
         FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, TEST_SCMI_AGENT_IDX_0);
     struct scmi_protocol_attributes_p2a payload = {};
 
+    expect_test_agent_id();
     mod_scmi_from_protocol_api_respond_Stub(
         attributes_handler_respond_callback);
     mod_scmi_from_protocol_api_scmi_frame_validation_ExpectAnyArgsAndReturn(
@@ -716,6 +733,7 @@ int domain_attributes_handler_valid_param_respond_callback(
     struct scmi_perf_domain_attributes_p2a *return_values;
     return_values = (struct scmi_perf_domain_attributes_p2a *)payload;
 
+    TEST_ASSERT_EQUAL(sizeof(*return_values), size);
     TEST_ASSERT_EQUAL((int32_t)SCMI_SUCCESS, return_values->status);
 
     bool notifications = false;
@@ -740,6 +758,9 @@ int domain_attributes_handler_valid_param_respond_callback(
             1U :
             0U,
         (uint32_t)fast_channels,
+        0U,
+        0U,
+        0U,
         0U,
         0U,
         0U);
@@ -808,20 +829,28 @@ static int domain_attributes_handler_async_qos_respond_callback(
     size_t size,
     int num_calls)
 {
-    const struct scmi_perf_domain_attributes_p2a *return_values = payload;
+    const struct scmi_perf_domain_attributes_v4_1_p2a *return_values = payload;
     bool async_qos_config;
 
     (void)service_id;
     (void)num_calls;
 
-    TEST_ASSERT_EQUAL(sizeof(*return_values), size);
-    TEST_ASSERT_EQUAL((int32_t)SCMI_SUCCESS, return_values->status);
+    TEST_ASSERT_EQUAL(
+        sizeof(struct scmi_perf_domain_attributes_v4_1_p2a), size);
+    TEST_ASSERT_EQUAL((int32_t)SCMI_SUCCESS, return_values->common.status);
 
     async_qos_config =
-        (return_values->attributes &
+        (return_values->common.attributes &
          SCMI_PERF_DOMAIN_ATTRIBUTES_ASYNC_QOS_CONFIG_MASK) != 0U;
     TEST_ASSERT_EQUAL(
         test_qos_domain_attributes.async_qos_config_support, async_qos_config);
+    TEST_ASSERT_EQUAL_UINT32(
+        test_qos_domain_attributes.guaranteed_perf_level,
+        return_values->guaranteed_perf_level);
+    TEST_ASSERT_EQUAL_HEX32(
+        test_qos_domain_attributes.qos_capability_types,
+        return_values->qos_capability_types);
+    TEST_ASSERT_EQUAL_UINT32(UINT32_MAX, return_values->qos_parent_id);
 
     return FWK_SUCCESS;
 }
@@ -857,6 +886,8 @@ static void run_domain_attributes_async_qos_test(bool async_qos_config_support)
     scmi_perf_ctx.qos_domain_discovery_api = &test_qos_discovery_api;
     test_qos_domain_attributes.async_qos_config_support =
         async_qos_config_support;
+    test_qos_domain_attributes.guaranteed_perf_level = 2000000000U;
+    test_qos_domain_attributes.qos_capability_types = UINT32_C(0xF);
 
     expect_test_agent_id();
     fwk_id_is_type_ExpectAnyArgsAndReturn(true);

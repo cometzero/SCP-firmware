@@ -40,7 +40,9 @@ list(APPEND MOCK_REPLACEMENTS fwk_module)
 include(${SCP_ROOT}/unit_test/module_common.cmake)
 
 target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC
-    "BUILD_HAS_SCMI_PERF_PROTOCOL_OPS")
+    "BUILD_HAS_SCMI_PERF_PROTOCOL_OPS"
+    "BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN"
+    "FWK_MODULE_IDX_SCMI_PERF_QOS_DOMAIN=10")
 
 #
 # DEFAULT target, no PROTOCOL_OPS

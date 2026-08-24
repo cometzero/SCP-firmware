@@ -42,6 +42,77 @@
 
 static struct mod_scmi_perf_ctx scmi_perf_ctx;
 
+#if defined(BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN) && \
+    (defined(BUILD_HAS_SCMI_PERF_PROTOCOL_OPS) || \
+     defined(BUILD_HAS_SCMI_PERF_FAST_CHANNELS))
+enum perf_qos_transition_phase {
+    PERF_QOS_TRANSITION_IDLE,
+    PERF_QOS_TRANSITION_THROTTLE,
+    PERF_QOS_TRANSITION_WAIT_THROTTLE,
+    PERF_QOS_TRANSITION_BOOST,
+    PERF_QOS_TRANSITION_WAIT_BOOST,
+    PERF_QOS_TRANSITION_WAIT_RESTORE,
+};
+
+struct perf_qos_transition_ctx {
+    enum perf_qos_transition_phase phase;
+    unsigned int requester_idx;
+    unsigned int agent_id;
+    uint32_t requested_level;
+    unsigned int victim_idx;
+    uint32_t victim_level;
+    uint32_t victim_original_level;
+    bool restore_victim;
+};
+
+static struct perf_qos_transition_ctx qos_transition;
+
+#    ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+static const struct mod_timer_alarm_api *qos_notification_alarm_api;
+static volatile bool qos_notification_retry_armed;
+
+static void perf_qos_notification_retry_alarm_callback(uintptr_t param)
+{
+    int status;
+    struct fwk_event_light event = {
+        .id = FWK_ID_EVENT_INIT(
+            FWK_MODULE_IDX_SCMI_PERF,
+            SCMI_PERF_EVENT_IDX_QOS_NOTIFICATION_RETRY),
+        .source_id = FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SCMI_PERF),
+        .target_id = FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SCMI_PERF),
+    };
+
+    (void)param;
+    qos_notification_retry_armed = false;
+    status = fwk_put_event(&event);
+    if (status != FWK_SUCCESS) {
+        FWK_LOG_ERR("[SCMI-PERF] Failed to queue notification retry event");
+    }
+}
+
+int perf_schedule_qos_notification_retry(void)
+{
+    int status;
+
+    if (qos_notification_retry_armed) {
+        return FWK_SUCCESS;
+    }
+
+    status = qos_notification_alarm_api->start(
+        scmi_perf_ctx.config->qos_notification_retry_alarm_id,
+        scmi_perf_ctx.config->qos_notification_retry_period_us,
+        MOD_TIMER_ALARM_TYPE_ONCE,
+        perf_qos_notification_retry_alarm_callback,
+        0U);
+    if (status == FWK_SUCCESS) {
+        qos_notification_retry_armed = true;
+    }
+
+    return status;
+}
+#    endif
+#endif
+
 /*
  * SCMI PERF Helpers
  */
@@ -122,6 +193,289 @@ static int find_opp_for_level(
 
 #if defined(BUILD_HAS_SCMI_PERF_PROTOCOL_OPS) || \
     defined(BUILD_HAS_SCMI_PERF_FAST_CHANNELS)
+static int perf_apply_level(
+    fwk_id_t domain_id,
+    unsigned int agent_id,
+    uint32_t perf_level)
+{
+#    ifdef BUILD_HAS_MOD_PERF_CONTROLLER
+    return scmi_perf_ctx.perf_controller_api->set_performance_level(
+        domain_id, agent_id, perf_level);
+#    else
+    return scmi_perf_ctx.dvfs_api->set_level(domain_id, agent_id, perf_level);
+#    endif
+}
+#endif
+
+#if defined(BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN) && \
+    (defined(BUILD_HAS_SCMI_PERF_PROTOCOL_OPS) || \
+     defined(BUILD_HAS_SCMI_PERF_FAST_CHANNELS))
+static const struct mod_dvfs_opp *perf_get_opp(
+    const struct scmi_perf_domain_ctx *domain_ctx,
+    uint32_t level)
+{
+    size_t idx;
+
+    for (idx = 0U; idx < domain_ctx->opp_table->opp_count; idx++) {
+        if (domain_ctx->opp_table->opps[idx].level == level) {
+            return &domain_ctx->opp_table->opps[idx];
+        }
+    }
+
+    return NULL;
+}
+
+static int perf_find_domain_by_qos_id(
+    fwk_id_t qos_domain_id,
+    unsigned int *domain_idx)
+{
+    unsigned int idx;
+    const struct mod_scmi_perf_domain_config *config;
+
+    for (idx = 0U; idx < scmi_perf_ctx.domain_count; idx++) {
+        config = &(*scmi_perf_ctx.config->domains)[idx];
+        if (fwk_id_is_equal(config->qos_domain_id, qos_domain_id)) {
+            *domain_idx = idx;
+            return FWK_SUCCESS;
+        }
+    }
+
+    return FWK_E_SUPPORT;
+}
+
+static int perf_evaluate_power_request(
+    unsigned int requester_idx,
+    unsigned int agent_id,
+    const struct mod_dvfs_opp *requested_opp,
+    struct mod_qos_domain_power_decision *decision)
+{
+    int status;
+    unsigned int idx;
+    size_t opp_count;
+    size_t state_count = 0U;
+    const struct mod_dvfs_opp *current_opp;
+    const struct mod_dvfs_opp *floor_opp;
+    struct mod_dvfs_opp max_opp;
+    struct scmi_perf_domain_ctx *domain_ctx;
+    const struct mod_scmi_perf_domain_config *config;
+    struct mod_qos_domain_power_state states[scmi_perf_ctx.domain_count];
+
+    for (idx = 0U; idx < scmi_perf_ctx.domain_count; idx++) {
+        config = &(*scmi_perf_ctx.config->domains)[idx];
+        if (!fwk_id_is_type(config->qos_domain_id, FWK_ID_TYPE_ELEMENT)) {
+            continue;
+        }
+
+        domain_ctx = &scmi_perf_ctx.domain_ctx_table[idx];
+        if (domain_ctx->qos_only) {
+            continue;
+        }
+
+        current_opp = perf_get_opp(domain_ctx, domain_ctx->curr_level);
+        if (current_opp == NULL) {
+            current_opp = &domain_ctx->opp_table->opps[0];
+        }
+
+        floor_opp = perf_get_opp(domain_ctx, domain_ctx->level_limits.minimum);
+        if (floor_opp == NULL) {
+            return FWK_E_DATA;
+        }
+
+        status = scmi_perf_ctx.dvfs_api->get_opp_count(
+            get_dependency_id(idx), &opp_count);
+        if ((status != FWK_SUCCESS) || (opp_count == 0U)) {
+            return (status == FWK_SUCCESS) ? FWK_E_DATA : status;
+        }
+
+        status = scmi_perf_ctx.dvfs_api->get_nth_opp(
+            get_dependency_id(idx), opp_count - 1U, &max_opp);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+
+        states[state_count++] = (struct mod_qos_domain_power_state){
+            .domain_id = config->qos_domain_id,
+            .current_power = current_opp->power,
+            .max_power = max_opp.power,
+            .floor_level = floor_opp->level,
+            .floor_power = floor_opp->power,
+        };
+    }
+
+    config = &(*scmi_perf_ctx.config->domains)[requester_idx];
+    return scmi_perf_ctx.qos_domain_configuration_api->evaluate_power_request(
+        config->qos_domain_id,
+        agent_id,
+        requested_opp->power,
+        states,
+        state_count,
+        decision);
+}
+
+static int perf_queue_qos_transition(void)
+{
+    struct fwk_event event = {
+        .id = FWK_ID_EVENT_INIT(
+            FWK_MODULE_IDX_SCMI_PERF, SCMI_PERF_EVENT_IDX_QOS_POWER_TRANSITION),
+        .target_id = fwk_module_id_scmi_perf,
+    };
+
+    return fwk_put_event(&event);
+}
+
+static int perf_restore_qos_victim(int transition_status)
+{
+    int status;
+
+    if (!qos_transition.restore_victim) {
+        qos_transition = (struct perf_qos_transition_ctx){ 0 };
+        return transition_status;
+    }
+
+    qos_transition.phase = PERF_QOS_TRANSITION_WAIT_RESTORE;
+    status = perf_apply_level(
+        get_dependency_id(qos_transition.victim_idx),
+        qos_transition.agent_id,
+        qos_transition.victim_original_level);
+    if (status != FWK_SUCCESS) {
+        qos_transition = (struct perf_qos_transition_ctx){ 0 };
+    }
+
+    return transition_status;
+}
+
+static int perf_start_qos_transition(
+    unsigned int requester_idx,
+    unsigned int agent_id,
+    uint32_t requested_level,
+    const struct mod_qos_domain_power_decision *decision)
+{
+    int status;
+    unsigned int victim_idx;
+
+    if (qos_transition.phase != PERF_QOS_TRANSITION_IDLE) {
+        return FWK_E_BUSY;
+    }
+
+#    ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    if (perf_prot_ops_qos_notification_pending()) {
+        return FWK_E_BUSY;
+    }
+#    endif
+
+    status =
+        perf_find_domain_by_qos_id(decision->victim_domain_id, &victim_idx);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    qos_transition = (struct perf_qos_transition_ctx){
+        .phase = PERF_QOS_TRANSITION_THROTTLE,
+        .requester_idx = requester_idx,
+        .agent_id = agent_id,
+        .requested_level = requested_level,
+        .victim_idx = victim_idx,
+        .victim_level = decision->victim_target_level,
+        .victim_original_level =
+            scmi_perf_ctx.domain_ctx_table[victim_idx].curr_level,
+    };
+
+    status = perf_queue_qos_transition();
+    if (status != FWK_SUCCESS) {
+        qos_transition = (struct perf_qos_transition_ctx){ 0 };
+    }
+
+    return status;
+}
+
+static int perf_process_qos_transition(void)
+{
+    int status;
+    unsigned int victim_idx;
+    struct scmi_perf_domain_ctx *victim_ctx;
+    const struct mod_dvfs_opp *requested_opp;
+    struct mod_qos_domain_power_decision decision;
+
+    if (qos_transition.phase == PERF_QOS_TRANSITION_THROTTLE) {
+        victim_ctx = &scmi_perf_ctx.domain_ctx_table[qos_transition.victim_idx];
+        if (victim_ctx->curr_level == qos_transition.victim_level) {
+            /* A concurrent request already completed the required throttle. */
+            qos_transition.phase = PERF_QOS_TRANSITION_BOOST;
+        } else {
+            qos_transition.phase = PERF_QOS_TRANSITION_WAIT_THROTTLE;
+            qos_transition.restore_victim = true;
+            status = perf_apply_level(
+                get_dependency_id(qos_transition.victim_idx),
+                qos_transition.agent_id,
+                qos_transition.victim_level);
+            if ((status == FWK_SUCCESS) || (status == FWK_PENDING)) {
+                return status;
+            }
+
+            qos_transition = (struct perf_qos_transition_ctx){ 0 };
+            return status;
+        }
+    }
+
+    if (qos_transition.phase == PERF_QOS_TRANSITION_BOOST) {
+        requested_opp = perf_get_opp(
+            &scmi_perf_ctx.domain_ctx_table[qos_transition.requester_idx],
+            qos_transition.requested_level);
+        if (requested_opp == NULL) {
+            status = FWK_E_DATA;
+        } else {
+            status = perf_evaluate_power_request(
+                qos_transition.requester_idx,
+                qos_transition.agent_id,
+                requested_opp,
+                &decision);
+            if ((status == FWK_SUCCESS) &&
+                (decision.action == MOD_QOS_DOMAIN_POWER_THROTTLE)) {
+                status = perf_find_domain_by_qos_id(
+                    decision.victim_domain_id, &victim_idx);
+                if (status != FWK_SUCCESS) {
+                    return perf_restore_qos_victim(status);
+                }
+
+                status = perf_queue_qos_transition();
+                if (status != FWK_SUCCESS) {
+                    return perf_restore_qos_victim(status);
+                }
+
+                qos_transition.victim_idx = victim_idx;
+                qos_transition.victim_level = decision.victim_target_level;
+                qos_transition.victim_original_level =
+                    scmi_perf_ctx.domain_ctx_table[victim_idx].curr_level;
+                qos_transition.restore_victim = false;
+                qos_transition.phase = PERF_QOS_TRANSITION_THROTTLE;
+                return FWK_SUCCESS;
+            }
+
+            if ((status == FWK_SUCCESS) &&
+                (decision.action == MOD_QOS_DOMAIN_POWER_ADMIT)) {
+                qos_transition.phase = PERF_QOS_TRANSITION_WAIT_BOOST;
+                status = perf_apply_level(
+                    get_dependency_id(qos_transition.requester_idx),
+                    qos_transition.agent_id,
+                    qos_transition.requested_level);
+            } else if (status == FWK_SUCCESS) {
+                status = FWK_E_ACCESS;
+            }
+        }
+
+        if ((status != FWK_SUCCESS) && (status != FWK_PENDING)) {
+            return perf_restore_qos_victim(status);
+        }
+    } else {
+        return FWK_E_STATE;
+    }
+
+    return status;
+}
+#endif
+
+#if defined(BUILD_HAS_SCMI_PERF_PROTOCOL_OPS) || \
+    defined(BUILD_HAS_SCMI_PERF_FAST_CHANNELS)
 static int perf_set_level(
     fwk_id_t domain_id,
     unsigned int agent_id,
@@ -129,6 +483,13 @@ static int perf_set_level(
 {
     struct scmi_perf_domain_ctx *domain_ctx;
     int status;
+#    ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    unsigned int requester_idx;
+    const struct mod_dvfs_opp *current_opp;
+    const struct mod_dvfs_opp *requested_opp;
+    const struct mod_scmi_perf_domain_config *config;
+    struct mod_qos_domain_power_decision decision;
+#    endif
 
     domain_ctx = get_ctx(domain_id);
 
@@ -142,12 +503,42 @@ static int perf_set_level(
         (perf_level > domain_ctx->level_limits.maximum)) {
         return FWK_E_RANGE;
     }
-#    ifdef BUILD_HAS_MOD_PERF_CONTROLLER
-    return scmi_perf_ctx.perf_controller_api->set_performance_level(
-        domain_id, agent_id, perf_level);
-#    else
-    return scmi_perf_ctx.dvfs_api->set_level(domain_id, agent_id, perf_level);
+
+#    ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    requester_idx = fwk_id_get_element_idx(domain_id);
+    config = &(*scmi_perf_ctx.config->domains)[requester_idx];
+    if (fwk_id_is_type(config->qos_domain_id, FWK_ID_TYPE_ELEMENT)) {
+        current_opp = perf_get_opp(domain_ctx, domain_ctx->curr_level);
+        requested_opp = perf_get_opp(domain_ctx, perf_level);
+        if (current_opp == NULL) {
+            current_opp = &domain_ctx->opp_table->opps[0];
+        }
+        if ((requested_opp != NULL) &&
+            (requested_opp->level > current_opp->level)) {
+            if (qos_transition.phase != PERF_QOS_TRANSITION_IDLE) {
+                return FWK_E_BUSY;
+            }
+#        ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+            if (perf_prot_ops_qos_notification_pending()) {
+                return FWK_E_BUSY;
+            }
+#        endif
+            status = perf_evaluate_power_request(
+                requester_idx, agent_id, requested_opp, &decision);
+            if (status != FWK_SUCCESS) {
+                return status;
+            }
+            if (decision.action == MOD_QOS_DOMAIN_POWER_DENY) {
+                return FWK_E_ACCESS;
+            }
+            if (decision.action == MOD_QOS_DOMAIN_POWER_THROTTLE) {
+                return perf_start_qos_transition(
+                    requester_idx, agent_id, perf_level, &decision);
+            }
+        }
+    }
 #    endif
+    return perf_apply_level(domain_id, agent_id, perf_level);
 }
 #endif
 
@@ -323,15 +714,92 @@ int perf_set_limits(
 static void scmi_perf_notify_level_updated(
     fwk_id_t domain_id,
     uintptr_t cookie,
-    uint32_t level)
+    uint32_t level,
+    int update_status)
 {
     struct scmi_perf_domain_ctx *domain_ctx;
+#if defined(BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN) && \
+    defined(BUILD_HAS_SCMI_NOTIFICATIONS)
+    bool qos_induced;
+#endif
+#if defined(BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN) && \
+    (defined(BUILD_HAS_SCMI_PERF_PROTOCOL_OPS) || \
+     defined(BUILD_HAS_SCMI_PERF_FAST_CHANNELS))
+    int status;
+#endif
 #ifdef BUILD_HAS_SCMI_PERF_FAST_CHANNELS
     fwk_id_t dep_dom_id;
 #endif
 
+#if defined(BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN) && \
+    (defined(BUILD_HAS_SCMI_PERF_PROTOCOL_OPS) || \
+     defined(BUILD_HAS_SCMI_PERF_FAST_CHANNELS))
+    if (update_status != FWK_SUCCESS) {
+        if (cookie != qos_transition.agent_id) {
+            return;
+        }
+
+        switch (qos_transition.phase) {
+        case PERF_QOS_TRANSITION_WAIT_THROTTLE:
+            if (!fwk_id_is_equal(
+                    domain_id, get_dependency_id(qos_transition.victim_idx)) ||
+                (level != qos_transition.victim_level)) {
+                return;
+            }
+            break;
+        case PERF_QOS_TRANSITION_WAIT_BOOST:
+            if (!fwk_id_is_equal(
+                    domain_id,
+                    get_dependency_id(qos_transition.requester_idx)) ||
+                (level != qos_transition.requested_level)) {
+                return;
+            }
+            break;
+        case PERF_QOS_TRANSITION_WAIT_RESTORE:
+            if (!fwk_id_is_equal(
+                    domain_id, get_dependency_id(qos_transition.victim_idx)) ||
+                (level != qos_transition.victim_original_level)) {
+                return;
+            }
+            break;
+        default:
+            return;
+        }
+
+        if ((qos_transition.phase == PERF_QOS_TRANSITION_WAIT_RESTORE) ||
+            (scmi_perf_ctx.domain_ctx_table[qos_transition.victim_idx]
+                 .curr_level == qos_transition.victim_original_level)) {
+            qos_transition = (struct perf_qos_transition_ctx){ 0 };
+        } else {
+            (void)perf_restore_qos_victim(update_status);
+        }
+        return;
+    }
+#else
+    if (update_status != FWK_SUCCESS) {
+        return;
+    }
+#endif
+
+    domain_ctx = get_ctx(domain_id);
+    domain_ctx->curr_level = level;
+
 #ifdef BUILD_HAS_SCMI_NOTIFICATIONS
     unsigned int idx = fwk_id_get_element_idx(domain_id);
+#endif
+
+#if defined(BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN) && \
+    defined(BUILD_HAS_SCMI_NOTIFICATIONS)
+    qos_induced =
+        (((qos_transition.phase == PERF_QOS_TRANSITION_WAIT_THROTTLE) &&
+          (idx == qos_transition.victim_idx) &&
+          (level == qos_transition.victim_level)) ||
+         ((qos_transition.phase == PERF_QOS_TRANSITION_WAIT_BOOST) &&
+          (idx == qos_transition.requester_idx) &&
+          (level == qos_transition.requested_level)) ||
+         ((qos_transition.phase == PERF_QOS_TRANSITION_WAIT_RESTORE) &&
+          (idx == qos_transition.victim_idx) &&
+          (level == qos_transition.victim_original_level)));
 #endif
 
 #ifdef BUILD_HAS_SCMI_PERF_PLUGIN_HANDLER
@@ -360,15 +828,45 @@ static void scmi_perf_notify_level_updated(
 #endif
 
 #ifdef BUILD_HAS_SCMI_NOTIFICATIONS
-    perf_prot_ops_notify_level(idx, level, cookie);
+    perf_prot_ops_notify_level(
+        idx,
+        level,
+        cookie,
+#    ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+        qos_induced
+#    else
+        false
+#    endif
+    );
 #endif
 
 #ifdef BUILD_HAS_MOD_STATISTICS
     perf_prot_ops_update_stats(domain_id, level);
 #endif
 
-    domain_ctx = get_ctx(domain_id);
-    domain_ctx->curr_level = level;
+#if defined(BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN) && \
+    (defined(BUILD_HAS_SCMI_PERF_PROTOCOL_OPS) || \
+     defined(BUILD_HAS_SCMI_PERF_FAST_CHANNELS))
+    if ((qos_transition.phase == PERF_QOS_TRANSITION_WAIT_THROTTLE) &&
+        (fwk_id_get_element_idx(domain_id) == qos_transition.victim_idx) &&
+        (level == qos_transition.victim_level)) {
+        qos_transition.phase = PERF_QOS_TRANSITION_BOOST;
+        status = perf_queue_qos_transition();
+        if (status != FWK_SUCCESS) {
+            (void)perf_restore_qos_victim(status);
+        }
+    } else if (
+        (qos_transition.phase == PERF_QOS_TRANSITION_WAIT_BOOST) &&
+        (fwk_id_get_element_idx(domain_id) == qos_transition.requester_idx) &&
+        (level == qos_transition.requested_level)) {
+        qos_transition = (struct perf_qos_transition_ctx){ 0 };
+    } else if (
+        (qos_transition.phase == PERF_QOS_TRANSITION_WAIT_RESTORE) &&
+        (fwk_id_get_element_idx(domain_id) == qos_transition.victim_idx) &&
+        (level == qos_transition.victim_original_level)) {
+        qos_transition = (struct perf_qos_transition_ctx){ 0 };
+    }
+#endif
 }
 
 static struct mod_scmi_perf_updated_api perf_update_api = {
@@ -410,6 +908,13 @@ static int scmi_perf_init(fwk_id_t module_id, unsigned int element_count,
         (config->qos_agent_id > MOD_SCMI_AGENT_ID_MAX)) {
         return FWK_E_RANGE;
     }
+#    ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    if ((config->qos_notification_retry_period_us == 0U) ||
+        !fwk_id_is_type(
+            config->qos_notification_retry_alarm_id, FWK_ID_TYPE_SUB_ELEMENT)) {
+        return FWK_E_PARAM;
+    }
+#    endif
 #endif
 
     status_code = fwk_module_get_element_count(
@@ -529,6 +1034,16 @@ static int scmi_perf_bind(fwk_id_t id, unsigned int round)
     if (status != FWK_SUCCESS) {
         return status;
     }
+
+#    ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    status = fwk_module_bind(
+        scmi_perf_ctx.config->qos_notification_retry_alarm_id,
+        FWK_ID_API(FWK_MODULE_IDX_TIMER, MOD_TIMER_API_IDX_ALARM),
+        &qos_notification_alarm_api);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+#    endif
 #endif
 
     return fwk_module_bind(
@@ -589,6 +1104,9 @@ static int scmi_perf_start(fwk_id_t id)
     const struct mod_scmi_perf_domain_config *domain_cfg;
     unsigned int dom_idx;
     bool has_phy_group;
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+    struct mod_qos_domain_attributes qos_attributes;
+#endif
 
     scmi_perf_ctx.opp_table = fwk_mm_calloc(
         scmi_perf_ctx.dvfs_doms_count, sizeof(struct perf_opp_table));
@@ -616,6 +1134,21 @@ static int scmi_perf_start(fwk_id_t id)
     /* Assign to each performance domain the correct OPP table */
     for (dom_idx = 0; dom_idx < scmi_perf_ctx.domain_count; dom_idx++) {
         domain_cfg = &(*scmi_perf_ctx.config->domains)[dom_idx];
+
+#ifdef BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN
+        if (fwk_id_is_type(domain_cfg->qos_domain_id, FWK_ID_TYPE_ELEMENT)) {
+            status = scmi_perf_ctx.qos_domain_discovery_api->get_attributes(
+                domain_cfg->qos_domain_id, &qos_attributes);
+            if (status != FWK_SUCCESS) {
+                return status;
+            }
+
+            if (qos_attributes.qos_only) {
+                scmi_perf_ctx.domain_ctx_table[dom_idx].qos_only = true;
+                continue;
+            }
+        }
+#endif
 
         has_phy_group = fwk_optional_id_is_defined(domain_cfg->phy_group_id);
         if (has_phy_group) {
@@ -675,6 +1208,19 @@ static int process_internal_event(const struct fwk_event *event)
         (enum scmi_perf_event_idx)fwk_id_get_event_idx(event->id);
 
     switch (event_idx) {
+#if defined(BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN) && \
+    (defined(BUILD_HAS_SCMI_PERF_PROTOCOL_OPS) || \
+     defined(BUILD_HAS_SCMI_PERF_FAST_CHANNELS))
+    case SCMI_PERF_EVENT_IDX_QOS_POWER_TRANSITION:
+        status = perf_process_qos_transition();
+        break;
+#    ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    case SCMI_PERF_EVENT_IDX_QOS_NOTIFICATION_RETRY:
+        perf_prot_ops_retry_qos_notification();
+        status = FWK_SUCCESS;
+        break;
+#    endif
+#endif
 #ifdef BUILD_HAS_SCMI_PERF_FAST_CHANNELS
     case SCMI_PERF_EVENT_IDX_FAST_CHANNELS_PROCESS:
         status = perf_fch_process_event(event);
@@ -692,6 +1238,20 @@ static int scmi_perf_process_event(
     const struct fwk_event *event,
     struct fwk_event *resp_event)
 {
+#if defined(BUILD_HAS_MOD_SCMI_PERF_QOS_DOMAIN) && \
+    (defined(BUILD_HAS_SCMI_PERF_PROTOCOL_OPS) || \
+     defined(BUILD_HAS_SCMI_PERF_FAST_CHANNELS))
+    if ((fwk_id_get_event_idx(event->id) ==
+         SCMI_PERF_EVENT_IDX_QOS_POWER_TRANSITION)
+#    ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+        || (fwk_id_get_event_idx(event->id) ==
+            SCMI_PERF_EVENT_IDX_QOS_NOTIFICATION_RETRY)
+#    endif
+    ) {
+        return process_internal_event(event);
+    }
+#endif
+
 #ifdef BUILD_HAS_SCMI_PERF_PROTOCOL_OPS
     if ((fwk_id_get_module_idx(event->source_id) ==
          fwk_id_get_module_idx(fwk_module_id_scmi)) ||
