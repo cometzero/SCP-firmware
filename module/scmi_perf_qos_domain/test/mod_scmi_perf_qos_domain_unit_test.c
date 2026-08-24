@@ -86,6 +86,7 @@ static const struct mod_qos_domain_element_config test_domain_configs[] = {
         .attributes = {
             .async_qos_config_support = true,
             .qos_only = false,
+            .guaranteed_perf_level = 200U,
         },
         .qos_capabilities = test_capabilities,
         .qos_capability_count = FWK_ARRAY_SIZE(test_capabilities),
@@ -112,6 +113,49 @@ static const struct mod_qos_domain_element_config test_async_cluster0_config = {
     .qos_capabilities = test_capabilities,
     .qos_capability_count = FWK_ARRAY_SIZE(test_capabilities),
     .qos_default_values = test_cluster0_defaults,
+};
+
+static const struct mod_qos_domain_capability test_priority_capabilities[] = {
+    {
+        .capability = QOS_RELATIVE_PRIORITY_TYPE | QOS_PRIORITY_BOOST,
+        .qos_attribute_1_min = 0,
+        .qos_attribute_1_max = 3,
+        .name = "BOOST",
+    },
+    {
+        .capability = QOS_RELATIVE_PRIORITY_TYPE | QOS_PRIORITY_THROTTLE,
+        .qos_attribute_1_min = 0,
+        .qos_attribute_1_max = 3,
+        .name = "THROTTLE",
+    },
+    {
+        .capability = QOS_EDP_TYPE | UINT32_C(0x1),
+        .qos_attribute_1_min = 0,
+        .qos_attribute_1_max = 255,
+        .name = "EDP",
+    },
+};
+
+static const uint32_t test_requester_priorities[] = { 0, 0, 0 };
+static const uint32_t test_victim_priorities[] = { 2, 2, 5 };
+
+static const struct mod_qos_domain_element_config test_priority_configs[] = {
+    [TEST_DOMAIN_CLUSTER0] = {
+        .parent_idx = TEST_DOMAIN_ROOT,
+        .qos_capabilities = test_priority_capabilities,
+        .qos_capability_count = FWK_ARRAY_SIZE(test_priority_capabilities),
+        .qos_default_values = test_requester_priorities,
+    },
+    [TEST_DOMAIN_CLUSTER1] = {
+        .parent_idx = TEST_DOMAIN_ROOT,
+        .qos_capabilities = test_priority_capabilities,
+        .qos_capability_count = FWK_ARRAY_SIZE(test_priority_capabilities),
+        .qos_default_values = test_victim_priorities,
+    },
+    [TEST_DOMAIN_ROOT] = {
+        .parent_idx = UINT32_MAX,
+        .power_budget_reduction = 20,
+    },
 };
 
 static fwk_id_t test_module_id(void)
@@ -162,6 +206,24 @@ static void initialize_and_bind_test_domains(unsigned int agent_count)
 
     status = qos_domain_bind(test_module_id(), 0);
 
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+}
+
+static void initialize_priority_domains(void)
+{
+    unsigned int domain_idx;
+    int status;
+
+    prepare_module_context(TEST_DOMAIN_COUNT, 1);
+    for (domain_idx = 0U; domain_idx < TEST_DOMAIN_COUNT; domain_idx++) {
+        status = qos_domain_element_init(
+            test_domain_id(domain_idx),
+            0U,
+            &test_priority_configs[domain_idx]);
+        TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    }
+
+    status = qos_domain_bind(test_module_id(), 0U);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
@@ -1133,6 +1195,8 @@ void test_qos_domain_get_attributes(void)
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_TRUE(attributes.async_qos_config_support);
     TEST_ASSERT_FALSE(attributes.qos_only);
+    TEST_ASSERT_EQUAL_UINT32(200U, attributes.guaranteed_perf_level);
+    TEST_ASSERT_EQUAL_HEX32(0x3U, attributes.qos_capability_types);
 }
 
 void test_qos_domain_get_attributes_null_output(void)
@@ -1464,6 +1528,21 @@ void test_qos_domain_set_failure_preserves_old_value(void)
         &qos_value);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL_UINT32(7, qos_value);
+}
+
+void test_qos_domain_rejects_edp_above_maximum(void)
+{
+    int status;
+
+    initialize_priority_domains();
+
+    status = qos_domain_set_value(
+        test_domain_id(TEST_DOMAIN_CLUSTER0),
+        0U,
+        QOS_EDP_TYPE | UINT32_C(0x1),
+        256U);
+
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
 }
 
 void test_qos_domain_set_config_invalid_agent(void)
@@ -2031,6 +2110,216 @@ void test_qos_domain_reset_validation(void)
             MOD_QOS_DOMAIN_CONFIG_RESET_SIBLING));
 }
 
+void test_qos_power_request_admitted_with_available_budget(void)
+{
+    int status;
+    struct mod_qos_domain_power_decision decision;
+    const struct mod_qos_domain_power_state states[] = {
+        {
+            .domain_id = FWK_ID_ELEMENT_INIT(
+                TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER0),
+            .current_power = 30,
+            .max_power = 50,
+            .floor_power = 20,
+        },
+        {
+            .domain_id = FWK_ID_ELEMENT_INIT(
+                TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER1),
+            .current_power = 30,
+            .max_power = 50,
+            .floor_power = 20,
+        },
+    };
+
+    initialize_priority_domains();
+    status = qos_domain_evaluate_power_request(
+        test_domain_id(TEST_DOMAIN_CLUSTER0),
+        0U,
+        50U,
+        states,
+        FWK_ARRAY_SIZE(states),
+        &decision);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(MOD_QOS_DOMAIN_POWER_ADMIT, decision.action);
+    TEST_ASSERT_EQUAL_UINT64(
+        80U, qos_domain_ctx.domain_ctx_table[TEST_DOMAIN_ROOT].power_budget);
+}
+
+void test_qos_power_policy_prefers_edp_then_reclaimable_power(void)
+{
+    TEST_ASSERT_TRUE(qos_domain_is_preferred_victim(
+        QOS_RELATIVE_PRIORITY_TYPE, 3U, 5U, 10U, 2U, 9U, 50U));
+    TEST_ASSERT_TRUE(qos_domain_is_preferred_victim(
+        QOS_RELATIVE_PRIORITY_TYPE, 3U, 5U, 10U, 3U, 3U, 50U));
+    TEST_ASSERT_TRUE(qos_domain_is_preferred_victim(
+        QOS_RELATIVE_PRIORITY_TYPE, 3U, 5U, 50U, 3U, 5U, 10U));
+    TEST_ASSERT_FALSE(qos_domain_is_preferred_victim(
+        QOS_RELATIVE_PRIORITY_TYPE, 2U, 9U, 50U, 3U, 5U, 10U));
+    TEST_ASSERT_TRUE(qos_domain_is_preferred_victim(
+        QOS_PROPORTIONAL_PRIORITY_TYPE, 1U, 3U, 10U, 2U, 9U, 50U));
+}
+
+void test_qos_power_request_combines_reclaim_and_orders_victims(void)
+{
+    int status;
+    const uint32_t requester_values[] = { 0U, 0U, 0U };
+    const uint32_t victim1_values[] = { 0U, 3U, 0U };
+    const uint32_t victim2_values[] = { 0U, 2U, 0U };
+    const struct mod_qos_domain_element_config configs[] = {
+        {
+            .parent_idx = 3U,
+            .qos_capabilities = test_priority_capabilities,
+            .qos_capability_count = FWK_ARRAY_SIZE(test_priority_capabilities),
+            .qos_default_values = requester_values,
+        },
+        {
+            .parent_idx = 3U,
+            .qos_capabilities = test_priority_capabilities,
+            .qos_capability_count = FWK_ARRAY_SIZE(test_priority_capabilities),
+            .qos_default_values = victim1_values,
+        },
+        {
+            .parent_idx = 3U,
+            .qos_capabilities = test_priority_capabilities,
+            .qos_capability_count = FWK_ARRAY_SIZE(test_priority_capabilities),
+            .qos_default_values = victim2_values,
+        },
+        {
+            .parent_idx = UINT32_MAX,
+            .power_budget_reduction = 40U,
+        },
+    };
+    struct qos_domain_ctx contexts[FWK_ARRAY_SIZE(configs)] = { 0 };
+    const struct mod_qos_domain_power_state states[] = {
+        {
+            .domain_id = FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, 0U),
+            .current_power = 30U,
+            .max_power = 50U,
+            .floor_power = 20U,
+        },
+        {
+            .domain_id = FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, 1U),
+            .current_power = 40U,
+            .max_power = 50U,
+            .floor_level = 1000U,
+            .floor_power = 34U,
+        },
+        {
+            .domain_id = FWK_ID_ELEMENT_INIT(TEST_MODULE_IDX, 2U),
+            .current_power = 40U,
+            .max_power = 50U,
+            .floor_level = 1000U,
+            .floor_power = 34U,
+        },
+    };
+    struct mod_qos_domain_power_decision decision;
+    size_t idx;
+
+    qos_domain_ctx.domain_ctx_table = contexts;
+    qos_domain_ctx.domain_count = FWK_ARRAY_SIZE(contexts);
+    qos_domain_ctx.agent_count = 1U;
+    for (idx = 0U; idx < FWK_ARRAY_SIZE(contexts); idx++) {
+        contexts[idx].id = test_domain_id(idx);
+        contexts[idx].domain_config = &configs[idx];
+        if (idx < 3U) {
+            contexts[idx].parent = &contexts[3];
+            memcpy(
+                contexts[idx].agent_ctx_table[0].config_values,
+                configs[idx].qos_default_values,
+                sizeof(requester_values));
+        }
+    }
+
+    status = qos_domain_evaluate_power_request(
+        test_domain_id(0U), 0U, 40U, states, FWK_ARRAY_SIZE(states), &decision);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(MOD_QOS_DOMAIN_POWER_THROTTLE, decision.action);
+    TEST_ASSERT_TRUE(
+        fwk_id_is_equal(states[1].domain_id, decision.victim_domain_id));
+
+    contexts[1].agent_ctx_table[0].config_values[1] = 2U;
+    contexts[2].agent_ctx_table[0].config_values[1] = 3U;
+    status = qos_domain_evaluate_power_request(
+        test_domain_id(0U), 0U, 40U, states, FWK_ARRAY_SIZE(states), &decision);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(MOD_QOS_DOMAIN_POWER_THROTTLE, decision.action);
+    TEST_ASSERT_TRUE(
+        fwk_id_is_equal(states[2].domain_id, decision.victim_domain_id));
+}
+
+void test_qos_power_request_selects_lower_priority_victim(void)
+{
+    int status;
+    struct mod_qos_domain_power_decision decision;
+    const struct mod_qos_domain_power_state states[] = {
+        {
+            .domain_id = FWK_ID_ELEMENT_INIT(
+                TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER0),
+            .current_power = 30,
+            .max_power = 50,
+            .floor_power = 20,
+        },
+        {
+            .domain_id = FWK_ID_ELEMENT_INIT(
+                TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER1),
+            .current_power = 80,
+            .max_power = 50,
+            .floor_level = 1000,
+            .floor_power = 30,
+        },
+    };
+
+    initialize_priority_domains();
+    status = qos_domain_evaluate_power_request(
+        test_domain_id(TEST_DOMAIN_CLUSTER0),
+        0U,
+        50U,
+        states,
+        FWK_ARRAY_SIZE(states),
+        &decision);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(MOD_QOS_DOMAIN_POWER_THROTTLE, decision.action);
+    TEST_ASSERT_TRUE(fwk_id_is_equal(
+        states[1].domain_id, decision.victim_domain_id));
+    TEST_ASSERT_EQUAL_UINT32(1000U, decision.victim_target_level);
+}
+
+void test_qos_power_request_denied_when_reclaim_is_insufficient(void)
+{
+    int status;
+    struct mod_qos_domain_power_decision decision;
+    const struct mod_qos_domain_power_state states[] = {
+        {
+            .domain_id = FWK_ID_ELEMENT_INIT(
+                TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER0),
+            .current_power = 30,
+            .max_power = 50,
+            .floor_power = 20,
+        },
+        {
+            .domain_id = FWK_ID_ELEMENT_INIT(
+                TEST_MODULE_IDX, TEST_DOMAIN_CLUSTER1),
+            .current_power = 50,
+            .max_power = 20,
+            .floor_power = 40,
+        },
+    };
+
+    initialize_priority_domains();
+    status = qos_domain_evaluate_power_request(
+        test_domain_id(TEST_DOMAIN_CLUSTER0),
+        0U,
+        60U,
+        states,
+        FWK_ARRAY_SIZE(states),
+        &decision);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(MOD_QOS_DOMAIN_POWER_DENY, decision.action);
+}
+
 /*
  * API binding tests.
  */
@@ -2184,6 +2473,7 @@ int main(void)
     RUN_TEST(test_qos_domain_set_config_below_minimum);
     RUN_TEST(test_qos_domain_set_config_above_maximum);
     RUN_TEST(test_qos_domain_set_failure_preserves_old_value);
+    RUN_TEST(test_qos_domain_rejects_edp_above_maximum);
     RUN_TEST(test_qos_domain_set_config_invalid_agent);
     RUN_TEST(test_qos_domain_set_config_reserved_type_bits);
     RUN_TEST(test_qos_domain_set_config_reserved_subtype_bits);
@@ -2204,6 +2494,11 @@ int main(void)
     RUN_TEST(test_qos_domain_rejects_foreign_module_element);
     RUN_TEST(test_qos_domain_reset_platform);
     RUN_TEST(test_qos_domain_reset_validation);
+    RUN_TEST(test_qos_power_request_admitted_with_available_budget);
+    RUN_TEST(test_qos_power_policy_prefers_edp_then_reclaimable_power);
+    RUN_TEST(test_qos_power_request_combines_reclaim_and_orders_victims);
+    RUN_TEST(test_qos_power_request_selects_lower_priority_victim);
+    RUN_TEST(test_qos_power_request_denied_when_reclaim_is_insufficient);
     RUN_TEST(test_qos_domain_bind_request_discovery_api);
     RUN_TEST(test_qos_domain_bind_request_configuration_api);
     RUN_TEST(test_qos_domain_bind_request_unknown_api);

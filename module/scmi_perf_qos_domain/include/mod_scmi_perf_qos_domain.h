@@ -111,6 +111,18 @@ struct mod_qos_domain_attributes {
 
     /*! Whether the domain supports QoS configuration only. */
     bool qos_only;
+
+    /*! Whether sustained performance reduction is supported. */
+    bool sustained_perf_reduction_support;
+
+    /*! Whether autonomous performance selection is supported. */
+    bool autonomous_perf_support;
+
+    /*! Guaranteed performance level, or zero when it is not reported. */
+    uint32_t guaranteed_perf_level;
+
+    /*! Bitmap of the QoS capability types supported by the domain. */
+    uint32_t qos_capability_types;
 };
 
 /*! QoS domain element configuration. */
@@ -132,12 +144,60 @@ struct mod_qos_domain_element_config {
      * One entry per capability in qos_capabilities[].
      */
     const uint32_t *qos_default_values;
+
+    /*!
+     * Power removed from the sum of child-domain maximum OPP powers when
+     * calculating this domain's shared power budget.
+     */
+    uint32_t power_budget_reduction;
 };
 
 /*! QoS domain module configuration. */
 struct mod_qos_domain_config {
     /*! Number of agents. */
     unsigned int agent_count;
+};
+
+/*! Runtime power information for a performance domain. */
+struct mod_qos_domain_power_state {
+    /*! QoS domain identifier. */
+    fwk_id_t domain_id;
+
+    /*! Power used at the current performance level. */
+    uint32_t current_power;
+
+    /*! Power used at the domain's maximum performance level. */
+    uint32_t max_power;
+
+    /*! Lowest level permitted by the current limits. */
+    uint32_t floor_level;
+
+    /*! Power used at the lowest permitted level. */
+    uint32_t floor_power;
+};
+
+/*! QoS power-budget decision. */
+enum mod_qos_domain_power_action {
+    /*! The requested level can be applied immediately. */
+    MOD_QOS_DOMAIN_POWER_ADMIT,
+
+    /*! A lower-priority sibling must be throttled first. */
+    MOD_QOS_DOMAIN_POWER_THROTTLE,
+
+    /*! The request cannot be satisfied by the available budget. */
+    MOD_QOS_DOMAIN_POWER_DENY,
+};
+
+/*! Result of a QoS power-budget evaluation. */
+struct mod_qos_domain_power_decision {
+    /*! Action selected by the QoS policy. */
+    enum mod_qos_domain_power_action action;
+
+    /*! QoS domain to throttle for a throttle action. */
+    fwk_id_t victim_domain_id;
+
+    /*! Performance level to apply to the victim domain. */
+    uint32_t victim_target_level;
 };
 
 /*! QoS domain API indices. */
@@ -207,6 +267,15 @@ struct mod_qos_domain_configuration_api {
         unsigned int agent_id,
         uint32_t capability,
         uint32_t *qos_value);
+
+    /*! Evaluate a boost request against the shared power budget. */
+    int (*evaluate_power_request)(
+        fwk_id_t domain_id,
+        unsigned int agent_id,
+        uint32_t requested_power,
+        const struct mod_qos_domain_power_state *domain_states,
+        size_t domain_count,
+        struct mod_qos_domain_power_decision *decision);
 };
 
 #endif /* MOD_SCMI_PERF_QOS_DOMAIN_H */

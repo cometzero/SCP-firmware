@@ -15,6 +15,14 @@
 #include <fwk_module_idx.h>
 #include <fwk_status.h>
 
+
+#define QOS_RELATIVE_PRIORITY_TYPE UINT32_C(0x00010000)
+#define QOS_PROPORTIONAL_PRIORITY_TYPE UINT32_C(0x00020000)
+#define QOS_EDP_TYPE               UINT32_C(0x00040000)
+#define QOS_PRIORITY_BOOST         UINT32_C(0x1)
+#define QOS_PRIORITY_THROTTLE      UINT32_C(0x2)
+#define QOS_PRIORITY_COMBINED      UINT32_C(0x4)
+
 /*
  * QoS configuration for a single agent within a QoS domain.
  */
@@ -37,6 +45,9 @@ struct qos_domain_ctx {
 
     /* Per-agent runtime QoS configuration for this domain. */
     struct qos_domain_agent_ctx agent_ctx_table[MOD_SCMI_PERF_QOS_MAX_AGENTS];
+
+    /* Shared power budget represented by this QoS domain. */
+    uint64_t power_budget;
 };
 
 /*
@@ -364,6 +375,9 @@ static int qos_domain_get_attributes(
     struct mod_qos_domain_attributes *attributes)
 {
     int status;
+    size_t capability_idx;
+    uint32_t capability;
+    uint32_t capability_type;
     struct qos_domain_ctx *domain_ctx;
 
     if (attributes == NULL) {
@@ -380,6 +394,24 @@ static int qos_domain_get_attributes(
     }
 
     *attributes = domain_ctx->domain_config->attributes;
+    attributes->qos_capability_types = 0U;
+
+    for (capability_idx = 0U;
+         capability_idx < domain_ctx->domain_config->qos_capability_count;
+         capability_idx++) {
+        capability =
+            domain_ctx->domain_config->qos_capabilities[capability_idx]
+                .capability;
+        capability_type =
+            (capability & MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_MASK) >> 16;
+
+        if ((capability &
+             MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_RANGE_MASK) != 0U) {
+            attributes->qos_capability_types |= capability_type << 16;
+        } else {
+            attributes->qos_capability_types |= capability_type;
+        }
+    }
 
     return FWK_SUCCESS;
 }
@@ -901,6 +933,263 @@ static int qos_domain_get_config(
     return FWK_SUCCESS;
 }
 
+static void qos_domain_get_priority(
+    const struct qos_domain_ctx *domain_ctx,
+    unsigned int agent_id,
+    uint32_t priority_type,
+    uint32_t *boost,
+    uint32_t *throttle)
+{
+    size_t idx;
+    uint32_t capability;
+    uint32_t subtype;
+    uint32_t value;
+
+    *boost = 0U;
+    *throttle = 0U;
+
+    for (idx = 0U; idx < domain_ctx->domain_config->qos_capability_count;
+         idx++) {
+        capability =
+            domain_ctx->domain_config->qos_capabilities[idx].capability;
+        if ((capability & MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_MASK) !=
+            priority_type) {
+            continue;
+        }
+
+        subtype =
+            capability & MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_SUBTYPE_MASK;
+        value = domain_ctx->agent_ctx_table[agent_id].config_values[idx];
+        if (subtype == QOS_PRIORITY_BOOST) {
+            *boost = value;
+        } else if (subtype == QOS_PRIORITY_THROTTLE) {
+            *throttle = value;
+        } else if (
+            (subtype == QOS_PRIORITY_COMBINED) &&
+            (value != domain_ctx->domain_config->qos_default_values[idx])) {
+            *boost = value;
+            *throttle = value;
+        }
+    }
+}
+
+static uint32_t qos_domain_get_edp(
+    const struct qos_domain_ctx *domain_ctx,
+    unsigned int agent_id)
+{
+    size_t idx;
+    uint32_t capability;
+
+    for (idx = 0U; idx < domain_ctx->domain_config->qos_capability_count;
+         idx++) {
+        capability =
+            domain_ctx->domain_config->qos_capabilities[idx].capability;
+        if ((capability & MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_MASK) ==
+            QOS_EDP_TYPE) {
+            return domain_ctx->agent_ctx_table[agent_id].config_values[idx];
+        }
+    }
+
+    return 0U;
+}
+
+static bool qos_domain_is_preferred_victim(
+    uint32_t priority_type,
+    uint32_t candidate_priority,
+    uint32_t candidate_edp,
+    uint32_t candidate_reclaim,
+    uint32_t victim_priority,
+    uint32_t victim_edp,
+    uint32_t victim_reclaim)
+{
+    if (candidate_priority != victim_priority) {
+        return (priority_type == QOS_RELATIVE_PRIORITY_TYPE) ?
+            (candidate_priority > victim_priority) :
+            (candidate_priority < victim_priority);
+    }
+
+    return (candidate_edp > victim_edp) ||
+        ((candidate_edp == victim_edp) &&
+         (candidate_reclaim > victim_reclaim));
+}
+
+static bool qos_domain_uses_proportional_priority(
+    const struct qos_domain_ctx *requester_ctx,
+    unsigned int agent_id)
+{
+    size_t domain_idx;
+    size_t capability_idx;
+    struct qos_domain_ctx *domain_ctx;
+    uint32_t capability;
+
+    for (domain_idx = 0U; domain_idx < qos_domain_ctx.domain_count;
+         domain_idx++) {
+        domain_ctx = &qos_domain_ctx.domain_ctx_table[domain_idx];
+        if (domain_ctx->parent != requester_ctx->parent) {
+            continue;
+        }
+
+        for (capability_idx = 0U;
+             capability_idx <
+             domain_ctx->domain_config->qos_capability_count;
+             capability_idx++) {
+            capability = domain_ctx->domain_config
+                             ->qos_capabilities[capability_idx]
+                             .capability;
+            if (((capability &
+                  MOD_SCMI_PERF_QOS_DOMAIN_CAPABILITY_TYPE_MASK) ==
+                 QOS_PROPORTIONAL_PRIORITY_TYPE) &&
+                (domain_ctx->agent_ctx_table[agent_id]
+                     .config_values[capability_idx] !=
+                 domain_ctx->domain_config
+                     ->qos_default_values[capability_idx])) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+static int qos_domain_evaluate_power_request(
+    fwk_id_t domain_id,
+    unsigned int agent_id,
+    uint32_t requested_power,
+    const struct mod_qos_domain_power_state *domain_states,
+    size_t domain_count,
+    struct mod_qos_domain_power_decision *decision)
+{
+    int status;
+    size_t idx;
+    uint64_t budget = 0U;
+    uint64_t used = 0U;
+    uint64_t required;
+    uint64_t reclaimable = 0U;
+    uint64_t shortfall = 0U;
+    uint32_t requester_power = 0U;
+    uint32_t requester_priority;
+    uint32_t candidate_priority;
+    uint32_t candidate_edp;
+    uint32_t victim_edp = 0U;
+    uint32_t victim_priority = 0U;
+    uint32_t priority_type;
+    uint32_t unused;
+    bool requester_found = false;
+    struct qos_domain_ctx *budget_ctx;
+    struct qos_domain_ctx *requester_ctx;
+    struct qos_domain_ctx *candidate_ctx;
+    const struct mod_qos_domain_power_state *state;
+    const struct mod_qos_domain_power_state *victim = NULL;
+
+    if ((domain_states == NULL) || (domain_count == 0U) ||
+        (decision == NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    status = qos_domain_get_ctx(domain_id, &requester_ctx);
+    if ((status != FWK_SUCCESS) || (agent_id >= qos_domain_ctx.agent_count)) {
+        return (status != FWK_SUCCESS) ? status : FWK_E_PARAM;
+    }
+
+    budget_ctx = (requester_ctx->parent != NULL) ? requester_ctx->parent :
+                                                   requester_ctx;
+
+    priority_type = qos_domain_uses_proportional_priority(
+                        requester_ctx, agent_id) ?
+        QOS_PROPORTIONAL_PRIORITY_TYPE :
+        QOS_RELATIVE_PRIORITY_TYPE;
+    qos_domain_get_priority(
+        requester_ctx,
+        agent_id,
+        priority_type,
+        &requester_priority,
+        &unused);
+
+    *decision = (struct mod_qos_domain_power_decision){
+        .action = MOD_QOS_DOMAIN_POWER_DENY,
+    };
+
+    for (idx = 0U; idx < domain_count; idx++) {
+        state = &domain_states[idx];
+        status = qos_domain_get_ctx(state->domain_id, &candidate_ctx);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+        if ((candidate_ctx != requester_ctx) &&
+            (candidate_ctx->parent != requester_ctx->parent)) {
+            continue;
+        }
+
+        budget += state->max_power;
+        used += state->current_power;
+        if (candidate_ctx == requester_ctx) {
+            requester_power = state->current_power;
+            requester_found = true;
+            continue;
+        }
+
+        qos_domain_get_priority(
+            candidate_ctx,
+            agent_id,
+            priority_type,
+            &unused,
+            &candidate_priority);
+        candidate_edp = qos_domain_get_edp(candidate_ctx, agent_id);
+
+        if ((((priority_type == QOS_RELATIVE_PRIORITY_TYPE) &&
+              (candidate_priority > requester_priority)) ||
+             ((priority_type == QOS_PROPORTIONAL_PRIORITY_TYPE) &&
+              (candidate_priority < requester_priority))) &&
+            (state->current_power > state->floor_power)) {
+            reclaimable += state->current_power - state->floor_power;
+            if ((victim != NULL) &&
+                !qos_domain_is_preferred_victim(
+                    priority_type,
+                    candidate_priority,
+                    candidate_edp,
+                    state->current_power - state->floor_power,
+                    victim_priority,
+                    victim_edp,
+                    victim->current_power - victim->floor_power)) {
+                continue;
+            }
+
+            victim = state;
+            victim_priority = candidate_priority;
+            victim_edp = candidate_edp;
+        }
+    }
+
+    if (!requester_found) {
+        return FWK_E_DATA;
+    }
+
+    if (budget <= budget_ctx->domain_config->power_budget_reduction) {
+        budget = 0U;
+    } else {
+        budget -= budget_ctx->domain_config->power_budget_reduction;
+    }
+    budget_ctx->power_budget = budget;
+
+    required = (requested_power > requester_power) ?
+        (uint64_t)requested_power - requester_power :
+        0U;
+    if ((used <= budget) && (required <= (budget - used))) {
+        decision->action = MOD_QOS_DOMAIN_POWER_ADMIT;
+    } else {
+        shortfall = (used + required) - budget;
+    }
+
+    if ((decision->action != MOD_QOS_DOMAIN_POWER_ADMIT) && (victim != NULL) &&
+        (reclaimable >= shortfall)) {
+        decision->action = MOD_QOS_DOMAIN_POWER_THROTTLE;
+        decision->victim_domain_id = victim->domain_id;
+        decision->victim_target_level = victim->floor_level;
+    }
+
+    return FWK_SUCCESS;
+}
+
 /* Provide the QoS domain API to modules binding to this service. */
 static int qos_domain_process_bind_request(
     fwk_id_t source_id,
@@ -950,6 +1239,7 @@ static const struct mod_qos_domain_configuration_api
         .set_config = qos_domain_set_config,
         .execute_config = qos_domain_execute_config,
         .get_config = qos_domain_get_config,
+        .evaluate_power_request = qos_domain_evaluate_power_request,
     };
 
 const struct fwk_module module_scmi_perf_qos_domain = {
