@@ -100,6 +100,12 @@ enum rdaspen_qos_domain_idx {
 };
 
 /*
+ * Reserve enough power that the initial shared budget is equivalent to four
+ * CPU clusters operating at the representative 2 GHz sustained OPP.
+ */
+#define RDASPEN_QOS_CPU_SUBSYSTEM_POWER_BUDGET_REDUCTION UINT32_C(1604)
+
+/*
  * QoS capabilities supported by each Aspen CPU cluster.
  *
  * Each entry contains a packed SCMI Performance QoS capability selector,
@@ -235,8 +241,8 @@ static const struct mod_qos_domain_capability cluster_qos_capabilities[] = {
  * the platform policy to assign different initial values to each cluster
  * without duplicating the shared capability metadata.
  *
- * These values currently preserve the previous initialization behaviour.
- * They can be changed independently when the Aspen policy is finalized.
+ * Relative priorities order the clusters from cluster 0 (highest priority) to
+ * cluster 3 (lowest priority). They can be tuned by the platform or an agent.
  */
 static const uint32_t qos_cluster0_default_values[] = {
     0, /* Relative Priority - Boost */
@@ -250,9 +256,9 @@ static const uint32_t qos_cluster0_default_values[] = {
 };
 
 static const uint32_t qos_cluster1_default_values[] = {
-    0, /* Relative Priority - Boost */
-    0, /* Relative Priority - Throttle */
-    0, /* Relative Priority - Boost and Throttle */
+    1, /* Relative Priority - Boost */
+    1, /* Relative Priority - Throttle */
+    1, /* Relative Priority - Boost and Throttle */
     1, /* Proportional Priority - Boost */
     1, /* Proportional Priority - Throttle */
     1, /* Proportional Priority - Boost and Throttle */
@@ -261,9 +267,9 @@ static const uint32_t qos_cluster1_default_values[] = {
 };
 
 static const uint32_t qos_cluster2_default_values[] = {
-    0, /* Relative Priority - Boost */
-    0, /* Relative Priority - Throttle */
-    0, /* Relative Priority - Boost and Throttle */
+    2, /* Relative Priority - Boost */
+    2, /* Relative Priority - Throttle */
+    2, /* Relative Priority - Boost and Throttle */
     1, /* Proportional Priority - Boost */
     1, /* Proportional Priority - Throttle */
     1, /* Proportional Priority - Boost and Throttle */
@@ -272,9 +278,9 @@ static const uint32_t qos_cluster2_default_values[] = {
 };
 
 static const uint32_t qos_cluster3_default_values[] = {
-    0, /* Relative Priority - Boost */
-    0, /* Relative Priority - Throttle */
-    0, /* Relative Priority - Boost and Throttle */
+    3, /* Relative Priority - Boost */
+    3, /* Relative Priority - Throttle */
+    3, /* Relative Priority - Boost and Throttle */
     1, /* Proportional Priority - Boost */
     1, /* Proportional Priority - Throttle */
     1, /* Proportional Priority - Boost and Throttle */
@@ -352,6 +358,8 @@ static const struct mod_qos_domain_element_config qos_cpu_subsystem_config = {
     .qos_capabilities = NULL,
     .qos_capability_count = 0,
     .qos_default_values = NULL,
+    .power_budget_reduction =
+        RDASPEN_QOS_CPU_SUBSYSTEM_POWER_BUDGET_REDUCTION,
 };
 
 /*

@@ -59,6 +59,8 @@ static struct mod_dvfs_opp operating_points_cpu[4] = {
     { 0 }
 };
 
+/* Use 2 GHz as the representative per-cluster power-budget contribution. */
+
 static const struct mod_dvfs_domain_config cpu_cluster0 = {
     .psu_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_PSU, PSU_ELEMENT_IDX_CLUSTER0),
     .clock_id =
@@ -69,7 +71,7 @@ static const struct mod_dvfs_domain_config cpu_cluster0 = {
         SI0_CFGD_DVFS_ALARM_IDX_CLUSTER0),
     .retry_us = 1000,
     .latency = 1200,
-    .sustained_idx = 2,
+    .sustained_idx = 1,
     .opps = operating_points_cpu,
 };
 
@@ -83,7 +85,7 @@ static const struct mod_dvfs_domain_config cpu_cluster1 = {
         SI0_CFGD_DVFS_ALARM_IDX_CLUSTER1),
     .retry_us = 1000,
     .latency = 1200,
-    .sustained_idx = 2,
+    .sustained_idx = 1,
     .opps = operating_points_cpu,
 };
 
@@ -97,7 +99,7 @@ static const struct mod_dvfs_domain_config cpu_cluster2 = {
         SI0_CFGD_DVFS_ALARM_IDX_CLUSTER2),
     .retry_us = 1000,
     .latency = 1200,
-    .sustained_idx = 2,
+    .sustained_idx = 1,
     .opps = operating_points_cpu,
 };
 
@@ -111,7 +113,7 @@ static const struct mod_dvfs_domain_config cpu_cluster3 = {
         SI0_CFGD_DVFS_ALARM_IDX_CLUSTER3),
     .retry_us = 1000,
     .latency = 1200,
-    .sustained_idx = 2,
+    .sustained_idx = 1,
     .opps = operating_points_cpu,
 };
 
