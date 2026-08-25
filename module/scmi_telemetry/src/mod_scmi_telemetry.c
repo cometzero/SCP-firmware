@@ -742,7 +742,7 @@ static int scmi_telemetry_de_description_handler(
         /* Write Data Event name if applicable. */
         if (de_desc.attributes[0] & SCMI_TELEMETRY_DE_NAME_MASK) {
             status = scmi_telemetry_ctx.telemetry_api->get_de_name(
-                de_desc_index, de_name);
+                de_desc_index, de_name, sizeof(de_name));
             if (status != FWK_SUCCESS) {
                 goto exit;
             }

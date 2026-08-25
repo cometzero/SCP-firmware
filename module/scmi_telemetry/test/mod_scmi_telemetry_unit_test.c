@@ -49,6 +49,7 @@ static struct mod_telemetry_de_desc captured_de_desc;
 static struct mod_telemetry_de_fch_attr captured_de_fch;
 static uint32_t captured_de_timestamp_rate;
 static char captured_de_name[SCMI_TELEMETRY_DE_NAME_SIZE];
+static size_t captured_de_name_size;
 static size_t captured_respond_size;
 static size_t captured_validation_table_size;
 static const void *captured_respond_payload;
@@ -362,9 +363,10 @@ static int test_get_de_fch_desc(
     return FWK_SUCCESS;
 }
 
-static int test_get_de_name(uint32_t de_index, char *name)
+static int test_get_de_name(uint32_t de_index, char *name, size_t name_size)
 {
-    memset(name, 0, SCMI_TELEMETRY_DE_NAME_SIZE);
+    captured_de_name_size = name_size;
+    memset(name, 0, name_size);
     memcpy(name, "test_de", sizeof("test_de"));
 
     return FWK_SUCCESS;
@@ -611,6 +613,7 @@ void setUp(void)
     memset(&captured_de_fch, 0, sizeof(captured_de_fch));
     captured_de_timestamp_rate = 0U;
     memset(captured_de_name, 0, sizeof(captured_de_name));
+    captured_de_name_size = 0U;
     memset(enabled_shmti_id, 0, sizeof(enabled_shmti_id));
     memset(test_enabled_de_status_list, 0, sizeof(test_enabled_de_status_list));
     captured_respond_size = 0U;
@@ -902,6 +905,8 @@ void test_de_description_reports_all_optional_fields(void)
     TEST_ASSERT_EQUAL_HEX32(0xBBU, captured_de_fch.fch_addr_high);
     TEST_ASSERT_EQUAL_UINT32(8U, captured_de_fch.fch_size);
     TEST_ASSERT_EQUAL_STRING("test_de", captured_de_name);
+    TEST_ASSERT_EQUAL_UINT32(
+        SCMI_TELEMETRY_DE_NAME_SIZE, captured_de_name_size);
     TEST_ASSERT_NULL(captured_respond_payload);
     TEST_ASSERT_EQUAL(
         sizeof(captured_de_desc_header) + sizeof(captured_de_desc) +
