@@ -222,11 +222,12 @@ struct mod_telemetry_driver_api {
      *
      * \param[in] de_index Index of the DE in the source.
      * \param[out] name Pointer to store the DE name.
+     * \param[in] name_size Size of the name buffer in bytes.
      *
      * \retval ::FWK_SUCCESS The operation was successful.
      * \return One of the standard framework error codes.
      */
-    int (*get_de_name)(uint32_t de_index, char *name);
+    int (*get_de_name)(uint32_t de_index, char *name, size_t name_size);
 
     /*!
      * \brief Disable a Data Event (DE) in the source hardware.
@@ -344,11 +345,12 @@ struct mod_telemetry_protocol_support_api {
      *
      * \param[in] de_index Index of the DE.
      * \param[out] name Pointer to store the DE name.
+     * \param[in] name_size Size of the name buffer in bytes.
      *
      * \retval ::FWK_SUCCESS The operation was successful.
      * \return One of the standard framework error codes.
      */
-    int (*get_de_name)(uint32_t de_index, char *name);
+    int (*get_de_name)(uint32_t de_index, char *name, size_t name_size);
 
     /*!
      * \brief Get information about supported update intervals.

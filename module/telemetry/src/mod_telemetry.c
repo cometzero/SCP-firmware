@@ -302,7 +302,10 @@ static int telemetry_get_de_line_ts_rate(
         source_de_list_index, line_ts_rate);
 }
 
-static int telemetry_get_de_name(uint32_t de_index, char *name)
+static int telemetry_get_de_name(
+    uint32_t de_index,
+    char *name,
+    size_t name_size)
 {
     const struct telemetry_source_context *source_ctx;
     uint32_t source_de_list_index;
@@ -316,7 +319,7 @@ static int telemetry_get_de_name(uint32_t de_index, char *name)
     if (source_ctx == NULL) {
         return FWK_E_PARAM;
     }
-    return source_ctx->api->get_de_name(source_de_list_index, name);
+    return source_ctx->api->get_de_name(source_de_list_index, name, name_size);
 }
 
 static int telemetry_get_enabled_de_status(

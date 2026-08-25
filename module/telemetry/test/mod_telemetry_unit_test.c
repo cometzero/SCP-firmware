@@ -91,6 +91,8 @@ static unsigned int source_disable_count;
 static unsigned int source_get_data_count;
 static uint32_t source_get_data_indices[TEST_SOURCE_COUNT][TEST_DE_COUNT];
 static uint32_t source_get_data_index_count[TEST_SOURCE_COUNT];
+static uint32_t source_get_name_index;
+static size_t source_get_name_size;
 static unsigned int shmti_free_count;
 static unsigned int shmti_verify_count;
 static unsigned int shmti_seq_inc_count;
@@ -161,6 +163,15 @@ static int test_get_de_fch_attr(
     return FWK_SUCCESS;
 }
 
+static int test_source_get_name(uint32_t de_index, char *name, size_t name_size)
+{
+    source_get_name_index = de_index;
+    source_get_name_size = name_size;
+    memset(name, 0, name_size);
+
+    return FWK_SUCCESS;
+}
+
 /* Provide source data to the telemetry update event tests. */
 static int test_source_get_data(
     const uint32_t *de_indices,
@@ -207,6 +218,7 @@ static int test_source_1_get_data(
 
 static const struct mod_telemetry_driver_api test_source_api = {
     .get_de_fch_attr = test_get_de_fch_attr,
+    .get_de_name = test_source_get_name,
     .enable_de = test_source_enable,
     .disable_de = test_source_disable,
     .get_data = test_source_0_get_data,
@@ -357,6 +369,8 @@ void setUp(void)
     source_enable_status = FWK_SUCCESS;
     source_disable_status = FWK_SUCCESS;
     source_get_data_status = FWK_SUCCESS;
+    source_get_name_index = UINT32_MAX;
+    source_get_name_size = 0U;
     shmti_free_status = FWK_SUCCESS;
     shmti_verify_status = FWK_E_DEVICE;
     shmti_verify_fail_call = 0U;
@@ -518,6 +532,20 @@ void test_get_de_desc_routes_indexes_across_sources(void)
     TEST_ASSERT_EQUAL(
         FWK_E_PARAM,
         telemetry_get_de_desc(TEST_SOURCE_COUNT * TEST_DE_COUNT, &de_desc));
+}
+
+/* Verify the caller-provided DE name capacity reaches the source. */
+void test_get_de_name_forwards_buffer_size(void)
+{
+    char name[7];
+
+    test_source_ctx[0].num_de = TEST_DE_COUNT;
+    telemetry_ctx.total_de_count = TEST_DE_COUNT;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, telemetry_get_de_name(1U, name, sizeof(name)));
+    TEST_ASSERT_EQUAL_UINT32(1U, source_get_name_index);
+    TEST_ASSERT_EQUAL_UINT32(sizeof(name), source_get_name_size);
 }
 
 /* Verify every line of a timestamped multi-line DE uses timestamp metadata. */
@@ -1974,6 +2002,7 @@ int main(void)
 
     RUN_TEST(test_telemetry_init_rejects_zero_enabled_de_capacity);
     RUN_TEST(test_get_de_desc_routes_indexes_across_sources);
+    RUN_TEST(test_get_de_name_forwards_buffer_size);
     RUN_TEST(test_telemetry_start_zero_initializes_de_status_list);
     RUN_TEST(test_write_de_metadata_marks_all_multiline_de_lines_timestamped);
     RUN_TEST(test_write_de_metadata_rounds_partial_payload_to_next_line);
