@@ -72,13 +72,15 @@ static int telemetry_get_de_list(
     return FWK_SUCCESS;
 }
 
-static int telemetry_source_get_name(uint32_t de_index, char *name)
+static int telemetry_source_get_name(
+    uint32_t de_index,
+    char *name,
+    size_t name_size)
 {
     const struct telemetry_source_ctx *ctx = &telemetry_source_ctx;
     const char *de_name;
-    size_t copy_len;
 
-    if (name == NULL) {
+    if ((name == NULL) || (name_size == 0U)) {
         return FWK_E_PARAM;
     }
 
@@ -95,8 +97,8 @@ static int telemetry_source_get_name(uint32_t de_index, char *name)
         return FWK_E_STATE;
     }
 
-    copy_len = strlen(de_name) + 1;
-    fwk_str_strncpy(name, de_name, copy_len);
+    memset(name, 0, name_size);
+    fwk_str_strncpy(name, de_name, name_size - 1U);
 
     return FWK_SUCCESS;
 }
