@@ -8,8 +8,6 @@
  *     SMCF-backed telemetry source adapter for SCMI Telemetry.
  */
 
-#include <internal/scmi_telemetry.h>
-
 #include <mod_smcf_service.h>
 #include <mod_telemetry.h>
 #include <mod_telemetry_client.h>
@@ -209,11 +207,14 @@ static int telemetry_client_get_de_line_ts_rate(
 /*!
  * \brief Return the configured name for a DE.
  */
-static int telemetry_client_get_de_name(uint32_t de_index, char *name)
+static int telemetry_client_get_de_name(
+    uint32_t de_index,
+    char *name,
+    size_t name_size)
 {
     const char *source_name;
 
-    if (name == NULL) {
+    if ((name == NULL) || (name_size == 0U)) {
         return FWK_E_PARAM;
     }
 
@@ -226,9 +227,9 @@ static int telemetry_client_get_de_name(uint32_t de_index, char *name)
         return FWK_E_STATE;
     }
 
-    memset(name, 0, SCMI_TELEMETRY_DE_NAME_SIZE);
+    memset(name, 0, name_size);
     /* Truncate the name to fit DE name size. */
-    fwk_str_strncpy(name, source_name, SCMI_TELEMETRY_DE_NAME_SIZE - 1U);
+    fwk_str_strncpy(name, source_name, name_size - 1U);
 
     return FWK_SUCCESS;
 }

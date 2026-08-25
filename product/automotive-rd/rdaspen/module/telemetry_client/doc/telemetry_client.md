@@ -132,7 +132,8 @@ static const struct mod_telemetry_client_de_config de_config_table[] = {
 
 Each metric writes one 64-bit DE value.
 Both names fit within the SCMI DE name limit of 15 characters plus the null
-terminator. `get_de_name()` also truncates configured names to that limit.
+terminator. `get_de_name()` truncates configured names to the buffer capacity
+provided by its caller.
 
 ## 4. Source Setup
 
