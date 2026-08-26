@@ -5,6 +5,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 
-set(SCP_MODULE "scp-ras-einj")
+set(SCP_MODULE "einj-tool")
 
-set(SCP_MODULE_TARGET "module-scp-ras-einj")
+set(SCP_MODULE_TARGET "module-einj-tool")

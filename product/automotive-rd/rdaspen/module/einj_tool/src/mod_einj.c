@@ -7,8 +7,9 @@
 
 #include <cli.h>
 
-#include <mod_ras_einj.h>
-#include <mod_ras_einj_gic.h>
+#include <mod_einj.h>
+#include <mod_einj_fmu.h>
+#include <mod_einj_gic.h>
 
 #include <fwk_log.h>
 #include <fwk_module.h>
@@ -18,49 +19,37 @@
 
 /* Help string */
 const char einj_help[] =
-    "Inject supported RAS errors.\n"
+    "Inject supported errors and FMU faults.\n"
     "\n"
-    "Usage: ras-einj -ip <name> <ip-specific arguments>\n"
-    "\n"
-    "-ip:\n"
-    "    gic        GIC/GICR/GITS injector backend\n"
-    "    r82        reserved for future support\n"
-    "\n"
-    "GIC-specific arguments:\n"
-    "    -comp <n>         GICD family (0), GICR (1), GITS Collection (2),\n"
-    "                      GITS Device (3), GITS Event (4)\n"
-    "    -subcomp <n>      For -comp 0 only: SGI (0), SPI (1), PPI (2),\n"
-    "                      TGT_SPI (3)\n"
-    "    -scope <si|ap>    si (default), ap\n"
-    "    -type <n>         correctable (0), uncorrectable (1)\n"
-    "    -iterations <n>   number of times to inject the same error,\n"
-    "                      default 1\n"
-    "\n"
-    "Examples:\n"
-    "    ras-einj -ip gic -comp 0 -subcomp 1 -type 0\n"
-    "    ras-einj -ip gic -comp 0 -subcomp 2 -type 1\n"
-    "    ras-einj -ip gic -scope ap -comp 0 -subcomp 3 -type 1\n"
-    "    ras-einj -ip gic -scope ap -comp 3 -type 1\n";
+    "Usage: einj -ip <name> <ip-specific arguments>\n"
+    "\n";
 
-const char einj_call[] = "ras-einj";
+const char einj_call[] = "einj";
 
 extern struct cli_ctx cli_ctx;
 
-enum einj_ips { EINJ_IP_GIC_720AE, EINJ_IP_MAX };
+enum einj_ips { EINJ_IP_GIC_720AE, EINJ_IP_FMU, EINJ_IP_MAX };
+
+static const struct einj_ip_ctx *const einj_backends[EINJ_IP_MAX] = {
+    [EINJ_IP_GIC_720AE] = &gic_einj_ip_ctx,
+    [EINJ_IP_FMU] = &fmu_einj_ip_ctx,
+};
 
 static enum einj_ips parse_ip_arg(const char *value)
 {
-    if (strcmp(value, "gic") == 0) {
-        return EINJ_IP_GIC_720AE;
+    for (enum einj_ips ip = 0; ip < EINJ_IP_MAX; ip++) {
+        if (strcmp(value, einj_backends[ip]->name) == 0) {
+            return ip;
+        }
     }
 
     cli_printf(NONE, "Unsupported -ip value: %s\n", value);
     return EINJ_IP_MAX;
 }
 
-static void print_einj_help(void)
+static void print_help_text(const char *help)
 {
-    const char *line_start = einj_help;
+    const char *line_start = help;
     const char *line_end;
     char line_buf[96];
     size_t line_len;
@@ -81,6 +70,20 @@ static void print_einj_help(void)
         line_buf[line_len] = '\0';
         cli_printf(NONE, "%s\n", line_buf);
         line_start = line_end + 1;
+    }
+}
+
+static void print_einj_help(void)
+{
+    print_help_text(einj_help);
+    print_help_text("Supported backends:\n");
+
+    for (enum einj_ips ip = 0; ip < EINJ_IP_MAX; ip++) {
+        cli_printf(NONE, "    %s\n", einj_backends[ip]->name);
+    }
+
+    for (enum einj_ips ip = 0; ip < EINJ_IP_MAX; ip++) {
+        print_help_text(einj_backends[ip]->help);
     }
 }
 
@@ -115,13 +118,7 @@ static int parse_cli_params(int argc, char **argv, enum einj_ips *einj_ip)
         return FWK_E_PARAM;
     }
 
-    switch (*einj_ip) {
-    case EINJ_IP_GIC_720AE:
-        return gic_einj_ip_ctx.parse_cli(argc - 3, argv + 3);
-    case EINJ_IP_MAX:
-    default:
-        return FWK_E_PARAM;
-    }
+    return einj_backends[*einj_ip]->parse_cli(argc - 3, argv + 3);
 }
 
 int32_t einj_fun(int32_t argc, char **argv)
@@ -135,17 +132,10 @@ int32_t einj_fun(int32_t argc, char **argv)
         return FWK_E_PARAM;
     }
 
-    switch (einj_ip) {
-    case EINJ_IP_GIC_720AE:
-        return gic_einj_ip_ctx.inject();
-    case EINJ_IP_MAX:
-    default:
-        cli_printf(NONE, "Provided IP is not supported\n");
-        return FWK_E_PARAM;
-    }
+    return einj_backends[einj_ip]->inject();
 }
 
-static int mod_scp_einj_util_init(
+static int mod_einj_tool_init(
     fwk_id_t module_id,
     unsigned int element_count,
     const void *unused)
@@ -157,7 +147,7 @@ static int mod_scp_einj_util_init(
     return FWK_SUCCESS;
 }
 
-static int mod_scp_einj_util_start(fwk_id_t id)
+static int mod_einj_tool_start(fwk_id_t id)
 {
     int status;
     cli_command_st einj_commands_list[] = {
@@ -178,10 +168,10 @@ static int mod_scp_einj_util_start(fwk_id_t id)
     return FWK_SUCCESS;
 }
 
-const struct fwk_module module_scp_ras_einj = {
+const struct fwk_module module_einj_tool = {
     .type = FWK_MODULE_TYPE_SERVICE,
-    .init = mod_scp_einj_util_init,
-    .start = mod_scp_einj_util_start,
+    .init = mod_einj_tool_init,
+    .start = mod_einj_tool_start,
 };
 
-const struct fwk_module_config config_scp_ras_einj = { 0 };
+const struct fwk_module_config config_einj_tool = { 0 };

@@ -17,6 +17,9 @@
 #define NI710AE_NON_CRITICAL_UCR_SMID 13
 #define NI710AE_CRITICAL_SMID         2
 
+/* System FMU safety mechanism IDs used by integration tests. */
+#define MOD_FMU_SM_SYSTEM_INPUT_ERROR 16U
+
 #define NI710AE_CL0_CR_INT     3
 #define NI710AE_CL1_CR_INT     18
 #define NI710AE_CL2_CR_INT     33

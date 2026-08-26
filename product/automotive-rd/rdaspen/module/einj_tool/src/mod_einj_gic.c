@@ -8,8 +8,8 @@
 #include <cli.h>
 #include <si0_mmap.h>
 
-#include <mod_ras_einj.h>
-#include <mod_ras_einj_gic.h>
+#include <mod_einj.h>
+#include <mod_einj_gic.h>
 
 #include <fwk_macros.h>
 #include <fwk_status.h>
@@ -140,16 +140,35 @@ static int parse_int(const char *str);
 
 static int32_t validate_cli_params(const struct einj_gic_cli_params *params);
 
-static void mod_ras_einj_gic_delay(void);
+static void mod_einj_gic_delay(void);
+
+static const char gic_help[] =
+    "\nGIC-specific arguments:\n"
+    "    -comp <n>         GICD family (0), GICR (1), GITS Collection (2),\n"
+    "                      GITS Device (3), GITS Event (4)\n"
+    "    -subcomp <n>      For -comp 0 only: SGI (0), SPI (1), PPI (2),\n"
+    "                      TGT_SPI (3)\n"
+    "    -scope <si|ap>    si (default), ap\n"
+    "    -type <n>         correctable (0), uncorrectable (1)\n"
+    "    -iterations <n>   number of times to inject the same error,\n"
+    "                      default 1\n"
+    "\n"
+    "GIC examples:\n"
+    "    einj -ip gic -comp 0 -subcomp 1 -type 0\n"
+    "    einj -ip gic -comp 0 -subcomp 2 -type 1\n"
+    "    einj -ip gic -scope ap -comp 0 -subcomp 3 -type 1\n"
+    "    einj -ip gic -scope ap -comp 3 -type 1\n";
 
 const struct einj_ip_ctx gic_einj_ip_ctx = {
-    .parse_cli = mod_ras_einj_gic_parse_cli,
-    .inject = mod_ras_einj_gic_inject,
+    .name = "gic",
+    .help = gic_help,
+    .parse_cli = mod_einj_gic_parse_cli,
+    .inject = mod_einj_gic_inject,
 };
 
 static struct einj_gic_cli_params params;
 
-int32_t mod_ras_einj_gic_parse_cli(int32_t argc, char **argv)
+int32_t mod_einj_gic_parse_cli(int32_t argc, char **argv)
 {
     memset(&params, -1, sizeof(params));
 
@@ -210,7 +229,7 @@ int32_t mod_ras_einj_gic_parse_cli(int32_t argc, char **argv)
     return validate_cli_params(&params);
 }
 
-int32_t mod_ras_einj_gic_inject(void)
+int32_t mod_einj_gic_inject(void)
 {
     int32_t iteration;
     int32_t status;
@@ -244,19 +263,18 @@ int32_t mod_ras_einj_gic_inject(void)
         }
 
         if (params.iterations > 1) {
-            cli_printf(
-                NONE, "%sIteration %d\n", MOD_NAME_RAS_EINJ, iteration + 1);
+            cli_printf(NONE, "%sIteration %d\n", MOD_NAME_EINJ, iteration + 1);
         }
 
         if ((iteration + 1) < params.iterations) {
-            mod_ras_einj_gic_delay();
+            mod_einj_gic_delay();
         }
     }
 
     return FWK_SUCCESS;
 }
 
-static void mod_ras_einj_gic_delay(void)
+static void mod_einj_gic_delay(void)
 {
     volatile uint32_t count;
 
@@ -360,7 +378,7 @@ static int32_t inject_gicd_errinsr(
      * then once */
     gicd_regs->ERRINSR[errinsr_idx] = 0x00;
 
-    mod_ras_einj_gic_delay();
+    mod_einj_gic_delay();
 
     gicd_regs->ERRINSR[errinsr_idx] =
         (uncorrectable == true) ? GIC_UE_INJECT_VALUE : GIC_CE_INJECT_VALUE;
@@ -378,7 +396,7 @@ static int32_t inject_gicr_errinsr(
 
     gicr_regs->ERRINSR = 0x00;
 
-    mod_ras_einj_gic_delay();
+    mod_einj_gic_delay();
 
     gicr_regs->ERRINSR =
         (uncorrectable == true) ? GIC_UE_INJECT_VALUE : GIC_CE_INJECT_VALUE;
@@ -413,7 +431,7 @@ static int32_t inject_gits_errinsr(
 
     *errinsr = 0x00;
 
-    mod_ras_einj_gic_delay();
+    mod_einj_gic_delay();
 
     *errinsr = inject_value;
 
