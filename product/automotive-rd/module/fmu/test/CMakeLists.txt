@@ -24,6 +24,10 @@ list(APPEND MOCK_REPLACEMENTS fwk_notification)
 
 include(${SCP_ROOT}/unit_test/module_common.cmake)
 
+target_sources(
+    ${UNIT_TEST_TARGET}
+    PRIVATE "${MODULE_SRC}/control/mod_fmu_control_api.c")
+
 target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC "BUILD_HAS_NOTIFICATION")
 
 set(TEST_SRC fmu_system)
@@ -42,9 +46,51 @@ list(APPEND MOCK_REPLACEMENTS fwk_interrupt)
 
 include(${SCP_ROOT}/unit_test/module_common.cmake)
 
-set(TEST_SRC fmu_gic_mhu)
-set(TEST_FILE fmu_gic_mhu)
-set(UNIT_TEST_TARGET fmu_gic_mhu_unit_test)
+target_sources(
+    ${UNIT_TEST_TARGET}
+    PRIVATE "${MODULE_SRC}/control/fmu_system_control.c")
+
+set(TEST_SRC fmu_gic)
+set(TEST_FILE fmu_gic)
+set(UNIT_TEST_TARGET fmu_gic_unit_test)
+
+set(MODULE_SRC ${PRODUCT_ROOT}/${TEST_MODULE}/src)
+set(MODULE_INC ${PRODUCT_ROOT}/${TEST_MODULE}/include)
+set(MODULE_UT_SRC ${CMAKE_CURRENT_LIST_DIR})
+set(MODULE_UT_INC ${CMAKE_CURRENT_LIST_DIR})
+set(MODULE_UT_MOCK_SRC ${CMAKE_CURRENT_LIST_DIR}/mocks)
+list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/timer/include)
+
+list(APPEND MOCK_REPLACEMENTS fwk_module)
+list(APPEND MOCK_REPLACEMENTS fwk_core)
+list(APPEND MOCK_REPLACEMENTS fwk_interrupt)
+
+include(${SCP_ROOT}/unit_test/module_common.cmake)
+
+target_sources(
+    ${UNIT_TEST_TARGET}
+    PRIVATE "${MODULE_SRC}/control/fmu_gic_control.c")
+
+set(TEST_SRC fmu_mhu320)
+set(TEST_FILE fmu_mhu320)
+set(UNIT_TEST_TARGET fmu_mhu320_unit_test)
+
+set(MODULE_SRC ${PRODUCT_ROOT}/${TEST_MODULE}/src)
+set(MODULE_INC ${PRODUCT_ROOT}/${TEST_MODULE}/include)
+set(MODULE_UT_SRC ${CMAKE_CURRENT_LIST_DIR})
+set(MODULE_UT_INC ${CMAKE_CURRENT_LIST_DIR})
+set(MODULE_UT_MOCK_SRC ${CMAKE_CURRENT_LIST_DIR}/mocks)
+list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/timer/include)
+
+list(APPEND MOCK_REPLACEMENTS fwk_module)
+list(APPEND MOCK_REPLACEMENTS fwk_core)
+list(APPEND MOCK_REPLACEMENTS fwk_interrupt)
+
+include(${SCP_ROOT}/unit_test/module_common.cmake)
+
+target_sources(
+    ${UNIT_TEST_TARGET}
+    PRIVATE "${MODULE_SRC}/control/fmu_mhu320_control.c")
 
 set(TEST_SRC fmu_ni710ae)
 set(TEST_FILE fmu_ni710ae)
@@ -62,3 +108,7 @@ list(APPEND MOCK_REPLACEMENTS fwk_core)
 list(APPEND MOCK_REPLACEMENTS fwk_interrupt)
 
 include(${SCP_ROOT}/unit_test/module_common.cmake)
+
+target_sources(
+    ${UNIT_TEST_TARGET}
+    PRIVATE "${MODULE_SRC}/control/fmu_ni710ae_control.c")

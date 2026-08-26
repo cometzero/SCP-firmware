@@ -6,6 +6,7 @@
  *
  */
 
+#include <control/mod_fmu_control_api.h>
 #include <mod_fmu.h>
 #include <mod_sbistc.h>
 
@@ -20,7 +21,7 @@
 
 #define MOD_NAME "[SBISTC] "
 
-static struct mod_fmu_api *fmu_api = NULL;
+static struct mod_fmu_control_api *fmu_api = NULL;
 static struct mod_sbistc_config *sbistc_config = NULL;
 
 #define NON_CRITICAL (false)

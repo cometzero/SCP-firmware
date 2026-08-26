@@ -17,7 +17,15 @@
 
 #include UNIT_TEST_SRC
 
+#include <control/mod_fmu_control_api.h>
 #include <mod_fmu.h>
+
+extern const struct mod_fmu_control_api fmu_system_control_api;
+
+#define TEST_FMU_ID FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, 0)
+
+#define TEST_FMU_ERRIMPDEF_IE_MASK  FWK_GEN_MASK(13, 9)
+#define TEST_FMU_ERRIMPDEF_IE_SHIFT 9
 
 static uint8_t fmu_reg[64 * FWK_KIB] = { 0 };
 
@@ -44,26 +52,31 @@ void test_fmu_system_inject(void)
 {
     int status;
     uint32_t val;
+    volatile struct system_fmu_reg *registers =
+        (volatile struct system_fmu_reg *)fmu_reg;
     struct mod_fmu_fault fault = {
         .device_idx = 0,
         .node_idx = 1,
         .sm_idx = MOD_FMU_SM_SYSTEM_INPUT_ERROR,
     };
 
-    status = inject(&fmu_config, &fault);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_system_control_api.inject(&fault);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     /* Assert fault has been injected */
-    val = fwk_mmio_read_32((uintptr_t)fmu_reg + FMU_FIELD_ERRIMPDEF(1));
+    val = registers->impdef.error_record[1].value;
     TEST_ASSERT_BITS(
-        FMU_ERRIMPDEF_IE_MASK,
-        MOD_FMU_SM_SYSTEM_INPUT_ERROR << FMU_ERRIMPDEF_IE_SHIFT,
+        TEST_FMU_ERRIMPDEF_IE_MASK,
+        MOD_FMU_SM_SYSTEM_INPUT_ERROR << TEST_FMU_ERRIMPDEF_IE_SHIFT,
         val);
 }
 
 void test_fmu_system_next_fault_simple(void)
 {
     bool exists;
+    volatile struct system_fmu_reg *registers =
+        (volatile struct system_fmu_reg *)fmu_reg;
     struct mod_fmu_fault fault = {
         .device_idx = 0,
         .node_idx = 1,
@@ -73,10 +86,9 @@ void test_fmu_system_next_fault_simple(void)
     unsigned int node;
 
     /* Set up FMU fault response */
-    fwk_mmio_write_32((uintptr_t)fmu_reg + FMU_FIELD_ERRGSR_L(0), FWK_BIT(1));
-    fwk_mmio_write_32(
-        (uintptr_t)fmu_reg + FMU_FIELD_ERR_STATUS(1),
-        MOD_FMU_SM_SYSTEM_INPUT_ERROR << FMU_ERR_STATUS_IERR_SHIFT);
+    registers->errgsr[0].low = FWK_BIT(1);
+    registers->error_record[1].status =
+        MOD_FMU_SM_SYSTEM_INPUT_ERROR << FMU_ERR_STATUS_IERR_SHIFT;
 
     exists = fault_peek(&fmu_config, &node);
     fault_ack(&fmu_config, &fault, node, &fault_tracked);
@@ -89,11 +101,11 @@ void test_fmu_system_next_fault_simple(void)
 void test_fmu_system_next_fault_multiple_pending(void)
 {
     bool exists;
+    volatile struct system_fmu_reg *registers =
+        (volatile struct system_fmu_reg *)fmu_reg;
     unsigned int node;
 
-    fwk_mmio_write_32(
-        (uintptr_t)fmu_reg + FMU_FIELD_ERRGSR_L(0),
-        FWK_BIT(1) | FWK_BIT(5));
+    registers->errgsr[0].low = FWK_BIT(1) | FWK_BIT(5);
 
     exists = fault_peek(&fmu_config, &node);
 
@@ -119,20 +131,23 @@ void test_fmu_system_set_enabled(void)
         .node_idx = 2,
         .sm_idx = MOD_FMU_SM_ALL,
     };
-
     /* Set value to true and read back */
-    status = set_enabled(&fmu_config, &fault, true);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_system_control_api.set_enabled(&fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    status = get_enabled(&fmu_config, &fault, &enabled);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_system_control_api.get_enabled(&fault, &enabled);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(true, enabled);
 
     /* Set value to false and read back */
-    status = set_enabled(&fmu_config, &fault, false);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_system_control_api.set_enabled(&fault, false);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    status = get_enabled(&fmu_config, &fault, &enabled);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_system_control_api.get_enabled(&fault, &enabled);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(false, enabled);
 }
@@ -141,11 +156,12 @@ void test_fmu_system_set_count(void)
 {
     int status;
     uint8_t count;
-
-    status = set_count(&fmu_config, 12, 13);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_system_control_api.set_count(TEST_FMU_ID, 12, 13);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    status = get_count(&fmu_config, 12, &count);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_system_control_api.get_count(TEST_FMU_ID, 12, &count);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(13, count);
 }
@@ -154,11 +170,12 @@ void test_fmu_system_set_threshold(void)
 {
     int status;
     uint8_t count;
-
-    status = set_threshold(&fmu_config, 34, 25);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_system_control_api.set_threshold(TEST_FMU_ID, 34, 25);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    status = get_threshold(&fmu_config, 34, &count);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_system_control_api.get_threshold(TEST_FMU_ID, 34, &count);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(25, count);
 }
@@ -167,20 +184,27 @@ void test_fmu_system_set_upgrade_enabled(void)
 {
     int status;
     bool enabled;
-
     /* Set value to true and read back */
-    status = set_upgrade_enabled(&fmu_config, 101, true);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status =
+        fmu_system_control_api.set_upgrade_enabled(TEST_FMU_ID, 101, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    status = get_upgrade_enabled(&fmu_config, 101, &enabled);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_system_control_api.get_upgrade_enabled(
+        TEST_FMU_ID, 101, &enabled);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(true, enabled);
 
     /* Set value to false and read back */
-    status = set_upgrade_enabled(&fmu_config, 101, false);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_system_control_api.set_upgrade_enabled(
+        TEST_FMU_ID, 101, false);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    status = get_upgrade_enabled(&fmu_config, 101, &enabled);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_system_control_api.get_upgrade_enabled(
+        TEST_FMU_ID, 101, &enabled);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(false, enabled);
 }

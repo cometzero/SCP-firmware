@@ -8,6 +8,7 @@
 
 #include <unity.h>
 
+#include <control/mod_fmu_control_api.h>
 #include <mod_fmu.h>
 #include <mod_integration_test.h>
 #include <mod_sbistc.h>
@@ -38,7 +39,7 @@ struct sbistc_event_packet {
     struct mod_fmu_fault_notification_params *fmu_params;
 };
 
-static const struct mod_fmu_api *fmu_api = NULL;
+static const struct mod_fmu_control_api *fmu_api = NULL;
 static const struct mod_sbistc_api *sbistc_api = NULL;
 static const struct mod_ssu_sys_register_api *ssu_sys_api = NULL;
 static const struct mod_ssu_error_control_status_api *ssu_err_api = NULL;

@@ -38,45 +38,44 @@ struct mod_fmu_fault {
     uint8_t sm_idx;
 };
 
+struct mod_fmu_config;
+struct mod_fmu_dev_config;
+
 /*!
  * \brief Module API indices.
  */
 enum mod_fmu_api_idx { MOD_FMU_DEVICE_API_IDX, MOD_FMU_API_COUNT };
 
-/*!
- * \brief Module API definition.
- */
-struct mod_fmu_api {
-    /*! Inject a fault */
-    int (*inject)(const struct mod_fmu_fault *fault);
+struct mod_fmu_impl_api {
+    /*! Consume the module configuration */
+    int (*configure)(const struct mod_fmu_config *config);
 
-    /*! Get the enabled status for the given id and node_id */
-    int (*get_enabled)(const struct mod_fmu_fault *fault, bool *enabled);
+    /*! Bind to other modules */
+    int (*bind)(fwk_id_t id);
 
-    /*! Enable or disable fault reporting for the given id and node_id */
-    int (*set_enabled)(const struct mod_fmu_fault *fault, bool enabled);
+    /*! Discover the next reported fault (required)
+     *
+     * @param config The selected device configuration
+     * @param node_idx Index of the first node that currently has a valid fault
+     * @return false if no fault record is pending in this device, else true
+     */
+    bool (*fault_peek)(
+        const struct mod_fmu_dev_config *config,
+        unsigned int *node_idx);
 
-    /*! Get the current fault count for the given id and node_id */
-    int (*get_count)(fwk_id_t id, uint16_t node_id, uint8_t *count);
-
-    /*! Set the current fault count for the given id and node_id */
-    int (*set_count)(fwk_id_t id, uint16_t node_id, uint8_t count);
-
-    /*! Get the fault upgrade threshold for the given id and node_id */
-    int (*get_threshold)(fwk_id_t id, uint16_t node_id, uint8_t *threshold);
-
-    /*! Set the fault upgrade threshold for the given id and node_id */
-    int (*set_threshold)(fwk_id_t id, uint16_t node_id, uint8_t threshold);
-
-    /* Get the status of the fault upgrade feature */
-    int (*get_upgrade_enabled)(fwk_id_t id, uint16_t node_id, bool *enabled);
-
-    /*! Enable or disable whether a fault is upgraded to critical when the
-     * threshold is reached */
-    int (*set_upgrade_enabled)(fwk_id_t id, uint16_t node_id, bool enabled);
-
-    /*! Configure the criticality of a safety mechanism */
-    int (*set_critical)(const struct mod_fmu_fault *fault, bool critical);
+    /*! Clear a specific fault record and return its details (required)
+     *
+     * @param config The selected device configuration
+     * @param fault Populated with node_idx and SMID of the cleared record
+     * @param node_idx Node index (previously obtained via fault_peek())
+     * @param fault_tracked Points to false only on first call to this function,
+     *        in order to store fault of the most-childish device
+     */
+    void (*fault_ack)(
+        const struct mod_fmu_dev_config *config,
+        struct mod_fmu_fault *fault,
+        unsigned int node_idx,
+        bool *fault_tracked);
 };
 /*!
  * \brief Parameters of an FMU module event.

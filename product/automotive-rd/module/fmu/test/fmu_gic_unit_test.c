@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -17,8 +17,13 @@
 
 #include UNIT_TEST_SRC
 
+#include <control/mod_fmu_control_api.h>
 #include <mod_fmu.h>
 #include <mod_timer.h>
+
+extern const struct mod_fmu_control_api fmu_gic_control_api;
+
+#define TEST_FMU_ID FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, 0)
 
 static uint8_t fmu_reg[64 * FWK_KIB] = { 0 };
 
@@ -59,23 +64,28 @@ void test_fmu_gic_inject(void)
 {
     int status;
     uint32_t val;
+    volatile struct gic_fmu_reg *registers =
+        (volatile struct gic_fmu_reg *)fmu_reg;
     struct mod_fmu_fault fault = {
         .device_idx = 0,
         .node_idx = 1,
         .sm_idx = 2,
     };
 
-    status = inject(&fmu_config, &fault);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_gic_control_api.inject(&fault);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     /* Assert fault has been injected */
-    val = fwk_mmio_read_32((uintptr_t)fmu_reg + FMU_FIELD_SMERR);
+    val = registers->smerr;
     TEST_ASSERT_EQUAL_HEX(0x10000200, val);
 }
 
 void test_fmu_gic_next_fault_simple(void)
 {
     bool exists;
+    volatile struct gic_fmu_reg *registers =
+        (volatile struct gic_fmu_reg *)fmu_reg;
     struct mod_fmu_fault fault = {
         .device_idx = 0,
         .node_idx = 1,
@@ -85,10 +95,9 @@ void test_fmu_gic_next_fault_simple(void)
     unsigned int node;
 
     /* Set up FMU fault response */
-    fwk_mmio_write_64(fmu_config.base + FMU_FIELD_ERRGSR, FWK_BIT(3));
-    fwk_mmio_write_64(
-        fmu_config.base + FMU_FIELD_ERRSTATUS(3),
-        (2UL << FMU_ERRSTATUS_SMID_SHIFT) | FMU_ERRSTATUS_V_MASK);
+    registers->errgsr = FWK_BIT(3);
+    registers->error_record[3].status =
+        (2UL << FMU_ERRSTATUS_SMID_SHIFT) | FMU_ERRSTATUS_V_MASK;
 
     exists = fault_peek(&fmu_config, &node);
     fault_ack(&fmu_config, &fault, node, &fault_tracked);
@@ -101,6 +110,8 @@ void test_fmu_gic_next_fault_simple(void)
 void test_fmu_gic_set_enabled(void)
 {
     int status;
+    volatile struct gic_fmu_reg *registers =
+        (volatile struct gic_fmu_reg *)fmu_reg;
     struct mod_fmu_fault fault = {
         .device_idx = 0,
         .node_idx = 2,
@@ -109,23 +120,27 @@ void test_fmu_gic_set_enabled(void)
     uint32_t val;
 
     /* Set value to true and read back */
-    status = set_enabled(&fmu_config, &fault, true);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_gic_control_api.set_enabled(&fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    val = fwk_mmio_read_32(fmu_config.base + FMU_FIELD_SMEN);
+    val = registers->smen;
     TEST_ASSERT_EQUAL_HEX(0x20000101, val);
 
     /* Set value to false and read back */
-    status = set_enabled(&fmu_config, &fault, false);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_gic_control_api.set_enabled(&fault, false);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    val = fwk_mmio_read_32(fmu_config.base + FMU_FIELD_SMEN);
+    val = registers->smen;
     TEST_ASSERT_EQUAL_HEX(0x20000100, val);
 }
 
 void test_fmu_gic_set_critical(void)
 {
     int status;
+    volatile struct gic_fmu_reg *registers =
+        (volatile struct gic_fmu_reg *)fmu_reg;
     struct mod_fmu_fault fault = {
         .device_idx = 0,
         .node_idx = 2,
@@ -134,17 +149,19 @@ void test_fmu_gic_set_critical(void)
     uint32_t val;
 
     /* Set value to true and read back */
-    status = set_critical(&fmu_config, &fault, true);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_gic_control_api.set_critical(&fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    val = fwk_mmio_read_32(fmu_config.base + FMU_FIELD_SMCR);
+    val = registers->smcr;
     TEST_ASSERT_EQUAL_HEX(0x20000101, val);
 
     /* Set value to false and read back */
-    status = set_critical(&fmu_config, &fault, false);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_gic_control_api.set_critical(&fault, false);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    val = fwk_mmio_read_32(fmu_config.base + FMU_FIELD_SMCR);
+    val = registers->smcr;
     TEST_ASSERT_EQUAL_HEX(0x20000100, val);
 }
 

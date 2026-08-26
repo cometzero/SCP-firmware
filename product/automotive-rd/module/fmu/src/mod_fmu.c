@@ -4,8 +4,9 @@
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
-#include "internal/fmu_common.h"
 #include "mod_ras_handlers.h"
+
+#include <control/mod_fmu_control_api.h>
 
 #include <mod_fmu.h>
 
@@ -19,8 +20,11 @@
 #include <fwk_notification.h>
 #include <fwk_status.h>
 
+#define MOD_NAME           "[FMU] "
 #define FMU_ROOT_IDX       0
 #define FMU_MAX_TREE_DEPTH 4
+
+extern const struct mod_fmu_control_api fmu_control_api;
 
 static struct {
     const struct mod_fmu_dev_config **device_config;
@@ -31,9 +35,19 @@ static struct {
 /*!
  * \brief Structure to store a discovered fault entry
  */
-struct fault_entry {
-    uint32_t dev;
-    uint32_t node;
+struct fmu_fault_path_entry {
+    uint32_t device_idx;
+    uint32_t node_idx;
+};
+
+struct fmu_fault_path {
+    struct fmu_fault_path_entry entries[FMU_MAX_TREE_DEPTH];
+    size_t length;
+};
+
+struct fmu_fault_report {
+    struct mod_fmu_fault fault;
+    bool critical;
 };
 
 static unsigned int find_next_fmu(
@@ -67,120 +81,145 @@ static unsigned int find_next_fmu(
     return MOD_FMU_PARENT_NONE;
 }
 
-static bool next_fault(bool critical)
+static bool discover_fault_path(struct fmu_fault_path *path)
 {
     const struct mod_fmu_dev_config *cfg;
-    struct mod_fmu_fault fault = { 0 };
     bool (*peek_funct)(const struct mod_fmu_dev_config *, unsigned int *);
-    void (*ack_funct)(
-        const struct mod_fmu_dev_config *,
-        struct mod_fmu_fault *,
-        unsigned int,
-        bool *);
-    unsigned int depth = 0;
-    unsigned int dev = FMU_ROOT_IDX;
-    unsigned int node;
-    unsigned int notifications_sent;
-    struct fault_entry fault_entry_stack[FMU_MAX_TREE_DEPTH] = { 0 };
-    bool fault_tracked = false;
-#ifdef BUILD_HAS_NOTIFICATION
-    bool ras_fault_processing_in_progress = false;
-    struct mod_fmu_fault_notification_params *params;
-    int status;
-#endif
+    unsigned int device_idx = FMU_ROOT_IDX;
+    unsigned int node_idx;
+
+    fwk_assert(path != NULL);
 
     /* Traverse through the tree root-first and push fault (device + node) onto
-     * the fault stack*/
-    while (dev != MOD_FMU_PARENT_NONE) {
+     * the fault path. */
+    while (device_idx != MOD_FMU_PARENT_NONE) {
         /* Check if maximum tree depth reached */
-        if (depth >= FMU_MAX_TREE_DEPTH) {
+        if (path->length >= FMU_MAX_TREE_DEPTH) {
             FWK_LOG_ERR(MOD_NAME "Maximum tree depth reached");
-            fwk_trap();
         }
 
         /* Find fault entry in this device */
-        cfg = ctx.device_config[dev];
+        cfg = ctx.device_config[device_idx];
         peek_funct = cfg->hardware->impl_api->fault_peek;
         fwk_assert(peek_funct != NULL);
 
         /* Check if errors in this FMU and stop if not */
-        if (!peek_funct(cfg, &node)) {
+        if (!peek_funct(cfg, &node_idx)) {
             break;
         }
 
-        /* Push next fault entry onto stack */
-        fault_entry_stack[depth++] =
-            (struct fault_entry){ .dev = dev, .node = node };
+        path->entries[path->length++] = (struct fmu_fault_path_entry){
+            .device_idx = device_idx,
+            .node_idx = node_idx,
+        };
 
         /* Get next device */
-        dev = find_next_fmu(dev, node);
+        device_idx = find_next_fmu(device_idx, node_idx);
     }
 
-    /* Return false if no fault found at the root FMU */
-    if (depth == 0) {
-        return false;
-    }
+    return path->length != 0;
+}
+
+static void acknowledge_fault_path(
+    const struct fmu_fault_path *path,
+    struct mod_fmu_fault *fault)
+{
+    const struct mod_fmu_dev_config *cfg;
+    size_t path_idx;
+    bool fault_tracked = false;
+
 
     /* Set device of fault to last discovered fault */
-    fault.device_idx = fault_entry_stack[depth - 1].dev;
+    fault->device_idx = path->entries[path->length - 1].device_idx;
 
-    /* Pop entries one by one from the fault stack and acknowledge them */
-    do {
-        depth--;
+    /* Acknowledge the fault path from leaf to root. */
+    for (path_idx = path->length; path_idx > 0; path_idx--) {
+        cfg = ctx.device_config[path->entries[path_idx - 1].device_idx];
 
-        /* Pop entry */
-        cfg = ctx.device_config[fault_entry_stack[depth].dev];
-        ack_funct = cfg->hardware->impl_api->fault_ack;
-        fwk_assert(ack_funct != NULL);
-
-        /* Acknowledge fault */
-        ack_funct(cfg, &fault, fault_entry_stack[depth].node, &fault_tracked);
-
-    } while (depth != 0);
-
-    /* Log details and raise event */
-    FWK_LOG_INFO(
-        MOD_NAME "%s fault received: Device: 0x%x, Node 0x%x, SM 0x%x",
-        critical ? "Critical" : "Non-critical",
-        fault.device_idx,
-        fault.node_idx,
-        fault.sm_idx);
+        cfg->hardware->impl_api->fault_ack(
+            cfg,
+            fault,
+            path->entries[path_idx - 1].node_idx,
+            &fault_tracked);
+    }
+}
 
 #ifdef BUILD_HAS_NOTIFICATION
+static void capture_ras_snapshot(
+    struct mod_fmu_fault_notification_params *params)
+{
+    bool ras_fault_processing_in_progress = false;
+    int status;
+
+    fwk_assert(params != NULL);
+
+    if ((ctx.ras_api == NULL) ||
+        (ctx.ras_api->take_snapshot_and_clear_status == NULL)) {
+        return;
+    }
+
+    status = ctx.ras_api->take_snapshot_and_clear_status(
+        params, &ras_fault_processing_in_progress);
+    if (status != FWK_SUCCESS) {
+        FWK_LOG_WARN(MOD_NAME "RAS snapshot/store failed status=%d", status);
+    }
+
+    if (ras_fault_processing_in_progress) {
+        FWK_LOG_WARN(MOD_NAME "RAS notification handling is in progress");
+    }
+}
+
+static void send_fault_notification(const struct fmu_fault_report *report)
+{
+    unsigned int notifications_sent;
+    struct mod_fmu_fault_notification_params *params;
     struct fwk_event event = {
         .id = mod_fmu_notification_id_fault,
         .source_id = FWK_ID_MODULE_INIT(FWK_MODULE_IDX_FMU),
     };
 
+    fwk_assert(report != NULL);
+
     params = (struct mod_fmu_fault_notification_params *)event.params;
-    params->critical = critical;
-    params->fault.device_idx = fault.device_idx;
-    params->fault.node_idx = fault.node_idx;
-    params->fault.sm_idx = fault.sm_idx;
+    params->critical = report->critical;
+    params->fault = report->fault;
 
-    if ((ctx.ras_api != NULL) &&
-        (ctx.ras_api->take_snapshot_and_clear_status != NULL)) {
-        status = ctx.ras_api->take_snapshot_and_clear_status(
-            params, &ras_fault_processing_in_progress);
-        if (status != FWK_SUCCESS) {
-            FWK_LOG_WARN(
-                MOD_NAME "RAS snapshot/store failed status=%d", status);
-        }
-
-        if (ras_fault_processing_in_progress) {
-            FWK_LOG_WARN(MOD_NAME "RAS notification handling is in progress");
-        }
-    }
+    capture_ras_snapshot(params);
 
     if (fwk_notification_notify(&event, &notifications_sent) != FWK_SUCCESS) {
         FWK_LOG_ERR(MOD_NAME "fwk_notification_notify failed");
         fwk_trap();
     }
-#else
-    FWK_LOG_WARN(MOD_NAME
-                 "Notification functionallity is disabled, RAS errors are not "
-                 "forwarded");
+}
 #endif
+
+static void report_fault(const struct fmu_fault_report *report)
+{
+    FWK_LOG_INFO(
+        MOD_NAME "%s fault received: Device: 0x%x, Node 0x%x, SM 0x%x",
+        report->critical ? "Critical" : "Non-critical",
+        report->fault.device_idx,
+        report->fault.node_idx,
+        report->fault.sm_idx);
+
+#ifdef BUILD_HAS_NOTIFICATION
+    send_fault_notification(report);
+#endif
+}
+
+static bool process_next_fault(bool critical)
+{
+    struct fmu_fault_path path = { 0 };
+    struct fmu_fault_report report = {
+        .critical = critical,
+    };
+
+    if (!discover_fault_path(&path)) {
+        return false;
+    }
+
+    acknowledge_fault_path(&path, &report.fault);
+    report_fault(&report);
 
     return true;
 }
@@ -193,13 +232,12 @@ static void fmu_isr(bool critical)
     unsigned int i;
 
     /* Discover all active fault records */
-    for (i = 0; next_fault(critical); i++) {
+    for (i = 0; process_next_fault(critical); i++) {
         continue;
     }
 
     if (i == 0) {
         FWK_LOG_ERR(MOD_NAME "No error record found");
-        fwk_trap();
     }
 }
 
@@ -218,244 +256,6 @@ static void fmu_isr_non_critical(void)
 {
     fmu_isr(false);
 }
-
-/*
- * API Handlers
- */
-static int inject(const struct mod_fmu_fault *fault)
-{
-    const struct mod_fmu_dev_config *config;
-    int (*func)(
-        const struct mod_fmu_dev_config *config,
-        const struct mod_fmu_fault *fault);
-
-    if (fault == NULL || fault->device_idx >= ctx.num_devices) {
-        return FWK_E_PARAM;
-    }
-
-    func = ctx.device_config[fault->device_idx]->hardware->impl_api->inject;
-    if (func == NULL) {
-        return FWK_E_SUPPORT;
-    }
-    config = ctx.device_config[fault->device_idx];
-
-    return func(config, fault);
-}
-
-static int get_enabled(const struct mod_fmu_fault *fault, bool *enabled)
-{
-    const struct mod_fmu_dev_config *config;
-    int (*func)(
-        const struct mod_fmu_dev_config *config,
-        const struct mod_fmu_fault *fault,
-        bool *enabled);
-
-    if (fault == NULL || enabled == NULL ||
-        fault->device_idx >= ctx.num_devices) {
-        return FWK_E_PARAM;
-    }
-
-    func = ctx.device_config[fault->device_idx]->hardware->impl_api->get_enabled;
-    if (func == NULL) {
-        return FWK_E_SUPPORT;
-    }
-    config = ctx.device_config[fault->device_idx];
-
-    return func(config, fault, enabled);
-}
-
-static int set_enabled(const struct mod_fmu_fault *fault, bool enabled)
-{
-    const struct mod_fmu_dev_config *config;
-    int (*func)(
-        const struct mod_fmu_dev_config *config,
-        const struct mod_fmu_fault *fault,
-        bool enabled);
-
-    if (fault == NULL || fault->device_idx >= ctx.num_devices) {
-        return FWK_E_PARAM;
-    }
-
-    func = ctx.device_config[fault->device_idx]->hardware->impl_api->set_enabled;
-    if (func == NULL) {
-        return FWK_E_SUPPORT;
-    }
-    config = ctx.device_config[fault->device_idx];
-
-    return func(config, fault, enabled);
-}
-
-static int get_count(fwk_id_t id, uint16_t node_id, uint8_t *count)
-{
-    const struct mod_fmu_dev_config *config;
-    unsigned int idx;
-    int (*func)(
-        const struct mod_fmu_dev_config *config,
-        uint16_t node_id,
-        uint8_t *count);
-
-    idx = fwk_id_get_element_idx(id);
-    if (count == NULL || idx >= ctx.num_devices) {
-        return FWK_E_PARAM;
-    }
-
-    func = ctx.device_config[idx]->hardware->impl_api->get_count;
-    if (func == NULL) {
-        return FWK_E_SUPPORT;
-    }
-    config = ctx.device_config[idx];
-
-    return func(config, node_id, count);
-}
-
-static int set_count(fwk_id_t id, uint16_t node_id, uint8_t count)
-{
-    const struct mod_fmu_dev_config *config;
-    unsigned int idx;
-    int (*func)(
-        const struct mod_fmu_dev_config *config,
-        uint16_t node_id,
-        uint8_t count);
-
-    idx = fwk_id_get_element_idx(id);
-    if (idx >= ctx.num_devices) {
-        return FWK_E_PARAM;
-    }
-
-    func = ctx.device_config[idx]->hardware->impl_api->set_count;
-    if (func == NULL) {
-        return FWK_E_SUPPORT;
-    }
-    config = ctx.device_config[idx];
-
-    return func(config, node_id, count);
-}
-
-static int get_threshold(fwk_id_t id, uint16_t node_id, uint8_t *threshold)
-{
-    const struct mod_fmu_dev_config *config;
-    unsigned int idx;
-    int (*func)(
-        const struct mod_fmu_dev_config *config,
-        uint16_t node_id,
-        uint8_t *threshold);
-
-    idx = fwk_id_get_element_idx(id);
-    if (threshold == NULL || idx >= ctx.num_devices) {
-        return FWK_E_PARAM;
-    }
-
-    func = ctx.device_config[idx]->hardware->impl_api->get_threshold;
-    if (func == NULL) {
-        return FWK_E_SUPPORT;
-    }
-    config = ctx.device_config[idx];
-
-    return func(config, node_id, threshold);
-}
-
-static int set_threshold(fwk_id_t id, uint16_t node_id, uint8_t threshold)
-{
-    const struct mod_fmu_dev_config *config;
-    unsigned int idx;
-    int (*func)(
-        const struct mod_fmu_dev_config *config,
-        uint16_t node_id,
-        uint8_t threshold);
-
-    idx = fwk_id_get_element_idx(id);
-    if (idx >= ctx.num_devices) {
-        return FWK_E_PARAM;
-    }
-
-    func = ctx.device_config[idx]->hardware->impl_api->set_threshold;
-    if (func == NULL) {
-        return FWK_E_SUPPORT;
-    }
-    config = ctx.device_config[idx];
-
-    return func(config, node_id, threshold);
-}
-
-static int get_upgrade_enabled(fwk_id_t id, uint16_t node_id, bool *enabled)
-{
-    const struct mod_fmu_dev_config *config;
-    unsigned int idx;
-    int (*func)(
-        const struct mod_fmu_dev_config *config,
-        uint16_t node_id,
-        bool *enabled);
-
-    idx = fwk_id_get_element_idx(id);
-    if (enabled == NULL || idx >= ctx.num_devices) {
-        return FWK_E_PARAM;
-    }
-
-    func = ctx.device_config[idx]->hardware->impl_api->get_upgrade_enabled;
-    if (func == NULL) {
-        return FWK_E_SUPPORT;
-    }
-    config = ctx.device_config[idx];
-
-    return func(config, node_id, enabled);
-}
-
-static int set_upgrade_enabled(fwk_id_t id, uint16_t node_id, bool enabled)
-{
-    const struct mod_fmu_dev_config *config;
-    unsigned int idx;
-    int (*func)(
-        const struct mod_fmu_dev_config *config,
-        uint16_t node_id,
-        bool enabled);
-
-    idx = fwk_id_get_element_idx(id);
-    if (idx >= ctx.num_devices) {
-        return FWK_E_PARAM;
-    }
-
-    func = ctx.device_config[idx]->hardware->impl_api->set_upgrade_enabled;
-    if (func == NULL) {
-        return FWK_E_SUPPORT;
-    }
-    config = ctx.device_config[idx];
-
-    return func(config, node_id, enabled);
-}
-
-static int set_critical(const struct mod_fmu_fault *fault, bool critical)
-{
-    const struct mod_fmu_dev_config *config;
-    int (*func)(
-        const struct mod_fmu_dev_config *config,
-        const struct mod_fmu_fault *fault,
-        bool critical);
-
-    if (fault == NULL || fault->device_idx >= ctx.num_devices) {
-        return FWK_E_PARAM;
-    }
-
-    func = ctx.device_config[fault->device_idx]->hardware->impl_api->set_critical;
-    if (func == NULL) {
-        return FWK_E_SUPPORT;
-    }
-    config = ctx.device_config[fault->device_idx];
-
-    return func(config, fault, critical);
-}
-
-struct mod_fmu_api fmu_api = {
-    .inject = inject,
-    .get_enabled = get_enabled,
-    .set_enabled = set_enabled,
-    .get_count = get_count,
-    .set_count = set_count,
-    .get_threshold = get_threshold,
-    .set_threshold = set_threshold,
-    .get_upgrade_enabled = get_upgrade_enabled,
-    .set_upgrade_enabled = set_upgrade_enabled,
-    .set_critical = set_critical,
-};
 
 /*
  * Framework Handlers
@@ -482,44 +282,12 @@ static int fmu_device_init(
 {
     unsigned int element_idx = fwk_id_get_element_idx(device_id);
     const struct mod_fmu_dev_config *device_config = data;
-    const struct mod_fmu_tree_node *tree_node;
-    const struct mod_fmu_routing_config *routing;
-    size_t output_idx;
     int (*configure)(const struct mod_fmu_config *config);
     fwk_id_t module_id;
 
-    fwk_assert(data != NULL);
-    fwk_assert(element_idx < ctx.num_devices);
-
     ctx.device_config[element_idx] = device_config;
 
-    fwk_assert(device_config->hardware != NULL);
-    fwk_assert(device_config->hardware->impl_api != NULL);
-    fwk_assert(device_config->tree_node != NULL);
-    fwk_assert(device_config->routing != NULL);
-    tree_node = device_config->tree_node;
-    routing = device_config->routing;
-
-    if (tree_node->parent == MOD_FMU_PARENT_NONE) {
-        fwk_assert(routing->output_route_count == 0);
-    } else {
-        fwk_assert(tree_node->parent < ctx.num_devices);
-        fwk_assert(routing->output_routes != NULL);
-        fwk_assert(routing->output_route_count > 0);
-
-        for (output_idx = 0; output_idx < routing->output_route_count;
-             output_idx++) {
-            fwk_assert(
-                routing->output_routes[output_idx].type <
-                MOD_FMU_OUTPUT_TYPE_COUNT);
-        }
-    }
-
-    fwk_assert(device_config->hardware->impl_api->fault_peek != NULL);
-    fwk_assert(device_config->hardware->impl_api->fault_ack != NULL);
-
     configure = device_config->hardware->impl_api->configure;
-
     if (configure == NULL) {
         return FWK_SUCCESS;
     }
@@ -530,6 +298,7 @@ static int fmu_device_init(
 
 static int fmu_start(fwk_id_t id)
 {
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_FVP)
     int status;
     const struct mod_fmu_config *config = fwk_module_get_data(id);
 
@@ -548,7 +317,6 @@ static int fmu_start(fwk_id_t id)
         return status;
     }
 
-#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_FVP)
     status = fwk_interrupt_enable(config->irq_critical);
     if (status != FWK_SUCCESS) {
         return status;
@@ -603,7 +371,7 @@ static int fmu_process_bind_request(
 {
     switch (fwk_id_get_api_idx(api_id)) {
     case MOD_FMU_DEVICE_API_IDX:
-        *api = &fmu_api;
+        *api = &fmu_control_api;
         break;
     default:
         return FWK_E_PARAM;

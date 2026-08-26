@@ -8,10 +8,11 @@
 
 #include "test_fmu_extras.h"
 
+#include <control/mod_fmu_control_api.h>
 #include <mod_fmu.h>
 #include <mod_sbistc.h>
 
-static struct mod_fmu_api test_fmu_api = {
+static struct mod_fmu_control_api test_fmu_api = {
     .set_enabled = test_fmu_set_enabled,
     .get_count = test_fmu_get_count,
 };

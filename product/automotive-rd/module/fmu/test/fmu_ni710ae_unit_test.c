@@ -13,11 +13,22 @@
 
 #include <fwk_macros.h>
 #include <fwk_mm.h>
+#include <fwk_mmio.h>
 #include <fwk_string.h>
 
 #include UNIT_TEST_SRC
 
+#include <control/mod_fmu_control_api.h>
 #include <mod_fmu.h>
+
+extern const struct mod_fmu_control_api fmu_ni710ae_control_api;
+
+#define TEST_FMU_ID FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, 0)
+
+#define TEST_FMU_ERR_SMEN 0xE204
+#define TEST_FMU_ERRDEVID 0xFFC8
+#define TEST_FMU_ERR_STATUS(n) (0x010 + ((n) * 64U))
+#define TEST_FMU_ERRGSR        0xE000
 
 static uint8_t fmu_reg[64 * FWK_KIB] = { 0 };
 
@@ -50,9 +61,10 @@ void test_fmu_ni710ae_inject(void)
     };
 
     /* Set numer of records value to 1 */
-    fwk_mmio_write_32((uintptr_t)fmu_reg + FMU_ERRDEVID, FWK_BIT(1));
+    fwk_mmio_write_32((uintptr_t)fmu_reg + TEST_FMU_ERRDEVID, FWK_BIT(1));
 
-    status = inject(&fmu_config, &fault);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_ni710ae_control_api.inject(&fault);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
@@ -68,9 +80,9 @@ void test_fmu_ni710ae_next_fault_simple(void)
     unsigned int node;
 
     /* Set up FMU fault response */
-    fwk_mmio_write_32((uintptr_t)fmu_reg + FMU_FIELD_ERRGSR_L(0), FWK_BIT(1));
+    fwk_mmio_write_32((uintptr_t)fmu_reg + TEST_FMU_ERRGSR, FWK_BIT(1));
     fwk_mmio_write_32(
-        (uintptr_t)fmu_reg + FMU_FIELD_ERRSTATUS(1),
+        (uintptr_t)fmu_reg + TEST_FMU_ERR_STATUS(1),
         MOD_FMU_SM_SYSTEM_INPUT_ERROR << FMU_ERR_STATUS_IERR_SHIFT);
 
     exists = fault_peek(&fmu_config, &node);
@@ -87,7 +99,7 @@ void test_fmu_ni710ae_next_fault_multiple_pending(void)
     unsigned int node;
 
     fwk_mmio_write_32(
-        (uintptr_t)fmu_reg + FMU_FIELD_ERRGSR_L(0),
+        (uintptr_t)fmu_reg + TEST_FMU_ERRGSR,
         FWK_BIT(1) | FWK_BIT(5));
 
     exists = fault_peek(&fmu_config, &node);
@@ -107,20 +119,22 @@ void test_fmu_ni710ae_set_enabled(void)
     uint32_t val;
 
     /* Set numer of records value to 1*/
-    fwk_mmio_write_32((uintptr_t)fmu_reg + FMU_ERRDEVID, FWK_BIT(1));
+    fwk_mmio_write_32((uintptr_t)fmu_reg + TEST_FMU_ERRDEVID, FWK_BIT(1));
 
     /* Set value to true and read back */
-    status = set_enabled(&fmu_config, &fault, true);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_ni710ae_control_api.set_enabled(&fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    val = fwk_mmio_read_32(fmu_config.hardware->base + FMU_ERR_SMEN);
+    val = fwk_mmio_read_32(fmu_config.hardware->base + TEST_FMU_ERR_SMEN);
     TEST_ASSERT_EQUAL_HEX(0x0003FFFF, val);
 
     /* Set value to false and read back */
-    status = set_enabled(&fmu_config, &fault, false);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_ni710ae_control_api.set_enabled(&fault, false);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    val = fwk_mmio_read_32(fmu_config.hardware->base + FMU_ERR_SMEN);
+    val = fwk_mmio_read_32(fmu_config.hardware->base + TEST_FMU_ERR_SMEN);
     TEST_ASSERT_EQUAL_HEX(0, val);
 }
 
@@ -135,17 +149,19 @@ void test_fmu_ni710ae_set_critical(void)
     uint32_t val;
 
     /* Set value to true and read back */
-    status = set_critical(&fmu_config, &fault, true);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_ni710ae_control_api.set_critical(&fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    val = fwk_mmio_read_32(fmu_config.hardware->base + FMU_ERR_SMEN);
+    val = fwk_mmio_read_32(fmu_config.hardware->base + TEST_FMU_ERR_SMEN);
     TEST_ASSERT_EQUAL_HEX(0x0003BFFF, val);
 
     /* Set value to false and read back */
-    status = set_critical(&fmu_config, &fault, false);
+    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
+    status = fmu_ni710ae_control_api.set_critical(&fault, false);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    val = fwk_mmio_read_32(fmu_config.hardware->base + FMU_ERR_SMEN);
+    val = fwk_mmio_read_32(fmu_config.hardware->base + TEST_FMU_ERR_SMEN);
     TEST_ASSERT_EQUAL_HEX(0x0003FFFF, val);
 }
 

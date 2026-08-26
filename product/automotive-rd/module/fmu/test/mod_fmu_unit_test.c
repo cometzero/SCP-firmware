@@ -5,7 +5,6 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
-#include "internal/fmu_common.h"
 #include "scp_unity.h"
 #include "unity.h"
 
@@ -20,19 +19,41 @@
 #include UNIT_TEST_SRC
 #include <config_fmu.h>
 
+#include <control/mod_fmu_control_api.h>
+
 #include <mod_fmu.h>
+
+static bool fault_pending[SCP_FMU_COUNT];
+static unsigned int fault_node[SCP_FMU_COUNT];
+static unsigned int ack_order[FMU_MAX_TREE_DEPTH];
+static size_t ack_count;
+
+static unsigned int get_device_idx(const struct mod_fmu_dev_config *config)
+{
+    unsigned int device_idx;
+
+    for (device_idx = 0; device_idx < SCP_FMU_COUNT; device_idx++) {
+        if (fmu_devices[device_idx].data == config) {
+            return device_idx;
+        }
+    }
+
+    return MOD_FMU_PARENT_NONE;
+}
 
 static bool system_fault_peek(
     const struct mod_fmu_dev_config *config,
     unsigned int *node_idx)
 {
-    static unsigned int counter = 0;
-    if (counter == 0) {
-        counter = 1;
-        *node_idx = 33;
-        return true;
+    unsigned int device_idx = get_device_idx(config);
+
+    if ((device_idx == MOD_FMU_PARENT_NONE) ||
+        !fault_pending[device_idx]) {
+        return false;
     }
-    return false;
+
+    *node_idx = fault_node[device_idx];
+    return true;
 }
 
 static void system_fault_ack(
@@ -41,53 +62,65 @@ static void system_fault_ack(
     unsigned int node_idx,
     bool *fault_tracked)
 {
-    fault->node_idx = 33;
-    fault->sm_idx = 17;
-}
+    unsigned int device_idx = get_device_idx(config);
 
-static int system_inject(
-    const struct mod_fmu_dev_config *config,
-    const struct mod_fmu_fault *fault)
-{
-    return FWK_SUCCESS;
+    fault_pending[device_idx] = false;
+    ack_order[ack_count++] = device_idx;
+
+    if (!(*fault_tracked)) {
+        fault->node_idx = node_idx;
+        fault->sm_idx = 17;
+        *fault_tracked = true;
+    }
 }
 
 static uint8_t s_threshold;
 
-static int system_set_threshold(
-    const struct mod_fmu_dev_config *config,
-    uint16_t node_id,
-    uint8_t threshold)
-{
-    s_threshold = threshold;
-
-    return FWK_SUCCESS;
-}
-
 static int system_get_threshold(
-    const struct mod_fmu_dev_config *config,
-    uint16_t node_id,
+    fwk_id_t id,
+    uint16_t node_idx,
     uint8_t *threshold)
 {
     *threshold = s_threshold;
-
     return FWK_SUCCESS;
 }
+
+static int system_set_threshold(
+    fwk_id_t id,
+    uint16_t node_idx,
+    uint8_t threshold)
+{
+    s_threshold = threshold;
+    return FWK_SUCCESS;
+}
+
+static const struct mod_fmu_control_api system_control_api = {
+    .get_threshold = system_get_threshold,
+    .set_threshold = system_set_threshold,
+};
+
+const struct mod_fmu_control_api *const fmu_control_apis[SCP_FMU_COUNT] = {
+    [SCP_FMU_ROOT] = &system_control_api,
+};
+
+const size_t fmu_control_api_count = FWK_ARRAY_SIZE(fmu_control_apis);
 
 struct mod_fmu_impl_api mod_fmu_system_api = {
     .fault_peek = system_fault_peek,
     .fault_ack = system_fault_ack,
-    .inject = system_inject,
-    .set_threshold = system_set_threshold,
-    .get_threshold = system_get_threshold,
 };
 
 struct mod_fmu_impl_api mod_fmu_gic_api = { 0 };
+struct mod_fmu_impl_api mod_fmu_mhu320_api = { 0 };
 struct mod_fmu_impl_api mod_ni710ae_fmu_api = { 0 };
 
 void setUp(void)
 {
-    /* Do nothing */
+    fwk_str_memset(fault_pending, 0, sizeof(fault_pending));
+    fwk_str_memset(fault_node, 0, sizeof(fault_node));
+    fwk_str_memset(ack_order, 0, sizeof(ack_order));
+    ack_count = 0;
+    ctx.ras_api = NULL;
 }
 
 void tearDown(void)
@@ -127,6 +160,47 @@ void test_fmu_find_next_device_for_independent_outputs(void)
     TEST_ASSERT_EQUAL(SCP_FMU_2, find_next_fmu(SCP_FMU_ROOT, 4));
 }
 
+void test_fmu_discover_fault_path(void)
+{
+    struct fmu_fault_path path = { 0 };
+
+    fault_pending[SCP_FMU_ROOT] = true;
+    fault_node[SCP_FMU_ROOT] = 2;
+    fault_pending[SCP_FMU_2] = true;
+    fault_node[SCP_FMU_2] = 33;
+
+    TEST_ASSERT_TRUE(discover_fault_path(&path));
+    TEST_ASSERT_EQUAL(2, path.length);
+    TEST_ASSERT_EQUAL(SCP_FMU_ROOT, path.entries[0].device_idx);
+    TEST_ASSERT_EQUAL(2, path.entries[0].node_idx);
+    TEST_ASSERT_EQUAL(SCP_FMU_2, path.entries[1].device_idx);
+    TEST_ASSERT_EQUAL(33, path.entries[1].node_idx);
+}
+
+void test_fmu_acknowledge_fault_path_leaf_to_root(void)
+{
+    struct mod_fmu_fault fault = { 0 };
+    const struct fmu_fault_path path = {
+        .entries = {
+            { .device_idx = SCP_FMU_ROOT, .node_idx = 2 },
+            { .device_idx = SCP_FMU_2, .node_idx = 33 },
+        },
+        .length = 2,
+    };
+
+    fault_pending[SCP_FMU_ROOT] = true;
+    fault_pending[SCP_FMU_2] = true;
+
+    acknowledge_fault_path(&path, &fault);
+
+    TEST_ASSERT_EQUAL(2, ack_count);
+    TEST_ASSERT_EQUAL(SCP_FMU_2, ack_order[0]);
+    TEST_ASSERT_EQUAL(SCP_FMU_ROOT, ack_order[1]);
+    TEST_ASSERT_EQUAL(SCP_FMU_2, fault.device_idx);
+    TEST_ASSERT_EQUAL(33, fault.node_idx);
+    TEST_ASSERT_EQUAL(17, fault.sm_idx);
+}
+
 void test_fmu_start(void)
 {
     int status;
@@ -154,7 +228,7 @@ void test_fmu_process_bind_request(void)
         FWK_ID_API(FWK_MODULE_IDX_FMU, MOD_FMU_DEVICE_API_IDX),
         (void *)&api);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
-    TEST_ASSERT_EQUAL(&fmu_api, api);
+    TEST_ASSERT_EQUAL(&fmu_control_api, api);
 }
 
 void test_fmu_isr(void)
@@ -171,6 +245,8 @@ void test_fmu_isr(void)
     params->fault.sm_idx = 17;
     fwk_notification_notify_ExpectAndReturn(&event, NULL, FWK_SUCCESS);
     fwk_notification_notify_IgnoreArg_count();
+    fault_pending[SCP_FMU_ROOT] = true;
+    fault_node[SCP_FMU_ROOT] = 33;
     fmu_isr(true);
 }
 
@@ -179,7 +255,7 @@ void test_fmu_set_count_unsupported(void)
     int status;
     fwk_id_t id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, SCP_FMU_ROOT);
 
-    status = fmu_api.set_count(id, 12, 13);
+    status = fmu_control_api.set_count(id, 12, 13);
     TEST_ASSERT_EQUAL(FWK_E_SUPPORT, status);
 }
 
@@ -189,10 +265,10 @@ void test_fmu_set_threshold(void)
     uint8_t count;
     fwk_id_t id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, SCP_FMU_ROOT);
 
-    status = fmu_api.set_threshold(id, 34, 25);
+    status = fmu_control_api.set_threshold(id, 34, 25);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    status = fmu_api.get_threshold(id, 34, &count);
+    status = fmu_control_api.get_threshold(id, 34, &count);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(25, count);
 }
@@ -204,6 +280,8 @@ int fmu_test_main(void)
     RUN_TEST(test_fmu_init);
     RUN_TEST(test_fmu_device_init);
     RUN_TEST(test_fmu_find_next_device_for_independent_outputs);
+    RUN_TEST(test_fmu_discover_fault_path);
+    RUN_TEST(test_fmu_acknowledge_fault_path_leaf_to_root);
     RUN_TEST(test_fmu_start);
     RUN_TEST(test_fmu_process_bind_request);
     RUN_TEST(test_fmu_isr);
