@@ -22,6 +22,18 @@
 #include <stdbool.h>
 #include <string.h>
 
+#define mod_fmu_control_get_count test_fmu_get_count
+#define mod_fmu_control_set_enabled test_fmu_set_enabled
+#define mod_fmu_control_set_upgrade_enabled test_fmu_set_upgrade_enabled
+
+int32_t test_fmu_set_upgrade_enabled(
+    fwk_id_t id,
+    uint16_t node_idx,
+    bool enabled)
+{
+    return FWK_SUCCESS;
+}
+
 #include UNIT_TEST_SRC
 
 /* Test configuration */
@@ -38,12 +50,10 @@ static const fwk_id_t sbistc_module_id = FWK_ID_MODULE(FWK_MODULE_IDX_SBISTC);
 void setUp(void)
 {
     sbistc_config = &test_config;
-    fmu_api = &test_fmu_api;
 }
 
 void tearDown(void)
 {
-    fmu_api = NULL;
 }
 
 /* Test cases for sbistc_init() */
@@ -57,27 +67,6 @@ void test_sbistc_init_success(void)
 void test_sbistc_init_null_data(void)
 {
     TEST_ASSERT_EQUAL(FWK_E_PARAM, sbistc_init(sbistc_module_id, 0, NULL));
-}
-
-/* Test cases for sbistc_bind() */
-void test_sbistc_bind_success_round0(void)
-{
-    fwk_id_t fmu_api_id =
-        FWK_ID_API(FWK_MODULE_IDX_FMU, MOD_FMU_DEVICE_API_IDX);
-
-    fwk_module_bind_ExpectAndReturn(
-        FWK_ID_MODULE(FWK_MODULE_IDX_FMU),
-        fmu_api_id,
-        (const void **)&fmu_api,
-        FWK_SUCCESS);
-
-    int status = sbistc_bind(sbistc_module_id, 0);
-    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
-}
-
-void test_sbistc_bind_success_round1(void)
-{
-    TEST_ASSERT_EQUAL(FWK_SUCCESS, sbistc_bind(sbistc_module_id, 1));
 }
 
 /* Test cases for sbistc_start() */
@@ -99,12 +88,6 @@ void test_sbistc_start_success(void)
     TEST_ASSERT_EQUAL(FWK_SUCCESS, sbistc_start(sbistc_module_id));
 }
 
-void test_sbistc_start_null_api(void)
-{
-    fmu_api = NULL;
-    TEST_ASSERT_EQUAL(FWK_E_STATE, sbistc_start(sbistc_module_id));
-}
-
 /* Test cases for sbistc_set_enabled() */
 void test_sbistc_set_enabled_success(void)
 {
@@ -122,12 +105,6 @@ void test_sbistc_set_enabled_invalid_id(void)
 void test_sbistc_set_enabled_null_config(void)
 {
     sbistc_config = NULL;
-    TEST_ASSERT_EQUAL(FWK_E_PARAM, sbistc_set_enabled(0, true));
-}
-
-void test_sbistc_set_enabled_null_api(void)
-{
-    fmu_api = NULL;
     TEST_ASSERT_EQUAL(FWK_E_PARAM, sbistc_set_enabled(0, true));
 }
 
@@ -172,13 +149,6 @@ void test_sbistc_get_count_invalid_id(void)
 void test_sbistc_get_count_null_config(void)
 {
     sbistc_config = NULL;
-    uint8_t count = 0;
-    TEST_ASSERT_EQUAL(FWK_E_PARAM, sbistc_get_count(0, &count));
-}
-
-void test_sbistc_get_count_null_api(void)
-{
-    fmu_api = NULL;
     uint8_t count = 0;
     TEST_ASSERT_EQUAL(FWK_E_PARAM, sbistc_get_count(0, &count));
 }
@@ -376,16 +346,12 @@ int main(void)
     RUN_TEST(test_sbistc_init_success);
     RUN_TEST(test_sbistc_init_null_data);
 
-    RUN_TEST(test_sbistc_bind_success_round0);
-    RUN_TEST(test_sbistc_bind_success_round1);
 
     RUN_TEST(test_sbistc_start_success);
-    RUN_TEST(test_sbistc_start_null_api);
 
     RUN_TEST(test_sbistc_set_enabled_success);
     RUN_TEST(test_sbistc_set_enabled_invalid_id);
     RUN_TEST(test_sbistc_set_enabled_null_config);
-    RUN_TEST(test_sbistc_set_enabled_null_api);
 
     RUN_TEST(test_sbistc_set_handler_success);
     RUN_TEST(test_sbistc_set_handler_invalid_id);
@@ -394,7 +360,6 @@ int main(void)
     RUN_TEST(test_sbistc_get_count_success);
     RUN_TEST(test_sbistc_get_count_invalid_id);
     RUN_TEST(test_sbistc_get_count_null_config);
-    RUN_TEST(test_sbistc_get_count_null_api);
     RUN_TEST(test_sbistc_get_count_null_count_ptr);
 
     RUN_TEST(test_sbistc_process_notification_null_event);

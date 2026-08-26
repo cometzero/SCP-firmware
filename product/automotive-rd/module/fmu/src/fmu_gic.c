@@ -101,6 +101,7 @@ static int32_t fault_ack(
     status &= ~FMU_ERRSTATUS_V_MASK;
     registers->key = GIC_FMU_KEY_UNLOCK;
     registers->error_record[record_id].status = status;
+
     wait_status = fmu_wait_for_transaction(&registers->status, "GIC FMU");
     if (wait_status != FWK_SUCCESS) {
         return wait_status;

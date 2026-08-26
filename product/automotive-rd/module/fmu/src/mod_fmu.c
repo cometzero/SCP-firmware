@@ -6,8 +6,6 @@
  */
 #include "mod_ras_handlers.h"
 
-#include <control/mod_fmu_control_api.h>
-
 #include <mod_fmu.h>
 #include <mod_timer.h>
 
@@ -22,17 +20,14 @@
 #include <fwk_status.h>
 #include <fwk_time.h>
 
-#define MOD_NAME           "[FMU] "
-#define FMU_ROOT_IDX       0
-#define FMU_MAX_TREE_DEPTH 4
+#define MOD_NAME                    "[FMU] "
+#define FMU_ROOT_IDX                 (0)
+#define FMU_MAX_TREE_DEPTH           (4)
 #define FMU_STATUS_BUSY_MASK         FWK_BIT(0)
 #define FMU_STATUS_TIMEOUT_MASK      FWK_BIT(1)
 #define FMU_STATUS_BLKID_PWROFF_MASK FWK_BIT(2)
 #define FMU_STATUS_BLKID_ERR_MASK    FWK_BIT(3)
 #define FMU_STATUS_PROTID_ERR_MASK   FWK_BIT(4)
-
-extern const struct mod_fmu_control_api fmu_control_api;
-
 static struct {
     const struct mod_fmu_dev_config **device_config;
     unsigned int num_devices;
@@ -41,55 +36,6 @@ static struct {
     const struct mod_timer_api *timer_api;
 } ctx;
 
-static bool transaction_complete(void *data)
-{
-    const volatile uint32_t *const status = data;
-
-    return (*status & FMU_STATUS_BUSY_MASK) == 0;
-}
-
-int fmu_wait_for_transaction(
-    volatile uint32_t *status,
-    const char *device_name)
-{
-    int wait_status;
-    uint32_t value;
-
-    fwk_assert(status != NULL);
-    fwk_assert(device_name != NULL);
-    fwk_assert(ctx.timer_api != NULL);
-
-    wait_status = ctx.timer_api->wait(
-        ctx.timer_id,
-        FWK_MS(100),
-        transaction_complete,
-        (void *)status);
-    if (wait_status != FWK_SUCCESS) {
-        FWK_LOG_ERR(MOD_NAME "%s transaction timed out", device_name);
-        return wait_status;
-    }
-
-    value = *status;
-    if (value & FMU_STATUS_TIMEOUT_MASK) {
-        FWK_LOG_ERR(MOD_NAME "%s transaction timed out", device_name);
-        return FWK_E_TIMEOUT;
-    }
-    if (value & FMU_STATUS_BLKID_PWROFF_MASK) {
-        FWK_LOG_ERR(MOD_NAME "%s block powered off", device_name);
-        return FWK_E_DEVICE;
-    }
-    if (value & FMU_STATUS_BLKID_ERR_MASK) {
-        FWK_LOG_ERR(MOD_NAME "%s has an invalid block ID", device_name);
-        return FWK_E_PARAM;
-    }
-    if (value & FMU_STATUS_PROTID_ERR_MASK) {
-        FWK_LOG_ERR(MOD_NAME "%s has an invalid protection ID", device_name);
-        return FWK_E_PARAM;
-    }
-
-    return FWK_SUCCESS;
-}
-
 /*!
  * \brief Structure to store a discovered fault entry
  */
@@ -97,12 +43,10 @@ struct fmu_fault_path_entry {
     uint32_t device_idx;
     uint32_t node_idx;
 };
-
 struct fmu_fault_path {
     struct fmu_fault_path_entry entries[FMU_MAX_TREE_DEPTH];
     size_t length;
 };
-
 struct fmu_fault_report {
     struct mod_fmu_fault fault;
     bool critical;
@@ -286,12 +230,15 @@ static void report_fault(const struct fmu_fault_report *report)
 #endif
 }
 
-static int process_next_fault(bool critical, bool *fault_processed)
+static int process_next_fault(
+    bool critical,
+    bool *fault_processed)
 {
     struct fmu_fault_path path = { 0 };
     struct fmu_fault_report report = {
         .critical = critical,
     };
+
     bool fault_found;
     int status;
 
@@ -453,19 +400,49 @@ static int fmu_bind(fwk_id_t id, unsigned int round)
         &ctx.ras_api);
 }
 
-static int fmu_process_bind_request(
-    fwk_id_t requester_id,
-    fwk_id_t target_id,
-    fwk_id_t api_id,
-    const void **api)
+
+static bool transaction_complete(void *data)
 {
-    switch (fwk_id_get_api_idx(api_id)) {
-    case MOD_FMU_DEVICE_API_IDX:
-        *api = &fmu_control_api;
-        break;
-    default:
+    const volatile uint32_t *const status = data;
+
+    return (*status & FMU_STATUS_BUSY_MASK) == 0;
+}
+
+int fmu_wait_for_transaction(
+    volatile uint32_t *status,
+    const char *device_name)
+{
+    int wait_status;
+    uint32_t value;
+
+    wait_status = ctx.timer_api->wait(
+        ctx.timer_id,
+        FWK_MS(100),
+        transaction_complete,
+        (void *)status);
+    if (wait_status != FWK_SUCCESS) {
+        FWK_LOG_ERR(MOD_NAME "%s transaction timed out", device_name);
+        return wait_status;
+    }
+
+    value = *status;
+    if (value & FMU_STATUS_TIMEOUT_MASK) {
+        FWK_LOG_ERR(MOD_NAME "%s transaction timed out", device_name);
+        return FWK_E_TIMEOUT;
+    }
+    if (value & FMU_STATUS_BLKID_PWROFF_MASK) {
+        FWK_LOG_ERR(MOD_NAME "%s block powered off", device_name);
+        return FWK_E_DEVICE;
+    }
+    if (value & FMU_STATUS_BLKID_ERR_MASK) {
+        FWK_LOG_ERR(MOD_NAME "%s has an invalid block ID", device_name);
         return FWK_E_PARAM;
     }
+    if (value & FMU_STATUS_PROTID_ERR_MASK) {
+        FWK_LOG_ERR(MOD_NAME "%s has an invalid protection ID", device_name);
+        return FWK_E_PARAM;
+    }
+
     return FWK_SUCCESS;
 }
 
@@ -475,8 +452,6 @@ const struct fwk_module module_fmu = {
     .element_init = fmu_device_init,
     .start = fmu_start,
     .bind = fmu_bind,
-    .api_count = MOD_FMU_API_COUNT,
-    .process_bind_request = fmu_process_bind_request,
 #ifdef BUILD_HAS_NOTIFICATION
     .notification_count = (unsigned int)MOD_FMU_NOTIFICATION_IDX_COUNT,
 #endif

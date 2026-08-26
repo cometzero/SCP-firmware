@@ -12,7 +12,7 @@ target_sources(
 
 target_link_libraries(
     ${SCP_MODULE_TARGET}
-    PRIVATE module-integration-test module-fmu module-timer)
+    PRIVATE module-integration-test fmu-control module-fmu module-timer)
 
 set(PLATFORM_FMU_PARAMETERS_INCLUDE_DIR "" CACHE PATH "Include path of platform-specific header file with FMU test parameters")
 

@@ -17,10 +17,10 @@
 
 #include UNIT_TEST_SRC
 
-#include <control/mod_fmu_control_api.h>
+#include <control/internal/fmu_control_driver.h>
 #include <mod_fmu.h>
 
-extern const struct mod_fmu_control_api fmu_system_control_api;
+extern const struct fmu_control_driver fmu_system_control_driver;
 
 #define TEST_FMU_ID FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, 0)
 
@@ -61,8 +61,7 @@ void test_fmu_system_inject(void)
         .sm_idx = TEST_FMU_SM_SYSTEM_INPUT_ERROR,
     };
 
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_system_control_api.inject(&fault);
+    status = fmu_system_control_driver.inject(&fmu_config, &fault);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     /* Assert fault has been injected */
@@ -138,22 +137,22 @@ void test_fmu_system_set_enabled(void)
         .sm_idx = MOD_FMU_SM_ALL,
     };
     /* Set value to true and read back */
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_system_control_api.set_enabled(&fault, true);
+    status =
+        fmu_system_control_driver.set_enabled(&fmu_config, &fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_system_control_api.get_enabled(&fault, &enabled);
+    status =
+        fmu_system_control_driver.get_enabled(&fmu_config, &fault, &enabled);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(true, enabled);
 
     /* Set value to false and read back */
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_system_control_api.set_enabled(&fault, false);
+    status =
+        fmu_system_control_driver.set_enabled(&fmu_config, &fault, false);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_system_control_api.get_enabled(&fault, &enabled);
+    status =
+        fmu_system_control_driver.get_enabled(&fmu_config, &fault, &enabled);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(false, enabled);
 }
@@ -162,12 +161,10 @@ void test_fmu_system_set_count(void)
 {
     int status;
     uint8_t count;
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_system_control_api.set_count(TEST_FMU_ID, 12, 13);
+    status = fmu_system_control_driver.set_count(&fmu_config, 12, 13);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_system_control_api.get_count(TEST_FMU_ID, 12, &count);
+    status = fmu_system_control_driver.get_count(&fmu_config, 12, &count);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(13, count);
 }
@@ -176,12 +173,11 @@ void test_fmu_system_set_threshold(void)
 {
     int status;
     uint8_t count;
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_system_control_api.set_threshold(TEST_FMU_ID, 34, 25);
+    status = fmu_system_control_driver.set_threshold(&fmu_config, 34, 25);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_system_control_api.get_threshold(TEST_FMU_ID, 34, &count);
+    status =
+        fmu_system_control_driver.get_threshold(&fmu_config, 34, &count);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(25, count);
 }
@@ -191,26 +187,22 @@ void test_fmu_system_set_upgrade_enabled(void)
     int status;
     bool enabled;
     /* Set value to true and read back */
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status =
-        fmu_system_control_api.set_upgrade_enabled(TEST_FMU_ID, 101, true);
+    status = fmu_system_control_driver.set_upgrade_enabled(
+        &fmu_config, 101, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_system_control_api.get_upgrade_enabled(
-        TEST_FMU_ID, 101, &enabled);
+    status = fmu_system_control_driver.get_upgrade_enabled(
+        &fmu_config, 101, &enabled);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(true, enabled);
 
     /* Set value to false and read back */
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_system_control_api.set_upgrade_enabled(
-        TEST_FMU_ID, 101, false);
+    status = fmu_system_control_driver.set_upgrade_enabled(
+        &fmu_config, 101, false);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_system_control_api.get_upgrade_enabled(
-        TEST_FMU_ID, 101, &enabled);
+    status = fmu_system_control_driver.get_upgrade_enabled(
+        &fmu_config, 101, &enabled);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(false, enabled);
 }

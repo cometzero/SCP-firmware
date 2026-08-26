@@ -6,7 +6,7 @@
  *
  */
 
-#include <control/mod_fmu_control_api.h>
+#include <control/mod_fmu_control.h>
 #include <mod_fmu.h>
 #include <mod_sbistc.h>
 
@@ -21,7 +21,6 @@
 
 #define MOD_NAME "[SBISTC] "
 
-static struct mod_fmu_control_api *fmu_api = NULL;
 static struct mod_sbistc_config *sbistc_config = NULL;
 
 #define NON_CRITICAL (false)
@@ -35,7 +34,7 @@ static int sbistc_get_count(uint8_t fault_id, uint8_t *count)
 {
     const struct sbistc_fault_config *cfg;
 
-    if (!sbistc_config || !fmu_api || !count)
+    if (!sbistc_config || !count)
         return FWK_E_PARAM;
 
     if (fault_id >= sbistc_config->count)
@@ -45,7 +44,7 @@ static int sbistc_get_count(uint8_t fault_id, uint8_t *count)
     fwk_assert(cfg != NULL);
 
     fwk_id_t fmu_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, cfg->fmu_device_id);
-    return fmu_api->get_count(fmu_id, cfg->fmu_node_id, count);
+    return mod_fmu_control_get_count(fmu_id, cfg->fmu_node_id, count);
 }
 
 static int enable_fmu_parent_chain(uint8_t fmu_device_id, bool critical)
@@ -73,7 +72,7 @@ static int enable_fmu_parent_chain(uint8_t fmu_device_id, bool critical)
                 .sm_idx = MOD_FMU_SM_ALL,
             };
 
-            int status = fmu_api->set_enabled(&parent_fault, true);
+            int status = mod_fmu_control_set_enabled(&parent_fault, true);
             if (status != FWK_SUCCESS) {
                 return status;
             }
@@ -98,7 +97,7 @@ static int sbistc_set_enabled(uint8_t fault_id, bool enable)
     struct mod_fmu_fault fault;
     int status;
 
-    if (!sbistc_config || !fmu_api)
+    if (!sbistc_config)
         return FWK_E_PARAM;
 
     if (fault_id >= sbistc_config->count)
@@ -112,7 +111,7 @@ static int sbistc_set_enabled(uint8_t fault_id, bool enable)
     fault.node_idx = cfg->fmu_node_id;
     fault.sm_idx = MOD_FMU_SM_ALL;
 
-    status = fmu_api->set_enabled(&fault, enable);
+    status = mod_fmu_control_set_enabled(&fault, enable);
     if (status != FWK_SUCCESS)
         return status;
 
@@ -123,7 +122,8 @@ static int sbistc_set_enabled(uint8_t fault_id, bool enable)
     if (cfg->is_critical && enable) {
         fwk_id_t fmu_id =
             FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, fault.device_idx);
-        status = fmu_api->set_upgrade_enabled(fmu_id, fault.node_idx, true);
+        status =
+            mod_fmu_control_set_upgrade_enabled(fmu_id, fault.node_idx, true);
         if (status != FWK_SUCCESS)
             return status;
     }
@@ -178,30 +178,9 @@ static int sbistc_init(
     return FWK_SUCCESS;
 }
 
-static int sbistc_bind(fwk_id_t id, unsigned int round)
-{
-    int status = FWK_SUCCESS;
-    fwk_id_t fmu_api_id;
-
-    /* Bind to FMU APIs */
-    if (round == 0) {
-        fmu_api_id = FWK_ID_API(FWK_MODULE_IDX_FMU, MOD_FMU_DEVICE_API_IDX);
-        status = fwk_module_bind(
-            FWK_ID_MODULE(FWK_MODULE_IDX_FMU),
-            fmu_api_id,
-            (const void **)&fmu_api);
-    }
-    return status;
-}
-
 static int sbistc_start(fwk_id_t id)
 {
     int status = FWK_SUCCESS;
-
-    if (fmu_api == NULL) {
-        FWK_LOG_ERR(MOD_NAME "FMU API not bound");
-        return FWK_E_STATE;
-    }
 
     /* Enable all SBISTC faults by default */
     for (unsigned int idx = 0; idx < sbistc_config->count; ++idx) {
@@ -284,7 +263,6 @@ const struct fwk_module module_sbistc = {
     .init = sbistc_init,
     .start = sbistc_start,
     .api_count = MOD_SBISTC_API_IDX_COUNT,
-    .bind = sbistc_bind,
     .process_bind_request = sbistc_process_bind_request,
 #ifdef BUILD_HAS_NOTIFICATION
     .process_notification = sbistc_process_notification,

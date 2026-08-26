@@ -15,4 +15,4 @@ target_sources(
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/mod_sbistc.c")
 
 target_link_libraries(
-    ${SCP_MODULE_TARGET} PRIVATE module-fmu module-ssu)
+    ${SCP_MODULE_TARGET} PRIVATE fmu-control module-fmu module-ssu)

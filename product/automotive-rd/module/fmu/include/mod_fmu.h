@@ -154,14 +154,6 @@ enum mod_fmu_notification_idx {
 };
 
 
-/*!
- * \brief Module API indices.
- */
-enum mod_fmu_api_idx {
-    MOD_FMU_DEVICE_API_IDX,
-    MOD_FMU_API_COUNT
-};
-
 struct mod_fmu_impl_api {
     /*! Discover the next reported fault (required)
      *

@@ -7,7 +7,7 @@
 
 #include "internal/fmu_ni710ae.h"
 
-#include <control/mod_fmu_control_api.h>
+#include <control/internal/fmu_control_driver.h>
 
 #include <fwk_assert.h>
 #include <fwk_id.h>
@@ -95,25 +95,17 @@ static int prepare_error_records(const struct mod_fmu_dev_config *config)
     return FWK_SUCCESS;
 }
 
-static const struct mod_fmu_dev_config *get_config(
+static int ni710ae_inject(
+    const struct mod_fmu_dev_config *config,
     const struct mod_fmu_fault *fault)
 {
-    return fwk_module_get_data(
-        FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, fault->device_idx));
-}
-
-static int ni710ae_inject(const struct mod_fmu_fault *fault)
-{
-    const struct mod_fmu_dev_config *config;
     volatile struct ni710ae_fmu_reg *registers;
     uint32_t num_records;
     uint32_t capped;
     uint32_t idx;
 
-    fwk_assert(fault != NULL);
-    config = get_config(fault);
-    if (config == NULL) {
-        return FWK_E_DATA;
+    if ((config == NULL) || (fault == NULL)) {
+        return FWK_E_PARAM;
     }
 
     registers = (volatile struct ni710ae_fmu_reg *)config->hardware->base;
@@ -152,15 +144,15 @@ static int ni710ae_inject(const struct mod_fmu_fault *fault)
 }
 
 static int ni710ae_set_enabled(
+    const struct mod_fmu_dev_config *config,
     const struct mod_fmu_fault *fault,
     bool enabled)
 {
-    const struct mod_fmu_dev_config *config = get_config(fault);
     volatile struct ni710ae_fmu_reg *registers;
     int status;
 
-    if (config == NULL) {
-        return FWK_E_DATA;
+    if ((config == NULL) || (fault == NULL)) {
+        return FWK_E_PARAM;
     }
 
     status = prepare_error_records(config);
@@ -178,14 +170,14 @@ static int ni710ae_set_enabled(
 }
 
 static int ni710ae_set_critical(
+    const struct mod_fmu_dev_config *config,
     const struct mod_fmu_fault *fault,
     bool critical)
 {
-    const struct mod_fmu_dev_config *config = get_config(fault);
     volatile struct ni710ae_fmu_reg *registers;
 
-    if (config == NULL) {
-        return FWK_E_DATA;
+    if ((config == NULL) || (fault == NULL)) {
+        return FWK_E_PARAM;
     }
 
     registers = (volatile struct ni710ae_fmu_reg *)config->hardware->base;
@@ -197,7 +189,7 @@ static int ni710ae_set_critical(
     return FWK_SUCCESS;
 }
 
-const struct mod_fmu_control_api fmu_ni710ae_control_api = {
+const struct fmu_control_driver fmu_ni710ae_control_driver = {
     .inject = ni710ae_inject,
     .set_enabled = ni710ae_set_enabled,
     .set_critical = ni710ae_set_critical,

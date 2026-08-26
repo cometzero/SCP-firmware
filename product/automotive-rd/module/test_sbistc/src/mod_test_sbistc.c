@@ -8,7 +8,9 @@
 
 #include <unity.h>
 
-#include <control/mod_fmu_control_api.h>
+#include <fmu_platform_parameters.h>
+
+#include <control/mod_fmu_control.h>
 #include <mod_fmu.h>
 #include <mod_integration_test.h>
 #include <mod_sbistc.h>
@@ -39,7 +41,6 @@ struct sbistc_event_packet {
     struct mod_fmu_fault_notification_params *fmu_params;
 };
 
-static const struct mod_fmu_control_api *fmu_api = NULL;
 static const struct mod_sbistc_api *sbistc_api = NULL;
 static const struct mod_ssu_sys_register_api *ssu_sys_api = NULL;
 static const struct mod_ssu_error_control_status_api *ssu_err_api = NULL;
@@ -90,7 +91,7 @@ static int test_sbistc_inject(
         fault.device_idx = flt->fmu_device_id;
         fault.node_idx = flt->fmu_node_id;
         fault.sm_idx = MOD_FMU_SM_SYSTEM_INPUT_ERROR;
-        status = fmu_api->inject(&fault);
+        status = mod_fmu_control_inject(&fault);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
         sbistc_inject_flag = true;
         FWK_LOG_INFO(
@@ -208,11 +209,6 @@ static int test_sbistc_bind(fwk_id_t id, unsigned int round)
         return FWK_SUCCESS;
 
     int status = fwk_module_bind(
-        FWK_ID_MODULE(FWK_MODULE_IDX_FMU),
-        FWK_ID_API(FWK_MODULE_IDX_FMU, MOD_FMU_DEVICE_API_IDX),
-        (const void **)&fmu_api);
-
-    status = fwk_module_bind(
         FWK_ID_MODULE(FWK_MODULE_IDX_SBISTC),
         FWK_ID_API(FWK_MODULE_IDX_SBISTC, MOD_SBISTC_API_IDX_DEFAULT),
         (const void **)&sbistc_api);

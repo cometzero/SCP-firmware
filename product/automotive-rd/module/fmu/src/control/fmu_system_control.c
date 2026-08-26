@@ -7,7 +7,7 @@
 
 #include "internal/fmu_system.h"
 
-#include <control/mod_fmu_control_api.h>
+#include <control/internal/fmu_control_driver.h>
 
 #include <fwk_assert.h>
 #include <fwk_id.h>
@@ -34,28 +34,15 @@
 #define FMU_ERRIMPDEF_CNT_MASK  FWK_GEN_MASK(23, 16)
 #define FMU_ERRIMPDEF_CNT_SHIFT 16
 
-static const struct mod_fmu_dev_config *get_config(fwk_id_t id)
-{
-    return fwk_module_get_data(id);
-}
-
-static const struct mod_fmu_dev_config *get_fault_config(
+static int system_inject(
+    const struct mod_fmu_dev_config *config,
     const struct mod_fmu_fault *fault)
 {
-    return get_config(
-        FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, fault->device_idx));
-}
-
-static int system_inject(const struct mod_fmu_fault *fault)
-{
-    const struct mod_fmu_dev_config *config;
     volatile struct system_fmu_reg *registers;
     uint32_t value;
 
-    fwk_assert(fault != NULL);
-    config = get_fault_config(fault);
-    if (config == NULL) {
-        return FWK_E_DATA;
+    if ((config == NULL) || (fault == NULL)) {
+        return FWK_E_PARAM;
     }
 
     registers = (volatile struct system_fmu_reg *)config->hardware->base;
@@ -71,15 +58,15 @@ static int system_inject(const struct mod_fmu_fault *fault)
 }
 
 static int system_get_enabled(
+    const struct mod_fmu_dev_config *config,
     const struct mod_fmu_fault *fault,
     bool *enabled)
 {
-    const struct mod_fmu_dev_config *config = get_fault_config(fault);
     volatile struct system_fmu_reg *registers;
     uint32_t value;
 
-    if (config == NULL) {
-        return FWK_E_DATA;
+    if ((config == NULL) || (fault == NULL)) {
+        return FWK_E_PARAM;
     }
 
     if (fault->sm_idx != MOD_FMU_SM_ALL) {
@@ -94,16 +81,15 @@ static int system_get_enabled(
 }
 
 static int system_get_count(
-    fwk_id_t id,
+    const struct mod_fmu_dev_config *config,
     uint16_t node_idx,
     uint8_t *count)
 {
-    const struct mod_fmu_dev_config *config = get_config(id);
     volatile struct system_fmu_reg *registers;
     uint32_t value;
 
-    if (config == NULL) {
-        return FWK_E_DATA;
+    if ((config == NULL) || (count == NULL)) {
+        return FWK_E_PARAM;
     }
 
     registers = (volatile struct system_fmu_reg *)config->hardware->base;
@@ -115,16 +101,15 @@ static int system_get_count(
 }
 
 static int system_get_threshold(
-    fwk_id_t id,
+    const struct mod_fmu_dev_config *config,
     uint16_t node_idx,
     uint8_t *threshold)
 {
-    const struct mod_fmu_dev_config *config = get_config(id);
     volatile struct system_fmu_reg *registers;
     uint32_t value;
 
-    if (config == NULL) {
-        return FWK_E_DATA;
+    if ((config == NULL) || (threshold == NULL)) {
+        return FWK_E_PARAM;
     }
 
     registers = (volatile struct system_fmu_reg *)config->hardware->base;
@@ -136,16 +121,15 @@ static int system_get_threshold(
 }
 
 static int system_get_upgrade_enabled(
-    fwk_id_t id,
+    const struct mod_fmu_dev_config *config,
     uint16_t node_idx,
     bool *enabled)
 {
-    const struct mod_fmu_dev_config *config = get_config(id);
     volatile struct system_fmu_reg *registers;
     uint32_t value;
 
-    if (config == NULL) {
-        return FWK_E_DATA;
+    if ((config == NULL) || (enabled == NULL)) {
+        return FWK_E_PARAM;
     }
 
     registers = (volatile struct system_fmu_reg *)config->hardware->base;
@@ -156,15 +140,15 @@ static int system_get_upgrade_enabled(
 }
 
 static int system_set_enabled(
+    const struct mod_fmu_dev_config *config,
     const struct mod_fmu_fault *fault,
     bool enabled)
 {
-    const struct mod_fmu_dev_config *config = get_fault_config(fault);
     volatile struct system_fmu_reg *registers;
     uint32_t value;
 
-    if (config == NULL) {
-        return FWK_E_DATA;
+    if ((config == NULL) || (fault == NULL)) {
+        return FWK_E_PARAM;
     }
 
     if (fault->sm_idx != MOD_FMU_SM_ALL) {
@@ -185,11 +169,10 @@ static int system_set_enabled(
 }
 
 static int system_set_count(
-    fwk_id_t id,
+    const struct mod_fmu_dev_config *config,
     uint16_t node_idx,
     uint8_t count)
 {
-    const struct mod_fmu_dev_config *config = get_config(id);
     volatile struct system_fmu_reg *registers;
     uint32_t value;
 
@@ -208,11 +191,10 @@ static int system_set_count(
 }
 
 static int system_set_threshold(
-    fwk_id_t id,
+    const struct mod_fmu_dev_config *config,
     uint16_t node_idx,
     uint8_t threshold)
 {
-    const struct mod_fmu_dev_config *config = get_config(id);
     volatile struct system_fmu_reg *registers;
     uint32_t value;
 
@@ -231,11 +213,10 @@ static int system_set_threshold(
 }
 
 static int system_set_upgrade_enabled(
-    fwk_id_t id,
+    const struct mod_fmu_dev_config *config,
     uint16_t node_idx,
     bool enabled)
 {
-    const struct mod_fmu_dev_config *config = get_config(id);
     volatile struct system_fmu_reg *registers;
     uint32_t value;
 
@@ -256,7 +237,7 @@ static int system_set_upgrade_enabled(
     return FWK_SUCCESS;
 }
 
-const struct mod_fmu_control_api fmu_system_control_api = {
+const struct fmu_control_driver fmu_system_control_driver = {
     .inject = system_inject,
     .get_enabled = system_get_enabled,
     .set_enabled = system_set_enabled,

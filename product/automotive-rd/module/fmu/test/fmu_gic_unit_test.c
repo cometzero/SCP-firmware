@@ -17,10 +17,10 @@
 
 #include UNIT_TEST_SRC
 
-#include <control/mod_fmu_control_api.h>
+#include <control/internal/fmu_control_driver.h>
 #include <mod_fmu.h>
 
-extern const struct mod_fmu_control_api fmu_gic_control_api;
+extern const struct fmu_control_driver fmu_gic_control_driver;
 
 #define TEST_FMU_ID FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, 0)
 
@@ -64,8 +64,7 @@ void test_fmu_gic_inject(void)
         .sm_idx = 2,
     };
 
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_gic_control_api.inject(&fault);
+    status = fmu_gic_control_driver.inject(&fmu_config, &fault);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     /* Assert fault has been injected */
@@ -113,16 +112,14 @@ void test_fmu_gic_set_enabled(void)
     uint32_t val;
 
     /* Set value to true and read back */
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_gic_control_api.set_enabled(&fault, true);
+    status = fmu_gic_control_driver.set_enabled(&fmu_config, &fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     val = registers->smen;
     TEST_ASSERT_EQUAL_HEX(0x20000101, val);
 
     /* Set value to false and read back */
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_gic_control_api.set_enabled(&fault, false);
+    status = fmu_gic_control_driver.set_enabled(&fmu_config, &fault, false);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     val = registers->smen;
@@ -142,16 +139,14 @@ void test_fmu_gic_set_critical(void)
     uint32_t val;
 
     /* Set value to true and read back */
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_gic_control_api.set_critical(&fault, true);
+    status = fmu_gic_control_driver.set_critical(&fmu_config, &fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     val = registers->smcr;
     TEST_ASSERT_EQUAL_HEX(0x20000101, val);
 
     /* Set value to false and read back */
-    fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
-    status = fmu_gic_control_api.set_critical(&fault, false);
+    status = fmu_gic_control_driver.set_critical(&fmu_config, &fault, false);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     val = registers->smcr;

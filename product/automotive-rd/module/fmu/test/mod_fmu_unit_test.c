@@ -19,7 +19,8 @@
 #include UNIT_TEST_SRC
 #include <config_fmu.h>
 
-#include <control/mod_fmu_control_api.h>
+#include <control/internal/fmu_control_driver.h>
+#include <control/mod_fmu_control.h>
 
 #include <mod_fmu.h>
 
@@ -91,7 +92,7 @@ static int32_t system_fault_ack(
 static uint8_t s_threshold;
 
 static int system_get_threshold(
-    fwk_id_t id,
+    const struct mod_fmu_dev_config *config,
     uint16_t node_idx,
     uint8_t *threshold)
 {
@@ -100,7 +101,7 @@ static int system_get_threshold(
 }
 
 static int system_set_threshold(
-    fwk_id_t id,
+    const struct mod_fmu_dev_config *config,
     uint16_t node_idx,
     uint8_t threshold)
 {
@@ -108,16 +109,16 @@ static int system_set_threshold(
     return FWK_SUCCESS;
 }
 
-static const struct mod_fmu_control_api system_control_api = {
+static const struct fmu_control_driver system_control_driver = {
     .get_threshold = system_get_threshold,
     .set_threshold = system_set_threshold,
 };
 
-const struct mod_fmu_control_api *const fmu_control_apis[SCP_FMU_COUNT] = {
-    [SCP_FMU_ROOT] = &system_control_api,
+const struct fmu_control_driver *const fmu_control_drivers[SCP_FMU_COUNT] = {
+    [SCP_FMU_ROOT] = &system_control_driver,
 };
 
-const size_t fmu_control_api_count = FWK_ARRAY_SIZE(fmu_control_apis);
+const size_t fmu_control_driver_count = FWK_ARRAY_SIZE(fmu_control_drivers);
 
 struct mod_fmu_impl_api mod_fmu_system_api = {
     .fault_peek = system_fault_peek,
@@ -238,20 +239,6 @@ void test_fmu_start(void)
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
-void test_fmu_process_bind_request(void)
-{
-    int status;
-    uintptr_t api;
-
-    status = fmu_process_bind_request(
-        fwk_module_id_fake,
-        fwk_module_id_fmu,
-        FWK_ID_API(FWK_MODULE_IDX_FMU, MOD_FMU_DEVICE_API_IDX),
-        (void *)&api);
-    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
-    TEST_ASSERT_EQUAL(&fmu_control_api, api);
-}
-
 void test_fmu_wait_for_transaction(void)
 {
     volatile uint32_t status;
@@ -305,7 +292,8 @@ void test_fmu_set_count_unsupported(void)
     int status;
     fwk_id_t id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, SCP_FMU_ROOT);
 
-    status = fmu_control_api.set_count(id, 12, 13);
+    fwk_module_get_data_ExpectAndReturn(id, fmu_devices[SCP_FMU_ROOT].data);
+    status = mod_fmu_control_set_count(id, 12, 13);
     TEST_ASSERT_EQUAL(FWK_E_SUPPORT, status);
 }
 
@@ -315,10 +303,12 @@ void test_fmu_set_threshold(void)
     uint8_t count;
     fwk_id_t id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, SCP_FMU_ROOT);
 
-    status = fmu_control_api.set_threshold(id, 34, 25);
+    fwk_module_get_data_ExpectAndReturn(id, fmu_devices[SCP_FMU_ROOT].data);
+    status = mod_fmu_control_set_threshold(id, 34, 25);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    status = fmu_control_api.get_threshold(id, 34, &count);
+    fwk_module_get_data_ExpectAndReturn(id, fmu_devices[SCP_FMU_ROOT].data);
+    status = mod_fmu_control_get_threshold(id, 34, &count);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(25, count);
 }
@@ -333,7 +323,6 @@ int fmu_test_main(void)
     RUN_TEST(test_fmu_discover_fault_path);
     RUN_TEST(test_fmu_acknowledge_fault_path_leaf_to_root);
     RUN_TEST(test_fmu_start);
-    RUN_TEST(test_fmu_process_bind_request);
     RUN_TEST(test_fmu_wait_for_transaction);
     RUN_TEST(test_fmu_isr);
     RUN_TEST(test_fmu_set_count_unsupported);

@@ -23,6 +23,7 @@
 #define FMU_ERRUPDATE_RECORD_PAIR_SHIFT 28
 #define FMU_ERRUPDATE_CRITICAL_MASK     FWK_BIT(2)
 #define FMU_ERRUPDATE_NON_CRITICAL_MASK FWK_BIT(1)
+
 static int fmu_device_update(
     const struct mod_fmu_dev_config *config,
     uint32_t record_id)
@@ -39,6 +40,7 @@ static int fmu_device_update(
 
     registers->key = MHU320_FMU_KEY_UNLOCK;
     registers->errupdate = errupdate;
+
     return fmu_wait_for_transaction(&registers->status, "MHU320 FMU");
 }
 

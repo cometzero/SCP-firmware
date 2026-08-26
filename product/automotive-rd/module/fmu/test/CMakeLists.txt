@@ -27,7 +27,7 @@ include(${SCP_ROOT}/unit_test/module_common.cmake)
 
 target_sources(
     ${UNIT_TEST_TARGET}
-    PRIVATE "${MODULE_SRC}/control/mod_fmu_control_api.c")
+    PRIVATE "${MODULE_SRC}/control/mod_fmu_control.c")
 
 target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC "BUILD_HAS_NOTIFICATION")
 

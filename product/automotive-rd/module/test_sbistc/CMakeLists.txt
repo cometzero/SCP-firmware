@@ -12,4 +12,9 @@ target_sources(
 
 target_link_libraries(
     ${SCP_MODULE_TARGET}
-    PRIVATE module-integration-test module-fmu module-ssu module-sbistc)
+    PRIVATE
+        module-integration-test
+        fmu-control
+        module-fmu
+        module-ssu
+        module-sbistc)
