@@ -37,6 +37,4 @@ struct mhu320_fmu_reg {
     uint32_t errupdate;
 };
 
-int fmu_mhu320_wait_busy(const struct mod_fmu_dev_config *config);
-
 #endif /* FMU_MHU320_H */

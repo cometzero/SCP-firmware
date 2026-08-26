@@ -65,48 +65,18 @@ struct fmu_event_packet {
     struct mod_fmu_fault_notification_params *fmu_params;
 };
 
-static int configure_fault(
-    enum mod_fmu_control_operation operation,
+static int set_fault_enabled(
     const struct mod_fmu_fault *fault,
-    bool value)
+    bool enabled)
 {
-    struct mod_fmu_control_request request = {
-        .operation = operation,
-        .target = *fault,
-    };
-
-    if (operation == MOD_FMU_CONTROL_SET_CRITICAL) {
-        request.value.critical = value;
-    } else {
-        request.value.enabled = value;
-    }
-
-    return mod_fmu_configure(&request);
+    return fmu_api->set_enabled(fault, enabled);
 }
 
-static int configure_node(
-    enum mod_fmu_control_operation operation,
-    fwk_id_t id,
-    uint16_t node_idx,
-    uint8_t value)
+static int set_fault_critical(
+    const struct mod_fmu_fault *fault,
+    bool critical)
 {
-    struct mod_fmu_control_request request = {
-        .operation = operation,
-        .target = {
-            .device_idx = fwk_id_get_element_idx(id),
-            .node_idx = node_idx,
-        },
-    };
-
-    if (operation == MOD_FMU_CONTROL_SET_COUNT) {
-        request.value.count = value;
-    } else if (operation == MOD_FMU_CONTROL_SET_THRESHOLD) {
-        request.value.threshold = value;
-    } else {
-        request.value.enabled = value;
-    }
-
-    return mod_fmu_configure(&request);
+    return fmu_api->set_critical(fault, critical);
 }
 
 static int test_inject(unsigned int step_idx, const struct fwk_event *event)
@@ -123,12 +93,12 @@ static int test_inject(unsigned int step_idx, const struct fwk_event *event)
         fault.device_idx = fwk_id_get_element_idx(root_fmu);
         fault.node_idx = 1;
         fault.sm_idx = MOD_FMU_SM_ALL;
-        status = configure_fault(MOD_FMU_CONTROL_SET_ENABLED, &fault, true);
+        status = set_fault_enabled(&fault, true);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
         /* Inject a non critical fault */
         fault.sm_idx = MOD_FMU_SM_SYSTEM_INPUT_ERROR;
-        status = mod_fmu_inject(&fault);
+        status = fmu_api->inject(&fault);
         fmu_inject_flag = true;
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
         return FWK_PENDING;
@@ -147,11 +117,11 @@ static int test_inject(unsigned int step_idx, const struct fwk_event *event)
         fault.device_idx = 0;
         fault.node_idx = 0;
         fault.sm_idx = MOD_FMU_SM_ALL;
-        status = configure_fault(MOD_FMU_CONTROL_SET_ENABLED, &fault, true);
+        status = set_fault_enabled(&fault, true);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
         fault.sm_idx = MOD_FMU_SM_SYSTEM_INPUT_ERROR;
-        status = mod_fmu_inject(&fault);
+        status = fmu_api->inject(&fault);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
         return FWK_PENDING;
     case STEP_INJECT_1:
@@ -169,11 +139,11 @@ static int test_inject(unsigned int step_idx, const struct fwk_event *event)
         fault.device_idx = fwk_id_get_element_idx(fmu1);
         fault.node_idx = 0;
         fault.sm_idx = MOD_FMU_SM_ALL;
-        status = configure_fault(MOD_FMU_CONTROL_SET_ENABLED, &fault, true);
+        status = set_fault_enabled(&fault, true);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
         fault.sm_idx = MOD_FMU_SM_SYSTEM_INPUT_ERROR;
-        status = mod_fmu_inject(&fault);
+        status = fmu_api->inject(&fault);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
         return FWK_PENDING;
     case STEP_INJECT_2:
@@ -216,22 +186,16 @@ static void validate_fault(
 
 static void enable_and_inject(struct mod_fmu_fault *fault, bool critical)
 {
-    struct mod_fmu_control_request request = {
-        .operation = MOD_FMU_CONTROL_SET_ENABLED,
-        .target = *fault,
-        .value.enabled = true,
-    };
-    int status = mod_fmu_configure(&request);
+    int status = set_fault_enabled(fault, true);
+
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     if (critical) {
-        request.operation = MOD_FMU_CONTROL_SET_CRITICAL;
-        request.value.critical = true;
-        status = mod_fmu_configure(&request);
+        status = set_fault_critical(fault, true);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     }
 
-    status = mod_fmu_inject(fault);
+    status = fmu_api->inject(fault);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
@@ -251,7 +215,7 @@ static int inject_fault(
         return FWK_PENDING;
     case STEP_INJECT_0:
         validate_fault(fmu_id, node_idx, 2, true, event);
-        configure_fault(MOD_FMU_CONTROL_SET_CRITICAL, &fault, false);
+        set_fault_critical(&fault, false);
         enable_and_inject(&fault, false);
         return FWK_PENDING;
     case STEP_INJECT_1:
@@ -285,7 +249,7 @@ static int inject_fault_ap_gic(
         validate_fault(
             fmu_id, node_idx, AP_GIC_FMU_GICD_SGI_DED_SMID, true, event);
 
-        configure_fault(MOD_FMU_CONTROL_SET_CRITICAL, &nc_fault, false);
+        set_fault_critical(&nc_fault, false);
         enable_and_inject(&nc_fault, false);
         return FWK_PENDING;
     case STEP_INJECT_1:
@@ -309,8 +273,7 @@ static void upgrade_fault(struct mod_fmu_fault *fault, uint16_t idx)
     fault->node_idx = idx;
     fault->sm_idx = NI710AE_CRITICAL_SMID;
 
-    status = configure_node(
-        MOD_FMU_CONTROL_SET_UPGRADE_ENABLED, fmu1, fault->node_idx, true);
+    status = fmu_api->set_upgrade_enabled(fmu1, fault->node_idx, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
@@ -347,7 +310,7 @@ static int inject_fault_ni710ae(
                                              .node_idx = node_idx,
                                              .sm_idx =
                                                  NI710AE_NON_CRITICAL_CR_SMID };
-        configure_fault(MOD_FMU_CONTROL_SET_CRITICAL, &nc_cr_fault, false);
+        set_fault_critical(&nc_cr_fault, false);
         enable_and_inject(&nc_cr_fault, false);
         return FWK_PENDING;
     case STEP_INJECT_1:
@@ -358,7 +321,7 @@ static int inject_fault_ni710ae(
                                           .node_idx = node_idx,
                                           .sm_idx =
                                               NI710AE_NON_CRITICAL_UCR_SMID };
-        configure_fault(MOD_FMU_CONTROL_SET_CRITICAL, &nc_fault, false);
+        set_fault_critical(&nc_fault, false);
         enable_and_inject(&nc_fault, false);
         return FWK_PENDING;
     case STEP_INJECT_2:
@@ -550,7 +513,7 @@ static int test_set_enabled(
         fault.device_idx = 0;
         fault.node_idx = 0;
         fault.sm_idx = MOD_FMU_SM_ALL;
-        status = configure_fault(MOD_FMU_CONTROL_SET_ENABLED, &fault, false);
+        status = set_fault_enabled(&fault, false);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
         status = fmu_api->get_enabled(&fault, &enabled);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
@@ -558,12 +521,12 @@ static int test_set_enabled(
 
         /* Inject a fault */
         fault.sm_idx = MOD_FMU_SM_SYSTEM_INPUT_ERROR;
-        status = mod_fmu_inject(&fault);
+        status = fmu_api->inject(&fault);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
         /* Re-enable the fault and check its status */
         fault.sm_idx = MOD_FMU_SM_ALL;
-        status = configure_fault(MOD_FMU_CONTROL_SET_ENABLED, &fault, true);
+        status = set_fault_enabled(&fault, true);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
         status = fmu_api->get_enabled(&fault, &enabled);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
@@ -571,7 +534,7 @@ static int test_set_enabled(
 
         /* Inject a fault */
         fault.sm_idx = MOD_FMU_SM_SYSTEM_INPUT_ERROR;
-        status = mod_fmu_inject(&fault);
+        status = fmu_api->inject(&fault);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
         return FWK_PENDING;
@@ -612,17 +575,12 @@ static int test_upgrade(unsigned int step_idx, const struct fwk_event *event)
         fault.node_idx = 1;
         fault.sm_idx = MOD_FMU_SM_SYSTEM_INPUT_ERROR;
         /* Configure fault upgrade after 2 occurrences */
-        status = configure_node(
-            MOD_FMU_CONTROL_SET_UPGRADE_ENABLED,
-            root_fmu,
-            fault.node_idx,
-            true);
+        status =
+            fmu_api->set_upgrade_enabled(root_fmu, fault.node_idx, true);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
-        status = configure_node(
-            MOD_FMU_CONTROL_SET_THRESHOLD, root_fmu, fault.node_idx, 2);
+        status = fmu_api->set_threshold(root_fmu, fault.node_idx, 2);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
-        status = configure_node(
-            MOD_FMU_CONTROL_SET_COUNT, root_fmu, fault.node_idx, 0);
+        status = fmu_api->set_count(root_fmu, fault.node_idx, 0);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
         /* Read back configuration */
@@ -638,7 +596,7 @@ static int test_upgrade(unsigned int step_idx, const struct fwk_event *event)
         TEST_ASSERT_EQUAL(val, 0);
 
         /* Inject fault for the first time */
-        status = mod_fmu_inject(&fault);
+        status = fmu_api->inject(&fault);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
         return FWK_PENDING;
 
@@ -659,7 +617,7 @@ static int test_upgrade(unsigned int step_idx, const struct fwk_event *event)
         fault.device_idx = 0;
         fault.node_idx = 1;
         fault.sm_idx = MOD_FMU_SM_SYSTEM_INPUT_ERROR;
-        status = mod_fmu_inject(&fault);
+        status = fmu_api->inject(&fault);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
         return FWK_PENDING;
 
@@ -680,7 +638,7 @@ static int test_upgrade(unsigned int step_idx, const struct fwk_event *event)
         fault.device_idx = 0;
         fault.node_idx = 1;
         fault.sm_idx = MOD_FMU_SM_SYSTEM_INPUT_ERROR;
-        status = mod_fmu_inject(&fault);
+        status = fmu_api->inject(&fault);
         TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
         return FWK_PENDING;
 

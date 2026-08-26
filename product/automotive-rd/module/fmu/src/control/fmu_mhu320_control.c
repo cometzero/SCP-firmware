@@ -53,7 +53,7 @@ static int mhu320_inject(const struct mod_fmu_fault *fault)
     registers->key = MHU320_FMU_KEY_UNLOCK;
     registers->smerr = mhu320_protection_id(fault);
 
-    return fmu_mhu320_wait_busy(config);
+    return fmu_wait_for_transaction(&registers->status, "MHU320 FMU");
 }
 
 static int mhu320_set_enabled(
@@ -76,7 +76,7 @@ static int mhu320_set_enabled(
     registers = (volatile struct mhu320_fmu_reg *)config->hardware->base;
     registers->key = MHU320_FMU_KEY_UNLOCK;
     registers->smen = protection_id;
-    return fmu_mhu320_wait_busy(config);
+    return fmu_wait_for_transaction(&registers->status, "MHU320 FMU");
 }
 
 static int mhu320_set_critical(
@@ -99,7 +99,7 @@ static int mhu320_set_critical(
     registers = (volatile struct mhu320_fmu_reg *)config->hardware->base;
     registers->key = MHU320_FMU_KEY_UNLOCK;
     registers->smcr = protection_id;
-    return fmu_mhu320_wait_busy(config);
+    return fmu_wait_for_transaction(&registers->status, "MHU320 FMU");
 }
 
 const struct mod_fmu_control_api fmu_mhu320_control_api = {

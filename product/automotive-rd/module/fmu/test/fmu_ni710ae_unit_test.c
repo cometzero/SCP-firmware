@@ -29,6 +29,7 @@ extern const struct mod_fmu_control_api fmu_ni710ae_control_api;
 #define TEST_FMU_ERRDEVID 0xFFC8
 #define TEST_FMU_ERR_STATUS(n) (0x010 + ((n) * 64U))
 #define TEST_FMU_ERRGSR        0xE000
+#define TEST_FMU_SM_SYSTEM_INPUT_ERROR FWK_BIT(4)
 
 static uint8_t fmu_reg[64 * FWK_KIB] = { 0 };
 
@@ -70,41 +71,44 @@ void test_fmu_ni710ae_inject(void)
 
 void test_fmu_ni710ae_next_fault_simple(void)
 {
-    bool exists;
+    bool fault_pending;
+    int status;
     struct mod_fmu_fault fault = {
         .device_idx = 0,
         .node_idx = 1,
-        .sm_idx = MOD_FMU_SM_SYSTEM_INPUT_ERROR,
+        .sm_idx = TEST_FMU_SM_SYSTEM_INPUT_ERROR,
     };
-    bool fault_tracked = false;
     unsigned int node;
 
     /* Set up FMU fault response */
     fwk_mmio_write_32((uintptr_t)fmu_reg + TEST_FMU_ERRGSR, FWK_BIT(1));
     fwk_mmio_write_32(
         (uintptr_t)fmu_reg + TEST_FMU_ERR_STATUS(1),
-        MOD_FMU_SM_SYSTEM_INPUT_ERROR << FMU_ERR_STATUS_IERR_SHIFT);
+        TEST_FMU_SM_SYSTEM_INPUT_ERROR << FMU_ERR_STATUS_IERR_SHIFT);
 
-    exists = fault_peek(&fmu_config, &node);
-    fault_ack(&fmu_config, &fault, node, &fault_tracked);
-    TEST_ASSERT_TRUE(exists);
+    status = fault_peek(&fmu_config, &node, &fault_pending);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_TRUE(fault_pending);
+    status = fault_ack(&fmu_config, &fault, node);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(1, fault.node_idx);
-    TEST_ASSERT_EQUAL(MOD_FMU_SM_SYSTEM_INPUT_ERROR, fault.sm_idx);
-    TEST_ASSERT_TRUE(fault_tracked);
+    TEST_ASSERT_EQUAL(TEST_FMU_SM_SYSTEM_INPUT_ERROR, fault.sm_idx);
 }
 
 void test_fmu_ni710ae_next_fault_multiple_pending(void)
 {
-    bool exists;
+    bool fault_pending;
+    int status;
     unsigned int node;
 
     fwk_mmio_write_32(
         (uintptr_t)fmu_reg + TEST_FMU_ERRGSR,
         FWK_BIT(1) | FWK_BIT(5));
 
-    exists = fault_peek(&fmu_config, &node);
+    status = fault_peek(&fmu_config, &node, &fault_pending);
 
-    TEST_ASSERT_TRUE(exists);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_TRUE(fault_pending);
     TEST_ASSERT_EQUAL(5, node);
 }
 

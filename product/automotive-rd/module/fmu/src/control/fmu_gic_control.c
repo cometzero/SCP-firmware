@@ -53,7 +53,7 @@ static int gic_inject(const struct mod_fmu_fault *fault)
     registers->key = GIC_FMU_KEY_UNLOCK;
     registers->smerr = gic_protection_id(fault);
 
-    return fmu_gic_wait_busy(config);
+    return fmu_wait_for_transaction(&registers->status, "GIC FMU");
 }
 
 static int gic_set_enabled(
@@ -77,7 +77,7 @@ static int gic_set_enabled(
     registers->key = GIC_FMU_KEY_UNLOCK;
     registers->smen = protection_id;
 
-    return fmu_gic_wait_busy(config);
+    return fmu_wait_for_transaction(&registers->status, "GIC FMU");
 }
 
 static int gic_set_critical(
@@ -101,7 +101,7 @@ static int gic_set_critical(
     registers->key = GIC_FMU_KEY_UNLOCK;
     registers->smcr = protection_id;
 
-    return fmu_gic_wait_busy(config);
+    return fmu_wait_for_transaction(&registers->status, "GIC FMU");
 }
 
 const struct mod_fmu_control_api fmu_gic_control_api = {

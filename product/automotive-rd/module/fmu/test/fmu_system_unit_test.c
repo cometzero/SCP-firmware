@@ -26,6 +26,7 @@ extern const struct mod_fmu_control_api fmu_system_control_api;
 
 #define TEST_FMU_ERRIMPDEF_IE_MASK  FWK_GEN_MASK(13, 9)
 #define TEST_FMU_ERRIMPDEF_IE_SHIFT 9
+#define TEST_FMU_SM_SYSTEM_INPUT_ERROR FWK_BIT(4)
 
 static uint8_t fmu_reg[64 * FWK_KIB] = { 0 };
 
@@ -57,7 +58,7 @@ void test_fmu_system_inject(void)
     struct mod_fmu_fault fault = {
         .device_idx = 0,
         .node_idx = 1,
-        .sm_idx = MOD_FMU_SM_SYSTEM_INPUT_ERROR,
+        .sm_idx = TEST_FMU_SM_SYSTEM_INPUT_ERROR,
     };
 
     fwk_module_get_data_ExpectAndReturn(TEST_FMU_ID, &fmu_config);
@@ -68,58 +69,63 @@ void test_fmu_system_inject(void)
     val = registers->impdef.error_record[1].value;
     TEST_ASSERT_BITS(
         TEST_FMU_ERRIMPDEF_IE_MASK,
-        MOD_FMU_SM_SYSTEM_INPUT_ERROR << TEST_FMU_ERRIMPDEF_IE_SHIFT,
+        TEST_FMU_SM_SYSTEM_INPUT_ERROR << TEST_FMU_ERRIMPDEF_IE_SHIFT,
         val);
 }
 
 void test_fmu_system_next_fault_simple(void)
 {
-    bool exists;
+    bool fault_pending;
+    int status;
     volatile struct system_fmu_reg *registers =
         (volatile struct system_fmu_reg *)fmu_reg;
     struct mod_fmu_fault fault = {
         .device_idx = 0,
         .node_idx = 1,
-        .sm_idx = MOD_FMU_SM_SYSTEM_INPUT_ERROR,
+        .sm_idx = TEST_FMU_SM_SYSTEM_INPUT_ERROR,
     };
-    bool fault_tracked = false;
     unsigned int node;
 
     /* Set up FMU fault response */
     registers->errgsr[0].low = FWK_BIT(1);
     registers->error_record[1].status =
-        MOD_FMU_SM_SYSTEM_INPUT_ERROR << FMU_ERR_STATUS_IERR_SHIFT;
+        TEST_FMU_SM_SYSTEM_INPUT_ERROR << FMU_ERR_STATUS_IERR_SHIFT;
 
-    exists = fault_peek(&fmu_config, &node);
-    fault_ack(&fmu_config, &fault, node, &fault_tracked);
-    TEST_ASSERT_TRUE(exists);
+    status = fault_peek(&fmu_config, &node, &fault_pending);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_TRUE(fault_pending);
+    status = fault_ack(&fmu_config, &fault, node);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(1, fault.node_idx);
-    TEST_ASSERT_EQUAL(MOD_FMU_SM_SYSTEM_INPUT_ERROR, fault.sm_idx);
-    TEST_ASSERT_TRUE(fault_tracked);
+    TEST_ASSERT_EQUAL(TEST_FMU_SM_SYSTEM_INPUT_ERROR, fault.sm_idx);
 }
 
 void test_fmu_system_next_fault_multiple_pending(void)
 {
-    bool exists;
+    bool fault_pending;
+    int status;
     volatile struct system_fmu_reg *registers =
         (volatile struct system_fmu_reg *)fmu_reg;
     unsigned int node;
 
     registers->errgsr[0].low = FWK_BIT(1) | FWK_BIT(5);
 
-    exists = fault_peek(&fmu_config, &node);
+    status = fault_peek(&fmu_config, &node, &fault_pending);
 
-    TEST_ASSERT_TRUE(exists);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_TRUE(fault_pending);
     TEST_ASSERT_EQUAL(5, node);
 }
 
 void test_fmu_system_next_fault_upstream(void)
 {
-    bool exists;
+    bool fault_pending;
+    int status;
     unsigned int node;
 
-    exists = fault_peek(&fmu_config, &node);
-    TEST_ASSERT_FALSE(exists);
+    status = fault_peek(&fmu_config, &node, &fault_pending);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_FALSE(fault_pending);
 }
 
 void test_fmu_system_set_enabled(void)

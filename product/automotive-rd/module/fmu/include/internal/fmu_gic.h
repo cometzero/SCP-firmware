@@ -15,6 +15,7 @@
 
 #define GIC_FMU_ERROR_RECORD_COUNT 12U
 #define GIC_FMU_KEY_UNLOCK         0xBE
+
 struct gic_fmu_error_record {
     uint64_t status;
     uint8_t reserved_018[0x38];
@@ -34,7 +35,5 @@ struct gic_fmu_reg {
     uint32_t reserved_f24;
     uint32_t errupdate;
 };
-
-int fmu_gic_wait_busy(const struct mod_fmu_dev_config *config);
 
 #endif /* FMU_GIC_H */

@@ -49,37 +49,41 @@ static unsigned int find_active_node(const struct mod_fmu_dev_config *config)
     return MOD_FMU_PARENT_NONE;
 }
 
-static bool fault_peek(
+static int32_t fault_peek(
     const struct mod_fmu_dev_config *config,
-    unsigned int *node_idx)
+    unsigned int *node_idx,
+    bool *fault_pending)
 {
     unsigned int next_node_idx;
 
-    fwk_assert(config != NULL);
-    fwk_assert(node_idx != NULL);
+    if ((config == NULL) || (node_idx == NULL) || (fault_pending == NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    *fault_pending = false;
 
     /* If current FMU has an active fault record */
     next_node_idx = find_active_node(config);
     if (next_node_idx == MOD_FMU_PARENT_NONE) {
-        return false;
+        return FWK_SUCCESS;
     }
     *node_idx = next_node_idx;
+    *fault_pending = true;
 
-    return true;
+    return FWK_SUCCESS;
 }
 
-static void fault_ack(
+static int32_t fault_ack(
     const struct mod_fmu_dev_config *config,
     struct mod_fmu_fault *fault,
-    unsigned int node_idx,
-    bool *fault_tracked)
+    unsigned int node_idx)
 {
     volatile struct system_fmu_reg *registers;
     uint32_t val;
 
-    fwk_assert(config != NULL);
-    fwk_assert(fault != NULL);
-    fwk_assert(fault_tracked != NULL);
+    if ((config == NULL) || (fault == NULL)) {
+        return FWK_E_PARAM;
+    }
 
     registers = (volatile struct system_fmu_reg *)config->hardware->base;
 
@@ -89,14 +93,13 @@ static void fault_ack(
     registers->impdef.key = SYSTEM_FMU_KEY_UNLOCK;
     registers->impdef.error_record[node_idx].value = val;
 
-    if (!(*fault_tracked)) {
-        fault->node_idx = node_idx;
-        fault->sm_idx =
-            (registers->error_record[node_idx].status &
-             FMU_ERR_STATUS_IERR_MASK) >>
-            FMU_ERR_STATUS_IERR_SHIFT;
-        *fault_tracked = true;
-    }
+    fault->node_idx = node_idx;
+    fault->sm_idx =
+        (registers->error_record[node_idx].status &
+         FMU_ERR_STATUS_IERR_MASK) >>
+        FMU_ERR_STATUS_IERR_SHIFT;
+
+    return FWK_SUCCESS;
 }
 
 struct mod_fmu_impl_api mod_fmu_system_api = {

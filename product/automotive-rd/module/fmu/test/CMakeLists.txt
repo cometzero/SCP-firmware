@@ -17,6 +17,7 @@ set(MODULE_UT_MOCK_SRC ${CMAKE_CURRENT_LIST_DIR}/mocks)
 
 list(APPEND OTHER_MODULE_INC ${PRODUCT_ROOT}/automotive-rd/rdaspen/module/ras_handlers/include)
 list(APPEND OTHER_MODULE_INC ${PRODUCT_ROOT}/automotive-rd/module/ssu/include)
+list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/timer/include)
 list(APPEND MOCK_REPLACEMENTS fwk_module)
 list(APPEND MOCK_REPLACEMENTS fwk_core)
 list(APPEND MOCK_REPLACEMENTS fwk_interrupt)

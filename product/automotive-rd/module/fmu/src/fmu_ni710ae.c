@@ -41,23 +41,28 @@ static unsigned int find_active_node(const struct mod_fmu_dev_config *config)
     return MOD_FMU_PARENT_NONE;
 }
 
-static bool fault_peek(
+static int32_t fault_peek(
     const struct mod_fmu_dev_config *config,
-    unsigned int *node_idx)
+    unsigned int *node_idx,
+    bool *fault_pending)
 {
     unsigned int next_node_idx;
 
-    fwk_assert(config != NULL);
-    fwk_assert(node_idx != NULL);
+    if ((config == NULL) || (node_idx == NULL) || (fault_pending == NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    *fault_pending = false;
 
     /* If current FMU has an active fault record */
     next_node_idx = find_active_node(config);
     if (next_node_idx == MOD_FMU_PARENT_NONE) {
-        return false;
+        return FWK_SUCCESS;
     }
     *node_idx = next_node_idx;
+    *fault_pending = true;
 
-    return true;
+    return FWK_SUCCESS;
 }
 
 static void ack_error_status(
@@ -93,31 +98,29 @@ static void ack_error_status(
     }
 }
 
-static void fault_ack(
+static int32_t fault_ack(
     const struct mod_fmu_dev_config *config,
     struct mod_fmu_fault *fault,
-    unsigned int node_idx,
-    bool *fault_tracked)
+    unsigned int node_idx)
 {
     volatile struct ni710ae_fmu_reg *registers;
 
-    fwk_assert(config != NULL);
-    fwk_assert(fault != NULL);
-    fwk_assert(fault_tracked != NULL);
+    if ((config == NULL) || (fault == NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    registers =
+        (volatile struct ni710ae_fmu_reg *)config->hardware->base;
+    fault->node_idx = node_idx;
+    fault->sm_idx =
+        (registers->error_record[node_idx].status.low &
+         FMU_ERR_STATUS_IERR_MASK) >>
+        FMU_ERR_STATUS_IERR_SHIFT;
 
     /* Acknowledge the fault */
     ack_error_status(config, node_idx);
 
-    if (!(*fault_tracked)) {
-        registers =
-            (volatile struct ni710ae_fmu_reg *)config->hardware->base;
-        fault->node_idx = node_idx;
-        fault->sm_idx =
-            (registers->error_record[node_idx].status.low &
-             FMU_ERR_STATUS_IERR_MASK) >>
-            FMU_ERR_STATUS_IERR_SHIFT;
-        *fault_tracked = true;
-    }
+    return FWK_SUCCESS;
 }
 
 struct mod_fmu_impl_api mod_ni710ae_fmu_api = {

@@ -19,7 +19,6 @@
 
 #include <control/mod_fmu_control_api.h>
 #include <mod_fmu.h>
-#include <mod_timer.h>
 
 extern const struct mod_fmu_control_api fmu_gic_control_api;
 
@@ -35,24 +34,17 @@ struct mod_fmu_dev_config fmu_config = {
     .hardware = &fmu_hardware,
 };
 
-int wait(
-    fwk_id_t dev_id,
-    uint32_t microseconds,
-    bool (*cond)(void *),
-    void *data)
+int fmu_wait_for_transaction(
+    volatile uint32_t *status,
+    const char *device_name)
 {
-    return cond(data) ? FWK_SUCCESS : FWK_E_DATA;
+    return FWK_SUCCESS;
 }
-
-struct mod_timer_api timer_api_impl = {
-    .wait = wait,
-};
 
 void setUp(void)
 {
     /* Clear the cluster control registers between tests */
     fwk_str_memset(fmu_reg, 0, sizeof(fmu_reg));
-    timer_api = &timer_api_impl;
 }
 
 void tearDown(void)
@@ -83,7 +75,8 @@ void test_fmu_gic_inject(void)
 
 void test_fmu_gic_next_fault_simple(void)
 {
-    bool exists;
+    bool fault_pending;
+    int status;
     volatile struct gic_fmu_reg *registers =
         (volatile struct gic_fmu_reg *)fmu_reg;
     struct mod_fmu_fault fault = {
@@ -91,7 +84,6 @@ void test_fmu_gic_next_fault_simple(void)
         .node_idx = 1,
         .sm_idx = 2,
     };
-    bool fault_tracked = false;
     unsigned int node;
 
     /* Set up FMU fault response */
@@ -99,12 +91,13 @@ void test_fmu_gic_next_fault_simple(void)
     registers->error_record[3].status =
         (2UL << FMU_ERRSTATUS_SMID_SHIFT) | FMU_ERRSTATUS_V_MASK;
 
-    exists = fault_peek(&fmu_config, &node);
-    fault_ack(&fmu_config, &fault, node, &fault_tracked);
-    TEST_ASSERT_TRUE(exists);
+    status = fault_peek(&fmu_config, &node, &fault_pending);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_TRUE(fault_pending);
+    status = fault_ack(&fmu_config, &fault, node);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(1, fault.node_idx);
     TEST_ASSERT_EQUAL(2, fault.sm_idx);
-    TEST_ASSERT_TRUE(fault_tracked);
 }
 
 void test_fmu_gic_set_enabled(void)

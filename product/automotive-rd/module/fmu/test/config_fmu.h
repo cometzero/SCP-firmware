@@ -12,6 +12,8 @@
 #include <fwk_module.h>
 #include <fwk_module_idx.h>
 
+#define MOD_FMU_SM_SYSTEM_INPUT_ERROR        FWK_BIT(4)
+
 enum fmu_device {
     SCP_FMU_ROOT,
     SCP_FMU_1,
