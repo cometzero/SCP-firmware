@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -34,8 +34,7 @@ static unsigned int find_active_node(const struct mod_fmu_dev_config *config)
     registers = (volatile struct system_fmu_reg *)config->hardware->base;
 
     /* Determine fault record idx */
-    for (errgsr_idx = 0; errgsr_idx < SYSTEM_FMU_ERRGSR_COUNT;
-         errgsr_idx++) {
+    for (errgsr_idx = 0; errgsr_idx < SYSTEM_FMU_ERRGSR_COUNT; errgsr_idx++) {
         errgsr = registers->errgsr[errgsr_idx].low |
             ((uint64_t)registers->errgsr[errgsr_idx].high
              << FMU_ERRGSR_NUM_BITS);
@@ -95,8 +94,7 @@ static int32_t fault_ack(
 
     fault->node_idx = node_idx;
     fault->sm_idx =
-        (registers->error_record[node_idx].status &
-         FMU_ERR_STATUS_IERR_MASK) >>
+        (registers->error_record[node_idx].status & FMU_ERR_STATUS_IERR_MASK) >>
         FMU_ERR_STATUS_IERR_SHIFT;
 
     return FWK_SUCCESS;

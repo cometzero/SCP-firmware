@@ -22,8 +22,7 @@ struct mhu320_fmu_error_record {
 };
 struct mhu320_fmu_reg {
     uint8_t reserved_000[0x10];
-    struct mhu320_fmu_error_record
-        error_record[MHU320_FMU_ERROR_RECORD_COUNT];
+    struct mhu320_fmu_error_record error_record[MHU320_FMU_ERROR_RECORD_COUNT];
     uint8_t reserved_190[0xC70];
     uint64_t errgsr;
     uint8_t reserved_e08[0xF8];

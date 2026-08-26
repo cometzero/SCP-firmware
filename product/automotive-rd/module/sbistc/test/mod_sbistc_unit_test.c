@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -22,8 +22,8 @@
 #include <stdbool.h>
 #include <string.h>
 
-#define mod_fmu_control_get_count test_fmu_get_count
-#define mod_fmu_control_set_enabled test_fmu_set_enabled
+#define mod_fmu_control_get_count           test_fmu_get_count
+#define mod_fmu_control_set_enabled         test_fmu_set_enabled
 #define mod_fmu_control_set_upgrade_enabled test_fmu_set_upgrade_enabled
 
 int32_t test_fmu_set_upgrade_enabled(
@@ -345,7 +345,6 @@ int main(void)
 
     RUN_TEST(test_sbistc_init_success);
     RUN_TEST(test_sbistc_init_null_data);
-
 
     RUN_TEST(test_sbistc_start_success);
 

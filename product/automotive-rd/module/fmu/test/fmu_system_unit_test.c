@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -18,14 +18,15 @@
 #include UNIT_TEST_SRC
 
 #include <control/internal/fmu_control_driver.h>
+
 #include <mod_fmu.h>
 
 extern const struct fmu_control_driver fmu_system_control_driver;
 
 #define TEST_FMU_ID FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, 0)
 
-#define TEST_FMU_ERRIMPDEF_IE_MASK  FWK_GEN_MASK(13, 9)
-#define TEST_FMU_ERRIMPDEF_IE_SHIFT 9
+#define TEST_FMU_ERRIMPDEF_IE_MASK     FWK_GEN_MASK(13, 9)
+#define TEST_FMU_ERRIMPDEF_IE_SHIFT    9
 #define TEST_FMU_SM_SYSTEM_INPUT_ERROR FWK_BIT(4)
 
 static uint8_t fmu_reg[64 * FWK_KIB] = { 0 };
@@ -87,8 +88,8 @@ void test_fmu_system_next_fault_simple(void)
 
     /* Set up FMU fault response */
     registers->errgsr[0].low = FWK_BIT(1);
-    registers->error_record[1].status =
-        TEST_FMU_SM_SYSTEM_INPUT_ERROR << FMU_ERR_STATUS_IERR_SHIFT;
+    registers->error_record[1].status = TEST_FMU_SM_SYSTEM_INPUT_ERROR
+        << FMU_ERR_STATUS_IERR_SHIFT;
 
     status = fault_peek(&fmu_config, &node, &fault_pending);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
@@ -137,8 +138,7 @@ void test_fmu_system_set_enabled(void)
         .sm_idx = MOD_FMU_SM_ALL,
     };
     /* Set value to true and read back */
-    status =
-        fmu_system_control_driver.set_enabled(&fmu_config, &fault, true);
+    status = fmu_system_control_driver.set_enabled(&fmu_config, &fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     status =
@@ -147,8 +147,7 @@ void test_fmu_system_set_enabled(void)
     TEST_ASSERT_EQUAL(true, enabled);
 
     /* Set value to false and read back */
-    status =
-        fmu_system_control_driver.set_enabled(&fmu_config, &fault, false);
+    status = fmu_system_control_driver.set_enabled(&fmu_config, &fault, false);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     status =
@@ -176,8 +175,7 @@ void test_fmu_system_set_threshold(void)
     status = fmu_system_control_driver.set_threshold(&fmu_config, 34, 25);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
-    status =
-        fmu_system_control_driver.get_threshold(&fmu_config, 34, &count);
+    status = fmu_system_control_driver.get_threshold(&fmu_config, 34, &count);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(25, count);
 }
@@ -187,8 +185,8 @@ void test_fmu_system_set_upgrade_enabled(void)
     int status;
     bool enabled;
     /* Set value to true and read back */
-    status = fmu_system_control_driver.set_upgrade_enabled(
-        &fmu_config, 101, true);
+    status =
+        fmu_system_control_driver.set_upgrade_enabled(&fmu_config, 101, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     status = fmu_system_control_driver.get_upgrade_enabled(
@@ -197,8 +195,8 @@ void test_fmu_system_set_upgrade_enabled(void)
     TEST_ASSERT_EQUAL(true, enabled);
 
     /* Set value to false and read back */
-    status = fmu_system_control_driver.set_upgrade_enabled(
-        &fmu_config, 101, false);
+    status =
+        fmu_system_control_driver.set_upgrade_enabled(&fmu_config, 101, false);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     status = fmu_system_control_driver.get_upgrade_enabled(

@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -32,8 +32,7 @@ static unsigned int find_active_node(const struct mod_fmu_dev_config *config)
     fwk_assert(config != NULL);
 
     registers = (volatile struct ni710ae_fmu_reg *)config->hardware->base;
-    errgsr = registers->errgsr.low |
-        ((uint64_t)registers->errgsr.high << 32);
+    errgsr = registers->errgsr.low | ((uint64_t)registers->errgsr.high << 32);
     if (errgsr != 0) {
         return fwk_math_log2(errgsr);
     }
@@ -109,12 +108,10 @@ static int32_t fault_ack(
         return FWK_E_PARAM;
     }
 
-    registers =
-        (volatile struct ni710ae_fmu_reg *)config->hardware->base;
+    registers = (volatile struct ni710ae_fmu_reg *)config->hardware->base;
     fault->node_idx = node_idx;
-    fault->sm_idx =
-        (registers->error_record[node_idx].status.low &
-         FMU_ERR_STATUS_IERR_MASK) >>
+    fault->sm_idx = (registers->error_record[node_idx].status.low &
+                     FMU_ERR_STATUS_IERR_MASK) >>
         FMU_ERR_STATUS_IERR_SHIFT;
 
     /* Acknowledge the fault */

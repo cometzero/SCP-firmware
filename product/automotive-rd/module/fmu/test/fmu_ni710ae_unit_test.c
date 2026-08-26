@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -19,16 +19,17 @@
 #include UNIT_TEST_SRC
 
 #include <control/internal/fmu_control_driver.h>
+
 #include <mod_fmu.h>
 
 extern const struct fmu_control_driver fmu_ni710ae_control_driver;
 
 #define TEST_FMU_ID FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, 0)
 
-#define TEST_FMU_ERR_SMEN 0xE204
-#define TEST_FMU_ERRDEVID 0xFFC8
-#define TEST_FMU_ERR_STATUS(n) (0x010 + ((n) * 64U))
-#define TEST_FMU_ERRGSR        0xE000
+#define TEST_FMU_ERR_SMEN              0xE204
+#define TEST_FMU_ERRDEVID              0xFFC8
+#define TEST_FMU_ERR_STATUS(n)         (0x010 + ((n)*64U))
+#define TEST_FMU_ERRGSR                0xE000
 #define TEST_FMU_SM_SYSTEM_INPUT_ERROR FWK_BIT(4)
 
 static uint8_t fmu_reg[64 * FWK_KIB] = { 0 };
@@ -101,8 +102,7 @@ void test_fmu_ni710ae_next_fault_multiple_pending(void)
     unsigned int node;
 
     fwk_mmio_write_32(
-        (uintptr_t)fmu_reg + TEST_FMU_ERRGSR,
-        FWK_BIT(1) | FWK_BIT(5));
+        (uintptr_t)fmu_reg + TEST_FMU_ERRGSR, FWK_BIT(1) | FWK_BIT(5));
 
     status = fault_peek(&fmu_config, &node, &fault_pending);
 
@@ -125,16 +125,14 @@ void test_fmu_ni710ae_set_enabled(void)
     fwk_mmio_write_32((uintptr_t)fmu_reg + TEST_FMU_ERRDEVID, FWK_BIT(1));
 
     /* Set value to true and read back */
-    status =
-        fmu_ni710ae_control_driver.set_enabled(&fmu_config, &fault, true);
+    status = fmu_ni710ae_control_driver.set_enabled(&fmu_config, &fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     val = fwk_mmio_read_32(fmu_config.hardware->base + TEST_FMU_ERR_SMEN);
     TEST_ASSERT_EQUAL_HEX(0x0003FFFF, val);
 
     /* Set value to false and read back */
-    status =
-        fmu_ni710ae_control_driver.set_enabled(&fmu_config, &fault, false);
+    status = fmu_ni710ae_control_driver.set_enabled(&fmu_config, &fault, false);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     val = fwk_mmio_read_32(fmu_config.hardware->base + TEST_FMU_ERR_SMEN);
@@ -152,8 +150,7 @@ void test_fmu_ni710ae_set_critical(void)
     uint32_t val;
 
     /* Set value to true and read back */
-    status =
-        fmu_ni710ae_control_driver.set_critical(&fmu_config, &fault, true);
+    status = fmu_ni710ae_control_driver.set_critical(&fmu_config, &fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     val = fwk_mmio_read_32(fmu_config.hardware->base + TEST_FMU_ERR_SMEN);

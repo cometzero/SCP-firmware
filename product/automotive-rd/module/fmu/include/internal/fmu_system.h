@@ -34,8 +34,7 @@ struct system_fmu_reg64 {
 };
 
 union system_fmu_impdef_block {
-    struct system_fmu_impdef_record
-        error_record[SYSTEM_FMU_ERROR_RECORD_COUNT];
+    struct system_fmu_impdef_record error_record[SYSTEM_FMU_ERROR_RECORD_COUNT];
     struct {
         uint8_t reserved_8000[0xBFC];
         uint32_t key;
@@ -43,8 +42,7 @@ union system_fmu_impdef_block {
 };
 
 struct system_fmu_reg {
-    struct system_fmu_error_record
-        error_record[SYSTEM_FMU_ERROR_RECORD_COUNT];
+    struct system_fmu_error_record error_record[SYSTEM_FMU_ERROR_RECORD_COUNT];
     uint8_t reserved_6000[0x2000];
     union system_fmu_impdef_block impdef;
     uint8_t reserved_8c00[0x5400];

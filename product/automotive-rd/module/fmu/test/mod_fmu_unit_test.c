@@ -18,7 +18,6 @@
 
 #include UNIT_TEST_SRC
 #include <config_fmu.h>
-
 #include <control/internal/fmu_control_driver.h>
 #include <control/mod_fmu_control.h>
 
@@ -62,8 +61,7 @@ static int32_t system_fault_peek(
 {
     unsigned int device_idx = get_device_idx(config);
 
-    if ((device_idx == MOD_FMU_PARENT_NONE) ||
-        !fault_pending[device_idx]) {
+    if ((device_idx == MOD_FMU_PARENT_NONE) || !fault_pending[device_idx]) {
         *fault_is_pending = false;
         return FWK_SUCCESS;
     }
@@ -171,9 +169,14 @@ void test_fmu_device_init(void)
 
 void test_fmu_find_next_device_for_independent_outputs(void)
 {
-    TEST_ASSERT_EQUAL(SCP_FMU_2, find_next_fmu(SCP_FMU_ROOT, 2));
-    TEST_ASSERT_EQUAL(SCP_FMU_2, find_next_fmu(SCP_FMU_ROOT, 3));
-    TEST_ASSERT_EQUAL(SCP_FMU_2, find_next_fmu(SCP_FMU_ROOT, 4));
+    enum mod_fmu_output_type signal_type;
+
+    TEST_ASSERT_EQUAL(SCP_FMU_2, find_next_fmu(SCP_FMU_ROOT, 2, &signal_type));
+    TEST_ASSERT_EQUAL(MOD_FMU_OUTPUT_CRI, signal_type);
+    TEST_ASSERT_EQUAL(SCP_FMU_2, find_next_fmu(SCP_FMU_ROOT, 3, &signal_type));
+    TEST_ASSERT_EQUAL(MOD_FMU_OUTPUT_FHI, signal_type);
+    TEST_ASSERT_EQUAL(SCP_FMU_2, find_next_fmu(SCP_FMU_ROOT, 4, &signal_type));
+    TEST_ASSERT_EQUAL(MOD_FMU_OUTPUT_ERI, signal_type);
 }
 
 void test_fmu_discover_fault_path(void)
@@ -183,18 +186,20 @@ void test_fmu_discover_fault_path(void)
     int status;
 
     fault_pending[SCP_FMU_ROOT] = true;
-    fault_node[SCP_FMU_ROOT] = 2;
+    fault_node[SCP_FMU_ROOT] = 4;
     fault_pending[SCP_FMU_2] = true;
     fault_node[SCP_FMU_2] = 33;
 
-    status = discover_fault_path(&path, &fault_found);
+    status = discover_fault_path(&path, MOD_FMU_OUTPUT_FHI, &fault_found);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_TRUE(fault_found);
     TEST_ASSERT_EQUAL(2, path.length);
     TEST_ASSERT_EQUAL(SCP_FMU_ROOT, path.entries[0].device_idx);
-    TEST_ASSERT_EQUAL(2, path.entries[0].node_idx);
+    TEST_ASSERT_EQUAL(4, path.entries[0].node_idx);
+    TEST_ASSERT_EQUAL(MOD_FMU_OUTPUT_FHI, path.entries[0].signal_type);
     TEST_ASSERT_EQUAL(SCP_FMU_2, path.entries[1].device_idx);
     TEST_ASSERT_EQUAL(33, path.entries[1].node_idx);
+    TEST_ASSERT_EQUAL(MOD_FMU_OUTPUT_ERI, path.entries[1].signal_type);
 }
 
 void test_fmu_acknowledge_fault_path_leaf_to_root(void)
@@ -229,11 +234,12 @@ void test_fmu_start(void)
 
     fwk_module_get_data_ExpectAndReturn(fwk_module_id_fmu, config_fmu.data);
 
-    fwk_interrupt_set_isr_ExpectAndReturn(12, fmu_isr_critical, FWK_SUCCESS);
-    fwk_interrupt_set_isr_ExpectAndReturn(
-        13, fmu_isr_non_critical, FWK_SUCCESS);
+    fwk_interrupt_set_isr_ExpectAndReturn(12, fmu_isr_cri, FWK_SUCCESS);
+    fwk_interrupt_set_isr_ExpectAndReturn(13, fmu_isr_fhi, FWK_SUCCESS);
+    fwk_interrupt_set_isr_ExpectAndReturn(14, fmu_isr_eri, FWK_SUCCESS);
     fwk_interrupt_enable_ExpectAndReturn(12, FWK_SUCCESS);
     fwk_interrupt_enable_ExpectAndReturn(13, FWK_SUCCESS);
+    fwk_interrupt_enable_ExpectAndReturn(14, FWK_SUCCESS);
 
     status = fmu_start(fwk_module_id_fmu);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
@@ -276,7 +282,7 @@ void test_fmu_isr(void)
     event.id = mod_fmu_notification_id_fault;
     event.source_id = fwk_module_id_fmu;
     params = (struct mod_fmu_fault_notification_params *)event.params;
-    params->critical = true;
+    params->signal_type = MOD_FMU_OUTPUT_CRI;
     params->fault.device_idx = 0;
     params->fault.node_idx = 33;
     params->fault.sm_idx = 17;
@@ -284,7 +290,7 @@ void test_fmu_isr(void)
     fwk_notification_notify_IgnoreArg_count();
     fault_pending[SCP_FMU_ROOT] = true;
     fault_node[SCP_FMU_ROOT] = 33;
-    fmu_isr(true);
+    fmu_isr(MOD_FMU_OUTPUT_CRI);
 }
 
 void test_fmu_set_count_unsupported(void)

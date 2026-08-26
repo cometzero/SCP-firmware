@@ -1,16 +1,15 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
  */
 
+#include <control/mod_fmu_control.h>
+#include <fmu_platform_parameters.h>
 #include <unity.h>
 
-#include <fmu_platform_parameters.h>
-
-#include <control/mod_fmu_control.h>
 #include <mod_fmu.h>
 #include <mod_integration_test.h>
 #include <mod_sbistc.h>

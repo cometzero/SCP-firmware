@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -330,7 +330,7 @@ void test_ssu_subscribe_notification_true(void)
     struct mod_fmu_fault_notification_params *req_params =
         (struct mod_fmu_fault_notification_params *)&event.params;
 
-    req_params->critical = true;
+    req_params->signal_type = MOD_FMU_OUTPUT_CRI;
 
     fwk_id_is_equal_ExpectAndReturn(
         event.id, mod_fmu_notification_id_fault, true);

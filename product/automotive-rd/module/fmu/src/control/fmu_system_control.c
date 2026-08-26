@@ -94,8 +94,7 @@ static int system_get_count(
 
     registers = (volatile struct system_fmu_reg *)config->hardware->base;
     value = registers->impdef.error_record[node_idx].value;
-    *count =
-        (value & FMU_ERRIMPDEF_CNT_MASK) >> FMU_ERRIMPDEF_CNT_SHIFT;
+    *count = (value & FMU_ERRIMPDEF_CNT_MASK) >> FMU_ERRIMPDEF_CNT_SHIFT;
 
     return FWK_SUCCESS;
 }
@@ -114,8 +113,7 @@ static int system_get_threshold(
 
     registers = (volatile struct system_fmu_reg *)config->hardware->base;
     value = registers->impdef.error_record[node_idx].value;
-    *threshold =
-        (value & FMU_ERRIMPDEF_THR_MASK) >> FMU_ERRIMPDEF_THR_SHIFT;
+    *threshold = (value & FMU_ERRIMPDEF_THR_MASK) >> FMU_ERRIMPDEF_THR_SHIFT;
 
     return FWK_SUCCESS;
 }

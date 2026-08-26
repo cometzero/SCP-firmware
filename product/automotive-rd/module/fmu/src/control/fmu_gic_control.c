@@ -20,14 +20,13 @@
 #define FMU_SMEN_BLKTYPE_SHIFT 28
 #define FMU_SMEN_SMID_SHIFT    8
 
-#define FMU_SMEN_ENABLED   0x1
-#define FMU_SMCR_CRITICAL  0x1
+#define FMU_SMEN_ENABLED  0x1
+#define FMU_SMCR_CRITICAL 0x1
 
 static uint32_t gic_protection_id(const struct mod_fmu_fault *fault)
 {
-    return
-        ((fault->node_idx << FMU_SMEN_BLKTYPE_SHIFT) &
-         FMU_SMEN_BLKTYPE_MASK) |
+    return ((fault->node_idx << FMU_SMEN_BLKTYPE_SHIFT) &
+            FMU_SMEN_BLKTYPE_MASK) |
         (fault->sm_idx << FMU_SMEN_SMID_SHIFT);
 }
 

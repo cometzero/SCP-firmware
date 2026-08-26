@@ -36,7 +36,7 @@ static int fmu_device_update(
     registers = (volatile struct mhu320_fmu_reg *)config->hardware->base;
     errupdate = (record_id << FMU_ERRUPDATE_RECORD_PAIR_SHIFT) |
         ((record_id % 2 == 0) ? FMU_ERRUPDATE_CRITICAL_MASK :
-                               FMU_ERRUPDATE_NON_CRITICAL_MASK);
+                                FMU_ERRUPDATE_NON_CRITICAL_MASK);
 
     registers->key = MHU320_FMU_KEY_UNLOCK;
     registers->errupdate = errupdate;

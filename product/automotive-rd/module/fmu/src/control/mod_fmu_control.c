@@ -9,7 +9,7 @@
 #include <control/mod_fmu_control.h>
 
 #ifndef BUILD_TESTS
-#include "si0_fmu_idx.h"
+#    include "si0_fmu_idx.h"
 #endif
 
 #include <fwk_id.h>
@@ -77,8 +77,8 @@ static int get_device(
         return FWK_E_SUPPORT;
     }
 
-    *config = fwk_module_get_data(
-        FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, device_idx));
+    *config =
+        fwk_module_get_data(FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, device_idx));
     if (*config == NULL) {
         return FWK_E_DATA;
     }
@@ -101,8 +101,8 @@ int32_t mod_fmu_control_inject(const struct mod_fmu_fault *fault)
         return status;
     }
 
-    return (driver->inject == NULL) ?
-        FWK_E_SUPPORT : driver->inject(config, fault);
+    return (driver->inject == NULL) ? FWK_E_SUPPORT :
+                                      driver->inject(config, fault);
 }
 
 int32_t mod_fmu_control_get_enabled(
@@ -174,13 +174,11 @@ int32_t mod_fmu_control_get_count(
         return status;
     }
     return (driver->get_count == NULL) ?
-        FWK_E_SUPPORT : driver->get_count(config, node_idx, count);
+        FWK_E_SUPPORT :
+        driver->get_count(config, node_idx, count);
 }
 
-int32_t mod_fmu_control_set_count(
-    fwk_id_t id,
-    uint16_t node_idx,
-    uint8_t count)
+int32_t mod_fmu_control_set_count(fwk_id_t id, uint16_t node_idx, uint8_t count)
 {
     const struct fmu_control_driver *driver;
     const struct mod_fmu_dev_config *config;
@@ -190,7 +188,8 @@ int32_t mod_fmu_control_set_count(
         return status;
     }
     return (driver->set_count == NULL) ?
-        FWK_E_SUPPORT : driver->set_count(config, node_idx, count);
+        FWK_E_SUPPORT :
+        driver->set_count(config, node_idx, count);
 }
 
 int32_t mod_fmu_control_get_threshold(
@@ -210,7 +209,8 @@ int32_t mod_fmu_control_get_threshold(
         return status;
     }
     return (driver->get_threshold == NULL) ?
-        FWK_E_SUPPORT : driver->get_threshold(config, node_idx, threshold);
+        FWK_E_SUPPORT :
+        driver->get_threshold(config, node_idx, threshold);
 }
 
 int32_t mod_fmu_control_set_threshold(
@@ -226,7 +226,8 @@ int32_t mod_fmu_control_set_threshold(
         return status;
     }
     return (driver->set_threshold == NULL) ?
-        FWK_E_SUPPORT : driver->set_threshold(config, node_idx, threshold);
+        FWK_E_SUPPORT :
+        driver->set_threshold(config, node_idx, threshold);
 }
 
 int32_t mod_fmu_control_get_upgrade_enabled(
@@ -283,5 +284,6 @@ int32_t mod_fmu_control_set_critical(
         return status;
     }
     return (driver->set_critical == NULL) ?
-        FWK_E_SUPPORT : driver->set_critical(config, fault, critical);
+        FWK_E_SUPPORT :
+        driver->set_critical(config, fault, critical);
 }

@@ -18,45 +18,46 @@ extern struct mod_fmu_impl_api mod_fmu_gic_api;
 extern struct mod_fmu_impl_api mod_fmu_mhu320_api;
 extern struct mod_fmu_impl_api mod_ni710ae_fmu_api;
 
-#define FMU_ROUTE(_type, _parent_node)     \
-    {                                     \
-        .type = MOD_FMU_OUTPUT_##_type,    \
-        .parent_node_idx = (_parent_node), \
+#define FMU_ROUTE(_type, _parent_node) \
+    { \
+        .type = MOD_FMU_OUTPUT_##_type, .parent_node_idx = (_parent_node), \
     }
 
-#define FMU_TREE_NODE(_parent)                 \
-    &(const struct mod_fmu_tree_node){         \
-        .parent = (_parent),                   \
+#define FMU_TREE_NODE(_parent) \
+    &(const struct mod_fmu_tree_node) \
+    { \
+        .parent = (_parent), \
     }
 
-#define FMU_API(_base, _api)                   \
-    &(const struct mod_fmu_hw_config){         \
-        .base = (_base),                       \
-        .impl_api = (_api),                    \
+#define FMU_API(_base, _api) \
+    &(const struct mod_fmu_hw_config) \
+    { \
+        .base = (_base), .impl_api = (_api), \
     }
 
-#define FMU_ROUTING(...)                                           \
-    &(const struct mod_fmu_routing_config){                        \
-        .output_routes =                                           \
-            (const struct mod_fmu_output_route[]){ __VA_ARGS__ },  \
-        .output_route_count = FWK_ARRAY_SIZE(                      \
+#define FMU_ROUTING(...) \
+    &(const struct mod_fmu_routing_config) \
+    { \
+        .output_routes = (const struct mod_fmu_output_route[]){ __VA_ARGS__ }, \
+        .output_route_count = FWK_ARRAY_SIZE( \
             ((const struct mod_fmu_output_route[]){ __VA_ARGS__ })), \
     }
 
-#define FMU_NO_ROUTING                              \
-    &(const struct mod_fmu_routing_config){         \
-        .output_routes = NULL,                      \
-        .output_route_count = 0,                    \
+#define FMU_NO_ROUTING \
+    &(const struct mod_fmu_routing_config) \
+    { \
+        .output_routes = NULL, .output_route_count = 0, \
     }
 
-#define FMU_ELEMENT(_id, _tree, _api, _routing)     \
-    [_id] = {                                       \
-        .name = #_id,                               \
-        .data = &(const struct mod_fmu_dev_config){ \
-            .tree_node = (_tree),                   \
-            .hardware = (_api),                     \
-            .routing = (_routing),                  \
-        },                                          \
+#define FMU_ELEMENT(_id, _tree, _api, _routing) \
+    [_id] = { \
+        .name = #_id, \
+        .data = \
+            &(const struct mod_fmu_dev_config){ \
+                .tree_node = (_tree), \
+                .hardware = (_api), \
+                .routing = (_routing), \
+            }, \
     }
 
 static const struct fwk_element fmu_devices[SI0_FMU_COUNT + 1] = {
@@ -71,52 +72,37 @@ static const struct fwk_element fmu_devices[SI0_FMU_COUNT + 1] = {
         SI0_FMU_1,
         FMU_TREE_NODE(SI0_FMU_ROOT),
         FMU_API(SI0_FMU1_BASE, &mod_fmu_system_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 0),
-            FMU_ROUTE(FHI, 1))),
+        FMU_ROUTING(FMU_ROUTE(CRI, 0), FMU_ROUTE(FHI, 1))),
 
     FMU_ELEMENT(
         SI0_FMU_2,
         FMU_TREE_NODE(SI0_FMU_ROOT),
         FMU_API(SI0_FMU2_BASE, &mod_fmu_system_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 2),
-            FMU_ROUTE(FHI, 3))),
+        FMU_ROUTING(FMU_ROUTE(CRI, 2), FMU_ROUTE(FHI, 3))),
 
     FMU_ELEMENT(
         SI0_FMU_3,
         FMU_TREE_NODE(SI0_FMU_ROOT),
         FMU_API(SI0_FMU3_BASE, &mod_fmu_system_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 4),
-            FMU_ROUTE(FHI, 5))),
+        FMU_ROUTING(FMU_ROUTE(CRI, 4), FMU_ROUTE(FHI, 5))),
 
     FMU_ELEMENT(
         SI0_FMU_4,
         FMU_TREE_NODE(SI0_FMU_ROOT),
         FMU_API(SI0_FMU4_BASE, &mod_fmu_system_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 6),
-            FMU_ROUTE(FHI, 7))),
+        FMU_ROUTING(FMU_ROUTE(CRI, 6), FMU_ROUTE(FHI, 7))),
 
     /* Children of SI0_FMU_1 */
     FMU_ELEMENT(
         AP_CL0_NI710AE_FMU,
         FMU_TREE_NODE(SI0_FMU_1),
-        FMU_API(
-            SI0_ATW6_NI710AE_CLUSTER0_BASE,
-            &mod_ni710ae_fmu_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 3),
-            FMU_ROUTE(FHI, 1),
-            FMU_ROUTE(ERI, 2))),
+        FMU_API(SI0_ATW6_NI710AE_CLUSTER0_BASE, &mod_ni710ae_fmu_api),
+        FMU_ROUTING(FMU_ROUTE(CRI, 3), FMU_ROUTE(FHI, 1), FMU_ROUTE(ERI, 2))),
 
     FMU_ELEMENT(
         AP_CL1_NI710AE_FMU,
         FMU_TREE_NODE(SI0_FMU_1),
-        FMU_API(
-            SI0_ATW7_NI710AE_CLUSTER1_BASE,
-            &mod_ni710ae_fmu_api),
+        FMU_API(SI0_ATW7_NI710AE_CLUSTER1_BASE, &mod_ni710ae_fmu_api),
         FMU_ROUTING(
             FMU_ROUTE(CRI, 18),
             FMU_ROUTE(FHI, 16),
@@ -125,9 +111,7 @@ static const struct fwk_element fmu_devices[SI0_FMU_COUNT + 1] = {
     FMU_ELEMENT(
         AP_CL2_NI710AE_FMU,
         FMU_TREE_NODE(SI0_FMU_1),
-        FMU_API(
-            SI0_ATW8_NI710AE_CLUSTER2_BASE,
-            &mod_ni710ae_fmu_api),
+        FMU_API(SI0_ATW8_NI710AE_CLUSTER2_BASE, &mod_ni710ae_fmu_api),
         FMU_ROUTING(
             FMU_ROUTE(CRI, 33),
             FMU_ROUTE(FHI, 31),
@@ -136,9 +120,7 @@ static const struct fwk_element fmu_devices[SI0_FMU_COUNT + 1] = {
     FMU_ELEMENT(
         AP_CL3_NI710AE_FMU,
         FMU_TREE_NODE(SI0_FMU_1),
-        FMU_API(
-            SI0_ATW9_NI710AE_CLUSTER3_BASE,
-            &mod_ni710ae_fmu_api),
+        FMU_API(SI0_ATW9_NI710AE_CLUSTER3_BASE, &mod_ni710ae_fmu_api),
         FMU_ROUTING(
             FMU_ROUTE(CRI, 48),
             FMU_ROUTE(FHI, 46),
@@ -147,9 +129,7 @@ static const struct fwk_element fmu_devices[SI0_FMU_COUNT + 1] = {
     FMU_ELEMENT(
         INT_SYS_CTL_NI710AE_FMU,
         FMU_TREE_NODE(SI0_FMU_1),
-        FMU_API(
-            SI0_ATW10_NI710AE_SYS_CTL_BASE,
-            &mod_ni710ae_fmu_api),
+        FMU_API(SI0_ATW10_NI710AE_SYS_CTL_BASE, &mod_ni710ae_fmu_api),
         FMU_ROUTING(
             FMU_ROUTE(CRI, 68),
             FMU_ROUTE(FHI, 66),
@@ -158,9 +138,7 @@ static const struct fwk_element fmu_devices[SI0_FMU_COUNT + 1] = {
     FMU_ELEMENT(
         SMB_NI710AE_FMU,
         FMU_TREE_NODE(SI0_FMU_1),
-        FMU_API(
-            SI0_ATW12_NI710AE_SMB_BASE,
-            &mod_ni710ae_fmu_api),
+        FMU_API(SI0_ATW12_NI710AE_SMB_BASE, &mod_ni710ae_fmu_api),
         FMU_ROUTING(
             FMU_ROUTE(CRI, 167),
             FMU_ROUTE(FHI, 165),
@@ -169,110 +147,95 @@ static const struct fwk_element fmu_devices[SI0_FMU_COUNT + 1] = {
     FMU_ELEMENT(
         AP_GIC_FMU,
         FMU_TREE_NODE(SI0_FMU_1),
-        FMU_API(
-            SI0_ATW11_NI710AE_FMU_GIC_BASE,
-            &mod_fmu_gic_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 78),
-            FMU_ROUTE(ERI, 77))),
+        FMU_API(SI0_ATW11_NI710AE_FMU_GIC_BASE, &mod_fmu_gic_api),
+        FMU_ROUTING(FMU_ROUTE(CRI, 78), FMU_ROUTE(ERI, 77))),
 
     /* Children of SI0_FMU_4 */
     FMU_ELEMENT(
         SI0_GIC_FMU,
         FMU_TREE_NODE(SI0_FMU_4),
         FMU_API(SI0_GIC_FMU_BASE, &mod_fmu_gic_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 204),
-            FMU_ROUTE(ERI, 203))),
+        FMU_ROUTING(FMU_ROUTE(CRI, 204), FMU_ROUTE(ERI, 203))),
 
     FMU_ELEMENT(
         SI0_RSE_CL0_MHU_FMU,
         FMU_TREE_NODE(SI0_FMU_4),
         FMU_API(SI0_RSE_CL0_MHU_FMU_BASE, &mod_fmu_mhu320_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 0),
-            FMU_ROUTE(ERI, 1))),
+        FMU_ROUTING(FMU_ROUTE(CRI, 0), FMU_ROUTE(ERI, 1))),
 
     FMU_ELEMENT(
         SI0_CL0_RSE_MHU_FMU,
         FMU_TREE_NODE(SI0_FMU_4),
         FMU_API(SI0_CL0_RSE_MHU_FMU_BASE, &mod_fmu_mhu320_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 2),
-            FMU_ROUTE(ERI, 3))),
+        FMU_ROUTING(FMU_ROUTE(CRI, 2), FMU_ROUTE(ERI, 3))),
 
     FMU_ELEMENT(
         SI0_PC0_CL0_MHU_FMU,
         FMU_TREE_NODE(SI0_FMU_4),
         FMU_API(SI0_PC0_CL0_MHU_FMU_BASE, &mod_fmu_mhu320_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 4),
-            FMU_ROUTE(ERI, 5))),
+        FMU_ROUTING(FMU_ROUTE(CRI, 4), FMU_ROUTE(ERI, 5))),
 
     FMU_ELEMENT(
         SI0_CL0_PC0_MHU_FMU,
         FMU_TREE_NODE(SI0_FMU_4),
         FMU_API(SI0_CL0_PC0_MHU_FMU_BASE, &mod_fmu_mhu320_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 6),
-            FMU_ROUTE(ERI, 7))),
+        FMU_ROUTING(FMU_ROUTE(CRI, 6), FMU_ROUTE(ERI, 7))),
 
     FMU_ELEMENT(
         SI0_PC1_CL0_MHU_FMU,
         FMU_TREE_NODE(SI0_FMU_4),
         FMU_API(SI0_PC1_CL0_MHU_FMU_BASE, &mod_fmu_mhu320_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 8),
-            FMU_ROUTE(ERI, 9))),
+        FMU_ROUTING(FMU_ROUTE(CRI, 8), FMU_ROUTE(ERI, 9))),
 
     FMU_ELEMENT(
         SI0_CL0_PC1_MHU_FMU,
         FMU_TREE_NODE(SI0_FMU_4),
         FMU_API(SI0_CL0_PC1_MHU_FMU_BASE, &mod_fmu_mhu320_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 10),
-            FMU_ROUTE(ERI, 11))),
+        FMU_ROUTING(FMU_ROUTE(CRI, 10), FMU_ROUTE(ERI, 11))),
 
     FMU_ELEMENT(
         SI0_PC2_CL0_MHU_FMU,
         FMU_TREE_NODE(SI0_FMU_4),
         FMU_API(SI0_PC2_CL0_MHU_FMU_BASE, &mod_fmu_mhu320_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 12),
-            FMU_ROUTE(ERI, 13))),
+        FMU_ROUTING(FMU_ROUTE(CRI, 12), FMU_ROUTE(ERI, 13))),
 
     FMU_ELEMENT(
         SI0_CL0_PC2_MHU_FMU,
         FMU_TREE_NODE(SI0_FMU_4),
         FMU_API(SI0_CL0_PC2_MHU_FMU_BASE, &mod_fmu_mhu320_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 14),
-            FMU_ROUTE(ERI, 15))),
+        FMU_ROUTING(FMU_ROUTE(CRI, 14), FMU_ROUTE(ERI, 15))),
 
     FMU_ELEMENT(
         SI0_PC3_CL0_MHU_FMU,
         FMU_TREE_NODE(SI0_FMU_4),
         FMU_API(SI0_PC3_CL0_MHU_FMU_BASE, &mod_fmu_mhu320_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 16),
-            FMU_ROUTE(ERI, 17))),
+        FMU_ROUTING(FMU_ROUTE(CRI, 16), FMU_ROUTE(ERI, 17))),
 
     FMU_ELEMENT(
         SI0_CL0_PC3_MHU_FMU,
         FMU_TREE_NODE(SI0_FMU_4),
         FMU_API(SI0_CL0_PC3_MHU_FMU_BASE, &mod_fmu_mhu320_api),
-        FMU_ROUTING(
-            FMU_ROUTE(CRI, 18),
-            FMU_ROUTE(ERI, 19))),
+        FMU_ROUTING(FMU_ROUTE(CRI, 18), FMU_ROUTE(ERI, 19))),
 
     [SI0_FMU_COUNT] = { 0 },
+};
+
+static const struct mod_fmu_interrupt_config fmu_interrupts[] = {
+    {
+        .irq = CL0_FMU_CRITICAL,
+        .signal_type = MOD_FMU_OUTPUT_CRI,
+    },
+    {
+        .irq = CL0_FMU_NON_CRITICAL,
+        .signal_type = MOD_FMU_OUTPUT_FHI,
+    },
 };
 
 struct fwk_module_config config_fmu = {
     .data =
         &(struct mod_fmu_config){
-            .irq_critical = CL0_FMU_CRITICAL,
-            .irq_non_critical = CL0_FMU_NON_CRITICAL,
+            .interrupts = fmu_interrupts,
+            .interrupt_count = FWK_ARRAY_SIZE(fmu_interrupts),
             .timer_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_TIMER, 0),
         },
     .elements = FWK_MODULE_STATIC_ELEMENTS_PTR(fmu_devices),

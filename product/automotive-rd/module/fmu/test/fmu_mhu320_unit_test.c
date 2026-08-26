@@ -18,6 +18,7 @@
 #include UNIT_TEST_SRC
 
 #include <control/internal/fmu_control_driver.h>
+
 #include <mod_fmu.h>
 
 extern const struct fmu_control_driver fmu_mhu320_control_driver;
@@ -34,9 +35,7 @@ static struct mod_fmu_dev_config fmu_config = {
     .hardware = &fmu_hardware,
 };
 
-int fmu_wait_for_transaction(
-    volatile uint32_t *status,
-    const char *device_name)
+int fmu_wait_for_transaction(volatile uint32_t *status, const char *device_name)
 {
     return FWK_SUCCESS;
 }
@@ -63,23 +62,15 @@ void test_fmu_mhu320_inject_and_configure(void)
 
     status = fmu_mhu320_control_driver.inject(&fmu_config, &fault);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
-    TEST_ASSERT_EQUAL_HEX32(
-        0x20000100,
-        registers->smerr);
+    TEST_ASSERT_EQUAL_HEX32(0x20000100, registers->smerr);
 
-    status =
-        fmu_mhu320_control_driver.set_enabled(&fmu_config, &fault, true);
+    status = fmu_mhu320_control_driver.set_enabled(&fmu_config, &fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
-    TEST_ASSERT_EQUAL_HEX32(
-        0x20000101,
-        registers->smen);
+    TEST_ASSERT_EQUAL_HEX32(0x20000101, registers->smen);
 
-    status =
-        fmu_mhu320_control_driver.set_critical(&fmu_config, &fault, true);
+    status = fmu_mhu320_control_driver.set_critical(&fmu_config, &fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
-    TEST_ASSERT_EQUAL_HEX32(
-        0x20000101,
-        registers->smcr);
+    TEST_ASSERT_EQUAL_HEX32(0x20000101, registers->smcr);
 }
 
 void test_fmu_mhu320_fault_peek_and_ack(void)

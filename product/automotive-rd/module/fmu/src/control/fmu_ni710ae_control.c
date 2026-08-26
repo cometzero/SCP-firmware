@@ -22,15 +22,15 @@
 #define NI710AE_MAX_DISCOVERY_ENTRIES NI710AE_FMU_ERROR_RECORD_COUNT
 #define NI710AE_FMU_NUM_MECHANISMS    18U
 
-#define FMU_ERR_MISCO_NODE_TYPE_MASK  FWK_GEN_MASK(15, 0)
-#define FMU_ERR_MISCO_NODE_TYPE_SHIFT 0
-#define FMU_ERR_MISCO_NODE_ID_MASK    FWK_GEN_MASK(31, 16)
-#define FMU_ERR_MISCO_NODE_ID_SHIFT   16
-#define FMU_ERR_MISCO_NODE_CD_ID_MASK FWK_GEN_MASK_64(41, 32)
+#define FMU_ERR_MISCO_NODE_TYPE_MASK   FWK_GEN_MASK(15, 0)
+#define FMU_ERR_MISCO_NODE_TYPE_SHIFT  0
+#define FMU_ERR_MISCO_NODE_ID_MASK     FWK_GEN_MASK(31, 16)
+#define FMU_ERR_MISCO_NODE_ID_SHIFT    16
+#define FMU_ERR_MISCO_NODE_CD_ID_MASK  FWK_GEN_MASK_64(41, 32)
 #define FMU_ERR_MISCO_NODE_CD_ID_SHIFT 32
-#define FMU_ERR_MISCO_NODE_PD_ID_MASK FWK_GEN_MASK_64(51, 42)
+#define FMU_ERR_MISCO_NODE_PD_ID_MASK  FWK_GEN_MASK_64(51, 42)
 #define FMU_ERR_MISCO_NODE_PD_ID_SHIFT 42
-#define FMU_ERR_MISCO_NODE_VD_ID_MASK FWK_GEN_MASK_64(61, 52)
+#define FMU_ERR_MISCO_NODE_VD_ID_MASK  FWK_GEN_MASK_64(61, 52)
 #define FMU_ERR_MISCO_NODE_VD_ID_SHIFT 52
 
 #define FMU_ENABLE_CRITICAL 0x3BFFF
@@ -162,9 +162,8 @@ static int ni710ae_set_enabled(
 
     registers = (volatile struct ni710ae_fmu_reg *)config->hardware->base;
     registers->key = NI710AE_FMU_KEY_UNLOCK;
-    registers->smen = enabled ?
-        (1U << NI710AE_FMU_NUM_MECHANISMS) - 1U :
-        NI710AE_FMU_DISABLE;
+    registers->smen =
+        enabled ? (1U << NI710AE_FMU_NUM_MECHANISMS) - 1U : NI710AE_FMU_DISABLE;
 
     return FWK_SUCCESS;
 }
@@ -182,9 +181,8 @@ static int ni710ae_set_critical(
 
     registers = (volatile struct ni710ae_fmu_reg *)config->hardware->base;
     registers->key = NI710AE_FMU_KEY_UNLOCK;
-    registers->smen = critical ?
-        FMU_ENABLE_CRITICAL :
-        (1U << NI710AE_FMU_NUM_MECHANISMS) - 1U;
+    registers->smen = critical ? FMU_ENABLE_CRITICAL :
+                                 (1U << NI710AE_FMU_NUM_MECHANISMS) - 1U;
 
     return FWK_SUCCESS;
 }

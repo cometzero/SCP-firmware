@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -350,7 +350,7 @@ static int ssu_process_notification(
     fwk_assert(fwk_id_is_type(event->target_id, FWK_ID_TYPE_ELEMENT));
     if (fwk_id_is_equal(event->id, mod_fmu_notification_id_fault)) {
         params = (struct mod_fmu_fault_notification_params *)event->params;
-        if (params->critical) {
+        if (params->signal_type == MOD_FMU_OUTPUT_CRI) {
             ssu_get_sys_status(event->target_id, &state);
             if (state == MOD_SSU_SAFETY_STATUS_ERRC) {
                 FWK_LOG_CRIT(MOD_NAME

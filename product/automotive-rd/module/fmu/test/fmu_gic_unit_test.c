@@ -18,6 +18,7 @@
 #include UNIT_TEST_SRC
 
 #include <control/internal/fmu_control_driver.h>
+
 #include <mod_fmu.h>
 
 extern const struct fmu_control_driver fmu_gic_control_driver;
@@ -34,9 +35,7 @@ struct mod_fmu_dev_config fmu_config = {
     .hardware = &fmu_hardware,
 };
 
-int fmu_wait_for_transaction(
-    volatile uint32_t *status,
-    const char *device_name)
+int fmu_wait_for_transaction(volatile uint32_t *status, const char *device_name)
 {
     return FWK_SUCCESS;
 }

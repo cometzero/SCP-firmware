@@ -37,25 +37,6 @@ struct mod_fmu_fault {
     /*! Safety mechanism index, the possible values of which are FMU-specific */
     uint8_t sm_idx;
 };
-/*!
- * \brief Parameters of an FMU module event.
- */
-struct mod_fmu_fault_notification_params {
-    /*! Criticality */
-    bool critical;
-
-    /*! Fault details */
-    struct mod_fmu_fault fault;
-};
-
-/*!
- * \brief FMU module configuration
- */
-struct mod_fmu_config {
-    uint32_t irq_critical;
-    uint32_t irq_non_critical;
-    fwk_id_t timer_id;
-};
 
 /*!
  * \brief FMU fault output types.
@@ -76,6 +57,42 @@ enum mod_fmu_output_type {
 };
 
 /*!
+ * \brief Parameters of an FMU module event.
+ */
+struct mod_fmu_fault_notification_params {
+    /*! Fault output signal asserted by the reporting FMU */
+    enum mod_fmu_output_type signal_type;
+
+    /*! Fault details */
+    struct mod_fmu_fault fault;
+};
+
+/*!
+ * \brief Configuration of an interrupt entering the root FMU.
+ */
+struct mod_fmu_interrupt_config {
+    /*! Platform interrupt number */
+    uint32_t irq;
+
+    /*! FMU output signal represented by the interrupt */
+    enum mod_fmu_output_type signal_type;
+};
+
+/*!
+ * \brief FMU module configuration.
+ */
+struct mod_fmu_config {
+    /*! Interrupts connected to the root FMU */
+    const struct mod_fmu_interrupt_config *interrupts;
+
+    /*! Number of root interrupt configurations */
+    size_t interrupt_count;
+
+    /*! Timer used for FMU register transactions */
+    fwk_id_t timer_id;
+};
+
+/*!
  * \brief Route from a device fault output to an input node in its parent FMU.
  */
 struct mod_fmu_output_route {
@@ -84,7 +101,6 @@ struct mod_fmu_output_route {
 
     /*! Parent FMU node to which the output is connected */
     uint32_t parent_node_idx;
-
 };
 
 /*!
@@ -153,7 +169,6 @@ enum mod_fmu_notification_idx {
     MOD_FMU_NOTIFICATION_IDX_COUNT
 };
 
-
 struct mod_fmu_impl_api {
     /*! Discover the next reported fault (required)
      *
@@ -184,7 +199,6 @@ struct mod_fmu_impl_api {
         struct mod_fmu_fault *fault,
         unsigned int node_idx);
 };
-
 
 /*!
  * \brief Wait for an FMU register transaction to complete.

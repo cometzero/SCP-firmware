@@ -20,7 +20,7 @@
 #include <fwk_status.h>
 #include <fwk_time.h>
 
-#define MOD_NAME                    "[FMU] "
+#define MOD_NAME                     "[FMU] "
 #define FMU_ROOT_IDX                 (0)
 #define FMU_MAX_TREE_DEPTH           (4)
 #define FMU_STATUS_BUSY_MASK         FWK_BIT(0)
@@ -36,12 +36,14 @@ static struct {
     const struct mod_timer_api *timer_api;
 } ctx;
 
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_FVP)
 /*!
  * \brief Structure to store a discovered fault entry
  */
 struct fmu_fault_path_entry {
     uint32_t device_idx;
     uint32_t node_idx;
+    enum mod_fmu_output_type signal_type;
 };
 struct fmu_fault_path {
     struct fmu_fault_path_entry entries[FMU_MAX_TREE_DEPTH];
@@ -49,12 +51,13 @@ struct fmu_fault_path {
 };
 struct fmu_fault_report {
     struct mod_fmu_fault fault;
-    bool critical;
+    enum mod_fmu_output_type signal_type;
 };
 
 static unsigned int find_next_fmu(
     unsigned int device_idx,
-    unsigned int node_idx)
+    unsigned int node_idx,
+    enum mod_fmu_output_type *signal_type)
 {
     unsigned int idx;
     size_t output_idx;
@@ -75,6 +78,8 @@ static unsigned int find_next_fmu(
              output_idx++) {
             if (device_config->routing->output_routes[output_idx]
                     .parent_node_idx == node_idx) {
+                *signal_type =
+                    device_config->routing->output_routes[output_idx].type;
                 return idx;
             }
         }
@@ -85,17 +90,17 @@ static unsigned int find_next_fmu(
 
 static int discover_fault_path(
     struct fmu_fault_path *path,
+    enum mod_fmu_output_type root_signal_type,
     bool *fault_found)
 {
     const struct mod_fmu_dev_config *cfg;
     int32_t (*peek_funct)(
-        const struct mod_fmu_dev_config *,
-        unsigned int *,
-        bool *);
+        const struct mod_fmu_dev_config *, unsigned int *, bool *);
     bool fault_pending;
     int status;
     unsigned int device_idx = FMU_ROOT_IDX;
     unsigned int node_idx;
+    enum mod_fmu_output_type signal_type = root_signal_type;
 
     fwk_assert(path != NULL);
     fwk_assert(fault_found != NULL);
@@ -128,10 +133,11 @@ static int discover_fault_path(
         path->entries[path->length++] = (struct fmu_fault_path_entry){
             .device_idx = device_idx,
             .node_idx = node_idx,
+            .signal_type = signal_type,
         };
 
         /* Get next device */
-        device_idx = find_next_fmu(device_idx, node_idx);
+        device_idx = find_next_fmu(device_idx, node_idx, &signal_type);
     }
 
     *fault_found = path->length != 0;
@@ -167,7 +173,7 @@ static int acknowledge_fault_path(
     return FWK_SUCCESS;
 }
 
-#ifdef BUILD_HAS_NOTIFICATION
+#    ifdef BUILD_HAS_NOTIFICATION
 static void capture_ras_snapshot(
     struct mod_fmu_fault_notification_params *params)
 {
@@ -204,7 +210,7 @@ static void send_fault_notification(const struct fmu_fault_report *report)
     fwk_assert(report != NULL);
 
     params = (struct mod_fmu_fault_notification_params *)event.params;
-    params->critical = report->critical;
+    params->signal_type = report->signal_type;
     params->fault = report->fault;
 
     capture_ras_snapshot(params);
@@ -214,30 +220,36 @@ static void send_fault_notification(const struct fmu_fault_report *report)
         fwk_trap();
     }
 }
-#endif
+#    endif
 
 static void report_fault(const struct fmu_fault_report *report)
 {
+#    if FWK_LOG_LEVEL <= FWK_LOG_LEVEL_INFO
+    static const char *const signal_names[MOD_FMU_OUTPUT_TYPE_COUNT] = {
+        [MOD_FMU_OUTPUT_CRI] = "CRI",
+        [MOD_FMU_OUTPUT_FHI] = "FHI",
+        [MOD_FMU_OUTPUT_ERI] = "ERI",
+    };
+#    endif
+
     FWK_LOG_INFO(
         MOD_NAME "%s fault received: Device: 0x%x, Node 0x%x, SM 0x%x",
-        report->critical ? "Critical" : "Non-critical",
+        signal_names[report->signal_type],
         report->fault.device_idx,
         report->fault.node_idx,
         report->fault.sm_idx);
 
-#ifdef BUILD_HAS_NOTIFICATION
+#    ifdef BUILD_HAS_NOTIFICATION
     send_fault_notification(report);
-#endif
+#    endif
 }
 
 static int process_next_fault(
-    bool critical,
+    enum mod_fmu_output_type root_signal_type,
     bool *fault_processed)
 {
     struct fmu_fault_path path = { 0 };
-    struct fmu_fault_report report = {
-        .critical = critical,
-    };
+    struct fmu_fault_report report = { 0 };
 
     bool fault_found;
     int status;
@@ -245,13 +257,15 @@ static int process_next_fault(
     fwk_assert(fault_processed != NULL);
     *fault_processed = false;
 
-    status = discover_fault_path(&path, &fault_found);
+    status = discover_fault_path(&path, root_signal_type, &fault_found);
     if (status != FWK_SUCCESS) {
         return status;
     }
     if (!fault_found) {
         return FWK_SUCCESS;
     }
+
+    report.signal_type = path.entries[path.length - 1].signal_type;
 
     status = acknowledge_fault_path(&path, &report.fault);
     if (status != FWK_SUCCESS) {
@@ -266,7 +280,7 @@ static int process_next_fault(
 /*
  * Common interrupt handler
  */
-static void fmu_isr(bool critical)
+static void fmu_isr(enum mod_fmu_output_type signal_type)
 {
     bool fault_processed;
     int status;
@@ -274,7 +288,7 @@ static void fmu_isr(bool critical)
 
     /* Discover all active fault records */
     for (i = 0;; i++) {
-        status = process_next_fault(critical, &fault_processed);
+        status = process_next_fault(signal_type, &fault_processed);
         if (status != FWK_SUCCESS) {
             FWK_LOG_ERR(MOD_NAME "Fault processing failed: %d", status);
             return;
@@ -289,21 +303,24 @@ static void fmu_isr(bool critical)
     }
 }
 
-/*
- * Critical fault ISR
- */
-static void fmu_isr_critical(void)
+/* CRI fault ISR */
+static void fmu_isr_cri(void)
 {
-    fmu_isr(true);
+    fmu_isr(MOD_FMU_OUTPUT_CRI);
 }
 
-/*
- * Non-critical fault ISR
- */
-static void fmu_isr_non_critical(void)
+/* FHI fault ISR */
+static void fmu_isr_fhi(void)
 {
-    fmu_isr(false);
+    fmu_isr(MOD_FMU_OUTPUT_FHI);
 }
+
+/* ERI fault ISR */
+static void fmu_isr_eri(void)
+{
+    fmu_isr(MOD_FMU_OUTPUT_ERI);
+}
+#endif
 
 /*
  * Framework Handlers
@@ -342,32 +359,40 @@ static int fmu_device_init(
 static int fmu_start(fwk_id_t id)
 {
 #if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_FVP)
+    static void (*const interrupt_handlers[MOD_FMU_OUTPUT_TYPE_COUNT])(void) = {
+        [MOD_FMU_OUTPUT_CRI] = fmu_isr_cri,
+        [MOD_FMU_OUTPUT_FHI] = fmu_isr_fhi,
+        [MOD_FMU_OUTPUT_ERI] = fmu_isr_eri,
+    };
     int status;
+    size_t interrupt_idx;
     const struct mod_fmu_config *config = fwk_module_get_data(id);
 
     if (!fwk_id_is_type(id, FWK_ID_TYPE_MODULE)) {
         return FWK_SUCCESS;
     }
 
-    status = fwk_interrupt_set_isr(config->irq_critical, &fmu_isr_critical);
-    if (status != FWK_SUCCESS) {
-        return status;
+    for (interrupt_idx = 0; interrupt_idx < config->interrupt_count;
+         interrupt_idx++) {
+        if (config->interrupts[interrupt_idx].signal_type >=
+            MOD_FMU_OUTPUT_TYPE_COUNT) {
+            return FWK_E_PARAM;
+        }
+
+        status = fwk_interrupt_set_isr(
+            config->interrupts[interrupt_idx].irq,
+            interrupt_handlers[config->interrupts[interrupt_idx].signal_type]);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
     }
 
-    status =
-        fwk_interrupt_set_isr(config->irq_non_critical, &fmu_isr_non_critical);
-    if (status != FWK_SUCCESS) {
-        return status;
-    }
-
-    status = fwk_interrupt_enable(config->irq_critical);
-    if (status != FWK_SUCCESS) {
-        return status;
-    }
-
-    status = fwk_interrupt_enable(config->irq_non_critical);
-    if (status != FWK_SUCCESS) {
-        return status;
+    for (interrupt_idx = 0; interrupt_idx < config->interrupt_count;
+         interrupt_idx++) {
+        status = fwk_interrupt_enable(config->interrupts[interrupt_idx].irq);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
     }
 #else
     FWK_LOG_WARN(MOD_NAME
@@ -400,7 +425,6 @@ static int fmu_bind(fwk_id_t id, unsigned int round)
         &ctx.ras_api);
 }
 
-
 static bool transaction_complete(void *data)
 {
     const volatile uint32_t *const status = data;
@@ -408,18 +432,13 @@ static bool transaction_complete(void *data)
     return (*status & FMU_STATUS_BUSY_MASK) == 0;
 }
 
-int fmu_wait_for_transaction(
-    volatile uint32_t *status,
-    const char *device_name)
+int fmu_wait_for_transaction(volatile uint32_t *status, const char *device_name)
 {
     int wait_status;
     uint32_t value;
 
     wait_status = ctx.timer_api->wait(
-        ctx.timer_id,
-        FWK_MS(100),
-        transaction_complete,
-        (void *)status);
+        ctx.timer_id, FWK_MS(100), transaction_complete, (void *)status);
     if (wait_status != FWK_SUCCESS) {
         FWK_LOG_ERR(MOD_NAME "%s transaction timed out", device_name);
         return wait_status;
