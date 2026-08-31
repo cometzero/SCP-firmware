@@ -40,6 +40,9 @@ enum cmn_cyprus_idx {
     MOD_CMN_CYPRUS_IDX_CLUSTER_UTILITY,
     MOD_CMN_CYPRUS_IDX_MEMORY_CONTROLLER,
     MOD_CMN_CYPRUS_IDX_IO_BLOCK_0,
+    MOD_CMN_CYPRUS_IDX_PCIE4_ECAM,
+    MOD_CMN_CYPRUS_IDX_PCIE4_MMIO_LOW,
+    MOD_CMN_CYPRUS_IDX_PCIE4_MMIO_HIGH,
     MOD_CMN_CYPRUS_IDX_CFG1_COUNT, /* End of Cfg1 config */
     MOD_CMN_CYPRUS_IDX_VISION_COMPLEX = MOD_CMN_CYPRUS_IDX_CFG1_COUNT,
     MOD_CMN_CYPRUS_IDX_COUNT,
@@ -124,6 +127,24 @@ static const struct mod_cmn_cyprus_mem_region_map mmap[MOD_CMN_CYPRUS_IDX_COUNT]
          */
         .base = UINT64_C(0x01C0000000),
         .size = UINT64_C(128) * FWK_MIB,
+        .type = MOD_CMN_CYPRUS_MEM_REGION_TYPE_IO,
+        .node_id = NODE_ID_HNP1,
+    },
+    [MOD_CMN_CYPRUS_IDX_PCIE4_ECAM] = {
+        .base = UINT64_C(0x10040000000),
+        .size = UINT64_C(256) * FWK_MIB,
+        .type = MOD_CMN_CYPRUS_MEM_REGION_TYPE_IO,
+        .node_id = NODE_ID_HNP1,
+    },
+    [MOD_CMN_CYPRUS_IDX_PCIE4_MMIO_LOW] = {
+        .base = UINT64_C(0x60000000),
+        .size = UINT64_C(512) * FWK_MIB,
+        .type = MOD_CMN_CYPRUS_MEM_REGION_TYPE_IO,
+        .node_id = NODE_ID_HNP1,
+    },
+    [MOD_CMN_CYPRUS_IDX_PCIE4_MMIO_HIGH] = {
+        .base = UINT64_C(0x10160000000),
+        .size = UINT64_C(512) * FWK_MIB,
         .type = MOD_CMN_CYPRUS_MEM_REGION_TYPE_IO,
         .node_id = NODE_ID_HNP1,
     },
