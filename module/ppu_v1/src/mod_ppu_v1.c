@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2015-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2015-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -1109,6 +1109,8 @@ static int ppu_v1_pd_init(fwk_id_t pd_id, unsigned int unused, const void *data)
     struct ppu_v1_pd_ctx **core_pd_ctx_table;
     struct ppu_v1_cluster_pd_ctx *cluster_pd_ctx;
 
+    int status = FWK_SUCCESS;
+
     if (config->pd_type >= MOD_PD_TYPE_COUNT) {
         return FWK_E_DATA;
     }
@@ -1143,61 +1145,101 @@ static int ppu_v1_pd_init(fwk_id_t pd_id, unsigned int unused, const void *data)
                                     (uintptr_t)pd_ctx);
     }
 
-    if (config->pd_type == MOD_PD_TYPE_CLUSTER) {
-        /*
-         * Ensure the size of the core context table is set before allocating
-         * the size for data
-         */
-        pd_ctx->data = fwk_mm_calloc(1, sizeof(struct ppu_v1_cluster_pd_ctx));
+    do {
+        if (config->pd_type == MOD_PD_TYPE_CLUSTER) {
+            /*
+             * Ensure the size of the core context table is set before
+             * allocating the size for data
+             */
+            pd_ctx->data =
+                fwk_mm_calloc(1, sizeof(struct ppu_v1_cluster_pd_ctx));
 
-        core_pd_ctx_table = (struct ppu_v1_pd_ctx **)fwk_mm_calloc(
-            ppu_v1_ctx.max_num_cores_per_cluster,
-            sizeof(struct ppu_v1_pd_ctx *));
-        cluster_pd_ctx = (struct ppu_v1_cluster_pd_ctx *)pd_ctx->data;
-        cluster_pd_ctx->core_pd_ctx_table = core_pd_ctx_table;
-    }
+            if (pd_ctx->data == NULL) {
+                status = FWK_E_NOMEM;
+                break;
+            }
+
+            core_pd_ctx_table = (struct ppu_v1_pd_ctx **)fwk_mm_calloc(
+                ppu_v1_ctx.max_num_cores_per_cluster,
+                sizeof(struct ppu_v1_pd_ctx *));
+
+            if (core_pd_ctx_table == NULL) {
+                status = FWK_E_NOMEM;
+                break;
+            }
+
+            cluster_pd_ctx = (struct ppu_v1_cluster_pd_ctx *)pd_ctx->data;
+            cluster_pd_ctx->core_pd_ctx_table = core_pd_ctx_table;
+        }
 #ifdef BUILD_HAS_MOD_TIMER
-    if (config->timer_config == NULL) {
-        pd_ctx->timer_ctx = NULL;
-    } else {
-        pd_ctx->timer_ctx = fwk_mm_calloc(1, sizeof(struct ppu_v1_timer_ctx));
-        if (pd_ctx->timer_ctx == NULL) {
-            return FWK_E_NOMEM;
+        if (config->timer_config == NULL) {
+            pd_ctx->timer_ctx = NULL;
+        } else {
+            pd_ctx->timer_ctx =
+                fwk_mm_calloc(1, sizeof(struct ppu_v1_timer_ctx));
+            if (pd_ctx->timer_ctx == NULL) {
+                status = FWK_E_NOMEM;
+                break;
+            }
+            /* Check for valid timeout value if timer ID is specified */
+            if (config->timer_config->set_state_timeout_us == 0) {
+                status = FWK_E_PARAM;
+                break;
+            }
+            /* Save the timer ID to pd context */
+            pd_ctx->timer_ctx->timer_id = config->timer_config->timer_id;
+            pd_ctx->timer_ctx->delay_us =
+                config->timer_config->set_state_timeout_us;
         }
-        /* Check for valid timeout value if timer ID is specified */
-        if (config->timer_config->set_state_timeout_us == 0) {
-            return FWK_E_PARAM;
-        }
-        /* Save the timer ID to pd context */
-        pd_ctx->timer_ctx->timer_id = config->timer_config->timer_id;
-        pd_ctx->timer_ctx->delay_us =
-            config->timer_config->set_state_timeout_us;
-    }
 
-    if (fwk_optional_id_is_defined(config->alarm_id)) {
-        if (config->alarm_delay == 0) {
-            return FWK_E_SUPPORT;
+        if (fwk_optional_id_is_defined(config->alarm_id)) {
+            if (config->alarm_delay == 0) {
+                status = FWK_E_SUPPORT;
+                break;
+            }
         }
-    }
 #else
-    pd_ctx->timer_ctx = NULL;
+        pd_ctx->timer_ctx = NULL;
 #endif
-    if (config->default_power_on) {
-        switch (config->pd_type) {
-        case MOD_PD_TYPE_DEVICE:
-            /* Fall through */
-        case MOD_PD_TYPE_DEVICE_DEBUG:
-            /* Fall through */
-        case MOD_PD_TYPE_SYSTEM:
-            ppu_v1_init(&pd_ctx->ppu);
-            return ppu_v1_set_power_mode(&pd_ctx->ppu, PPU_V1_MODE_ON, NULL);
+        if (config->default_power_on) {
+            switch (config->pd_type) {
+            case MOD_PD_TYPE_DEVICE:
+                /* Fall through */
+            case MOD_PD_TYPE_DEVICE_DEBUG:
+                /* Fall through */
+            case MOD_PD_TYPE_SYSTEM:
+                ppu_v1_init(&pd_ctx->ppu);
+                status =
+                    ppu_v1_set_power_mode(&pd_ctx->ppu, PPU_V1_MODE_ON, NULL);
+                break;
 
-        default:
-            fwk_unexpected();
-            return FWK_E_SUPPORT;
+            default:
+                fwk_unexpected();
+                status = FWK_E_SUPPORT;
+                break;
+            }
+        }
+    } while (false);
+
+    if (status != FWK_SUCCESS) {
+        if (pd_ctx->timer_ctx != NULL) {
+            fwk_mm_free(pd_ctx->timer_ctx);
+            pd_ctx->timer_ctx = NULL;
+        }
+
+        if (pd_ctx->data != NULL) {
+            cluster_pd_ctx = (struct ppu_v1_cluster_pd_ctx *)pd_ctx->data;
+            if (cluster_pd_ctx->core_pd_ctx_table != NULL) {
+                fwk_mm_free(cluster_pd_ctx->core_pd_ctx_table);
+                cluster_pd_ctx->core_pd_ctx_table = NULL;
+            }
+
+            fwk_mm_free(pd_ctx->data);
+            pd_ctx->data = NULL;
         }
     }
-    return FWK_SUCCESS;
+
+    return status;
 }
 
 static int ppu_v1_post_init(fwk_id_t module_id)
