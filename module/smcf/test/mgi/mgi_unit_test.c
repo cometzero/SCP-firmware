@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2023-2024, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2023-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -19,8 +19,8 @@ struct smcf_mgi_reg fake_smcf_mgi_reg = {
     .GRP_ID = MGI_GRP_ID,
     /* Set monitor 0,5,9
      status to enabled */
-    .MON_STAT = (1 << MGI_MON_IDX_MON0) | (1 << MGI_MON_IDX_MON5) |
-        (1 << MGI_MON_IDX_MON9),
+    .MON_STAT = (UINT32_C(1) << MGI_MON_IDX_MON0) |
+        (UINT32_C(1) << MGI_MON_IDX_MON5) | (UINT32_C(1) << MGI_MON_IDX_MON9),
 
     .FEAT1 = (MGI_FEAT1_NUM_OF_REG) |
         (MGI_FEAT1_NUM_OF_BITS << SMCF_MGI_FEAT1_MODE_LEN_POS),
@@ -396,7 +396,7 @@ void utest_mgi_set_sample_period()
     uint32_t *ptr_set_const_reg;
 
     ptr_set_const_reg = (uint32_t *)&fake_smcf_mgi_reg.FEAT0;
-    *ptr_set_const_reg |= (1 << SMCF_MGI_FEAT0_PER_TIMER_POS);
+    *ptr_set_const_reg |= (UINT32_C(1) << SMCF_MGI_FEAT0_PER_TIMER_POS);
 
     status = mgi_set_sample_period(&fake_smcf_mgi_reg, 32);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
@@ -408,7 +408,7 @@ void utest_mgi_set_sample_period_not_supported()
     uint32_t *ptr_set_const_reg;
 
     ptr_set_const_reg = (uint32_t *)&fake_smcf_mgi_reg.FEAT1;
-    *ptr_set_const_reg &= ~(1 << SMCF_MGI_FEAT0_PER_TIMER_POS);
+    *ptr_set_const_reg &= ~(UINT32_C(1) << SMCF_MGI_FEAT0_PER_TIMER_POS);
 
     status = mgi_set_sample_period(&fake_smcf_mgi_reg, 32);
     TEST_ASSERT_EQUAL(FWK_E_SUPPORT, status);
@@ -421,8 +421,8 @@ void utest_mgi_get_sample_delay_max()
 
     /* Set MGI_SMP_DLY_LEN = 4 => max delay = 15 */
     ptr_set_const_reg = (uint32_t *)&fake_smcf_mgi_reg.FEAT1;
-    *ptr_set_const_reg |=
-        (4 << SMCF_MGI_FEAT1_SMP_DLY_LEN_POS) & SMCF_MGI_FEAT1_SMP_DLY_LEN;
+    *ptr_set_const_reg |= (UINT32_C(4) << SMCF_MGI_FEAT1_SMP_DLY_LEN_POS) &
+        SMCF_MGI_FEAT1_SMP_DLY_LEN;
 
     max_delay = mgi_get_sample_delay_max(&fake_smcf_mgi_reg);
     TEST_ASSERT_EQUAL(max_delay, 15);
@@ -435,8 +435,8 @@ void utest_mgi_set_sample_delay()
 
     /* Set MGI_SMP_DLY_LEN = 4 bits => max delay = 15 */
     ptr_set_const_reg = (uint32_t *)&fake_smcf_mgi_reg.FEAT1;
-    *ptr_set_const_reg |=
-        (4 << SMCF_MGI_FEAT1_SMP_DLY_LEN_POS) & SMCF_MGI_FEAT1_SMP_DLY_LEN;
+    *ptr_set_const_reg |= (UINT32_C(4) << SMCF_MGI_FEAT1_SMP_DLY_LEN_POS) &
+        SMCF_MGI_FEAT1_SMP_DLY_LEN;
 
     /* try setting delay as 8 */
     status = mgi_set_sample_delay(&fake_smcf_mgi_reg, 8);
@@ -458,7 +458,7 @@ void utest_mgi_dma(void)
 
     ptr_set_const_reg = (uint32_t *)&fake_smcf_mgi_reg.FEAT0;
 
-    *ptr_set_const_reg |= (1 << SMCF_MGI_FEAT0_DMA_IF_POS);
+    *ptr_set_const_reg |= (UINT32_C(1) << SMCF_MGI_FEAT0_DMA_IF_POS);
 
     supported = mgi_is_dma_supported(&fake_smcf_mgi_reg);
     TEST_ASSERT_TRUE(supported);
@@ -471,7 +471,7 @@ void utest_mgi_is_set_data_address_supported(void)
 
     ptr_set_const_reg = (uint32_t *)&fake_smcf_mgi_reg.DATA_INFO;
 
-    *ptr_set_const_reg |= (1 << SMCF_DATA_INFO_ALT_ADDR_POS);
+    *ptr_set_const_reg |= (UINT32_C(1) << SMCF_DATA_INFO_ALT_ADDR_POS);
 
     supported = scmf_is_set_data_address_supported(&fake_smcf_mgi_reg);
     TEST_ASSERT_TRUE(supported);
@@ -496,7 +496,7 @@ void utest_mgi_is_data_packed(void)
     bool packed;
 
     ptr_set_const_reg = (uint32_t *)&fake_smcf_mgi_reg.DATA_INFO;
-    *ptr_set_const_reg |= (1 << SMCF_DATA_INFO_PACKED_POS);
+    *ptr_set_const_reg |= (UINT32_C(1) << SMCF_DATA_INFO_PACKED_POS);
 
     packed = mgi_is_data_packed(&fake_smcf_mgi_reg);
     TEST_ASSERT_TRUE(packed);
@@ -520,7 +520,7 @@ void utest_mgi_enable_dma(void)
     uint32_t *ptr_set_const_reg;
     ptr_set_const_reg = (uint32_t *)&fake_smcf_mgi_reg.FEAT0;
 
-    *ptr_set_const_reg = (1 << SMCF_MGI_FEAT0_DMA_IF_POS);
+    *ptr_set_const_reg = (UINT32_C(1) << SMCF_MGI_FEAT0_DMA_IF_POS);
 
     status = mgi_enable_dma(&fake_smcf_mgi_reg);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
@@ -542,12 +542,12 @@ void utest_mgi_enable_dma_reg_value_correct(void)
     uint32_t *ptr_set_const_reg;
     ptr_set_const_reg = (uint32_t *)&fake_smcf_mgi_reg.FEAT0;
 
-    *ptr_set_const_reg = (1 << SMCF_MGI_FEAT0_DMA_IF_POS);
+    *ptr_set_const_reg = (UINT32_C(1) << SMCF_MGI_FEAT0_DMA_IF_POS);
 
     mgi_enable_dma(&fake_smcf_mgi_reg);
 
     TEST_ASSERT_BITS_HIGH(
-        (1 << SMCF_MGI_WREN_DMA_IF_POS), fake_smcf_mgi_reg.WREN);
+        (UINT32_C(1) << SMCF_MGI_WREN_DMA_IF_POS), fake_smcf_mgi_reg.WREN);
 }
 
 void utest_mgi_set_dma_address_not_supported(void)
@@ -571,7 +571,7 @@ void utest_mgi_set_dma_address_supported(void)
     ptr_set_const_reg = (uint32_t *)&fake_smcf_mgi_reg.FEAT0;
 
     /* Set dma to supported */
-    *ptr_set_const_reg = (1 << SMCF_MGI_FEAT0_DMA_IF_POS);
+    *ptr_set_const_reg = (UINT32_C(1) << SMCF_MGI_FEAT0_DMA_IF_POS);
 
     status = mgi_set_dma_data_address(&fake_smcf_mgi_reg, address);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
@@ -586,7 +586,7 @@ void utest_mgi_set_dma_address_not_aligned(void)
     ptr_set_const_reg = (uint32_t *)&fake_smcf_mgi_reg.FEAT0;
 
     /* Set dma to supported */
-    *ptr_set_const_reg = (1 << SMCF_MGI_FEAT0_DMA_IF_POS);
+    *ptr_set_const_reg = (UINT32_C(1) << SMCF_MGI_FEAT0_DMA_IF_POS);
 
     status = mgi_set_dma_data_address(&fake_smcf_mgi_reg, not_32_bit_address);
     TEST_ASSERT_EQUAL(FWK_E_ALIGN, status);
@@ -600,7 +600,7 @@ void utest_mgi_set_dma_address_value(void)
     ptr_set_const_reg = (uint32_t *)&fake_smcf_mgi_reg.FEAT0;
 
     /* Set dma to supported */
-    *ptr_set_const_reg = (1 << SMCF_MGI_FEAT0_DMA_IF_POS);
+    *ptr_set_const_reg = (UINT32_C(1) << SMCF_MGI_FEAT0_DMA_IF_POS);
 
     status = mgi_set_dma_data_address(&fake_smcf_mgi_reg, address);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
@@ -651,7 +651,7 @@ void utest_mgi_is_tag_supported_yes(void)
 {
     bool supported = false;
     struct smcf_mgi_reg mgi = {
-        .FEAT0 = 1 << 25,
+        .FEAT0 = UINT32_C(1) << 25,
     };
 
     supported = mgi_is_tag_supported(&mgi);
@@ -706,7 +706,7 @@ void utest_mgi_enable_tag_id_write_to_ram(void)
 
     mgi_enable_tag_id_write_to_ram(&mgi);
 
-    TEST_ASSERT_BITS_HIGH(1 << 11, mgi.WRCFG);
+    TEST_ASSERT_BITS_HIGH(UINT32_C(1) << 11, mgi.WRCFG);
 }
 
 void utest_mgi_enable_count_id_write_to_ram(void)
@@ -717,7 +717,7 @@ void utest_mgi_enable_count_id_write_to_ram(void)
 
     mgi_enable_count_id_write_to_ram(&mgi);
 
-    TEST_ASSERT_BITS_HIGH(1 << 10, mgi.WRCFG);
+    TEST_ASSERT_BITS_HIGH(UINT32_C(1) << 10, mgi.WRCFG);
 }
 
 void utest_mgi_enable_valid_bits_write_to_ram(void)
@@ -728,7 +728,7 @@ void utest_mgi_enable_valid_bits_write_to_ram(void)
 
     mgi_enable_valid_bits_write_to_ram(&mgi);
 
-    TEST_ASSERT_BITS_HIGH(1 << 9, mgi.WRCFG);
+    TEST_ASSERT_BITS_HIGH(UINT32_C(1) << 9, mgi.WRCFG);
 }
 
 void utest_mgi_enable_group_id_write_to_ram(void)
@@ -739,7 +739,7 @@ void utest_mgi_enable_group_id_write_to_ram(void)
 
     mgi_enable_group_id_write_to_ram(&mgi);
 
-    TEST_ASSERT_BITS_HIGH(1 << 8, mgi.WRCFG);
+    TEST_ASSERT_BITS_HIGH(UINT32_C(1) << 8, mgi.WRCFG);
 }
 
 void utest_mgi_request_start_id_write_to_ram(void)

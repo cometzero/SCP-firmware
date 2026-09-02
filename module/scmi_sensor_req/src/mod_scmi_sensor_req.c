@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2022-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2022-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -132,16 +132,21 @@ static int get_sensor_hal_id_from_service_id(
 /*
  * Return Sensor reading handler. This is the Reading Get response handler.
  * It calls the Sensor HAL callback function to return back the reading.
+ * This handler assumes BUILD_HAS_SCMI_SENSOR_V2 is not enabled.
  */
 static int scmi_sensor_req_ret_reading_handler(
     fwk_id_t service_id,
     const uint32_t *payload,
     size_t payload_size)
 {
+    struct scmi_sensor_protocol_reading_get_p2a response;
     struct mod_sensor_driver_resp_params resp_params = { 0 };
     fwk_id_t sensor_hal_id;
-    int32_t ret_status;
     int status;
+
+    if (payload_size != sizeof(response)) {
+        return FWK_E_PARAM;
+    }
 
     /*
      * Get the Sensor ID element which corresponds to service_id.
@@ -154,11 +159,12 @@ static int scmi_sensor_req_ret_reading_handler(
          *  - int32 status
          *  - readings[n]
          */
-        ret_status = *((int32_t *)payload);
+        memcpy(&response, payload, sizeof(response));
         resp_params.status =
-            (ret_status == SCMI_SUCCESS) ? FWK_SUCCESS : FWK_E_DEVICE;
-        payload++;
-        resp_params.value = *((uint64_t *)payload);
+            (response.status == SCMI_SUCCESS) ? FWK_SUCCESS : FWK_E_DEVICE;
+        resp_params.value =
+            (mod_sensor_value_t)(((uint64_t)response.sensor_value_high << 32) |
+                                 response.sensor_value_low);
         scmi_sensor_req_ctx.resp_api->reading_complete(
             sensor_hal_id, &resp_params);
     }

@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2024, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -28,7 +28,7 @@
 #define NUM_OF_PIN_GROUPS_POS         16
 #define NUM_OF_REMAINING_ELEMENTS_POS 16
 
-#define SHIFT_LEFT_BY_POS(X, POS)       (X << POS)
+#define SHIFT_LEFT_BY_POS(X, POS)       ((uint32_t)(X) << (POS))
 #define GET_VALUE_FROM_POS(X, POS, MSB) ((X & FWK_GEN_MASK(MSB, POS)) >> POS)
 #define NO_FUNCTION_IS_SELECTED         0xFFFFFFFFU
 

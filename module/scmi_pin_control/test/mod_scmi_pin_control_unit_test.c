@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2024-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -23,9 +23,9 @@
 
 #define GET_LOW_BYTES_OF_32_BIT_NUMBER(X)  (X & 0xFFFF)
 #define GET_HIGH_BYTES_OF_32_BIT_NUMBER(X) (X & 0xFFFF0000)
-#define BIT_CHECK(X, BIT_POS)              ((X & (1 << BIT_POS)) >> BIT_POS)
+#define BIT_CHECK(X, BIT_POS)              (((X) & (UINT32_C(1) << (BIT_POS))) >> (BIT_POS))
 
-#define SHIFT_LEFT_BY_POS(X, POS) (X << POS)
+#define SHIFT_LEFT_BY_POS(X, POS) ((uint32_t)(X) << (POS))
 
 #define GPIO_FUNCTION_DESCRIPTOR_POSITION     17
 #define PIN_ONLY_FUNCTION_DESCRIPTOR_POSITION 16
@@ -535,6 +535,7 @@ void utest_list_association_with_valid_identifier(void)
         .status = FWK_SUCCESS,
         .flags = expected_return_flags,
     };
+    uint16_t object_ids[EXPECTED_NUMBER_OF_IDENTIFIERS] = { 0 };
 
     size_t max_payload_size = MAX_ALLOWED_RESPOND_BUFFER_SIZE;
 
@@ -557,22 +558,20 @@ void utest_list_association_with_valid_identifier(void)
     get_max_payload_size_ReturnThruPtr_size(&max_payload_size);
 
     for (size_t i = 0; i < EXPECTED_NUMBER_OF_IDENTIFIERS; ++i) {
-        uint16_t object_id;
-
         get_list_associations_ExpectAndReturn(
             payload.identifier,
             payload.flags,
             payload.index + i,
-            &object_id,
+            &object_ids[i],
             FWK_SUCCESS);
         get_list_associations_IgnoreArg_object_id();
-        get_list_associations_ReturnThruPtr_object_id(&object_id);
+        get_list_associations_ReturnThruPtr_object_id(&object_ids[i]);
 
         scmi_write_payload_ExpectAndReturn(
             service_id,
             payload_size,
-            &object_id,
-            sizeof(object_id),
+            &object_ids[i],
+            sizeof(object_ids[i]),
             FWK_SUCCESS);
         scmi_write_payload_IgnoreArg_payload();
         payload_size += (uint32_t)sizeof(uint16_t);

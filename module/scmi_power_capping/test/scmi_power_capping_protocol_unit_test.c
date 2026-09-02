@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2023-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2023-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -263,9 +263,9 @@ void utest_message_handler_domain_attributes_valid(void)
 
     struct scmi_power_capping_domain_attributes_p2a ret_payload = {
         .status = SCMI_SUCCESS,
-        .attributes = 1u << POWER_CAP_CONF_SUP_POS |
-            config.power_cap_unit << POWER_UNIT_POS |
-            config.pai_config_support << PAI_CONF_SUP_POS,
+        .attributes = UINT32_C(1) << POWER_CAP_CONF_SUP_POS |
+            (uint32_t)config.power_cap_unit << POWER_UNIT_POS |
+            (uint32_t)config.pai_config_support << PAI_CONF_SUP_POS,
         .name = "TestPowerCap",
         .min_pai = min_pai,
         .max_pai = max_pai,
@@ -278,10 +278,11 @@ void utest_message_handler_domain_attributes_valid(void)
     };
 
 #ifdef BUILD_HAS_SCMI_NOTIFICATIONS
-    ret_payload.attributes |= config.cap_pai_change_notification_support
+    ret_payload.attributes |=
+        (uint32_t)config.cap_pai_change_notification_support
         << POWER_CAPPING_NOTIF_SUP_POS;
     ret_payload.attributes |=
-        config.power_measurements_change_notification_support
+        (uint32_t)config.power_measurements_change_notification_support
         << POWER_MEAS_NOTIF_SUP_POS;
 #endif
 

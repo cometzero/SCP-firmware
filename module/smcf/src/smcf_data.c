@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2023, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2023-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -394,6 +394,14 @@ static bool check_valid_bits(
     const struct data_header header,
     const unsigned int mli_index)
 {
+    /*
+     * The valid-bits field covers only MLI indexes 0-31. For higher indexes,
+     * skip this check and let the remaining header checks determine validity.
+     */
+    if (mli_index >= 32U) {
+        return true;
+    }
+
     return (is_header_include_valid_bits(header.format)) ?
         (((*header.valid_bits_addr) >> mli_index) == 1) :
         true;

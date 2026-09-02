@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2023-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2023-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -243,7 +243,7 @@ void utest_pcapping_fast_channel_process_event_timer_interrupt(void)
             break;
         case MOD_SCMI_POWER_CAPPING_CAP_SET:
             pcapping_core_set_cap_ExpectAndReturn(
-                FWK_ID_NONE,
+                test_fch_config[fch_idx].service_id,
                 test_fch_config[fch_idx].scmi_power_capping_domain_idx,
                 true,
                 local_fast_channel_memory_emulation,
@@ -259,7 +259,7 @@ void utest_pcapping_fast_channel_process_event_timer_interrupt(void)
             break;
         case MOD_SCMI_POWER_CAPPING_PAI_SET:
             pcapping_core_set_pai_ExpectAndReturn(
-                FWK_ID_NONE,
+                test_fch_config[fch_idx].service_id,
                 test_fch_config[fch_idx].scmi_power_capping_domain_idx,
                 local_fast_channel_memory_emulation,
                 FWK_SUCCESS);

@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2022-2023, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2022-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -202,17 +202,25 @@ void test_function_scmi_sensor_req_ret_reading_handler(void)
 
     fwk_id_t error_service_id = { .value = 0xFFFF };
     struct mod_sensor_driver_resp_params expected_resp_params = { 0 };
-    uint32_t payload[10] = { 0 };
+    struct scmi_sensor_protocol_reading_get_p2a payload = {
+        .status = SCMI_SUCCESS,
+        .sensor_value_low = 0,
+        .sensor_value_high = 0,
+    };
 
     expected_resp_params = (struct mod_sensor_driver_resp_params){
         .status = FWK_SUCCESS,
         .value = 0,
     };
 
+    status = scmi_sensor_req_ret_reading_handler(
+        expected_service_id, (const uint32_t *)&payload, sizeof(payload) - 1);
+    TEST_ASSERT_EQUAL(status, FWK_E_PARAM);
+
     fwk_id_is_equal_ExpectAndReturn(
         error_service_id, expected_service_id, false);
     status = scmi_sensor_req_ret_reading_handler(
-        error_service_id, payload, sizeof(payload));
+        error_service_id, (const uint32_t *)&payload, sizeof(payload));
     TEST_ASSERT_EQUAL(status, FWK_E_PARAM);
 
     fwk_id_is_equal_ExpectAndReturn(
@@ -220,7 +228,7 @@ void test_function_scmi_sensor_req_ret_reading_handler(void)
     reading_complete_ExpectWithArray(
         expected_sensor_hal_id, &expected_resp_params, 1);
     status = scmi_sensor_req_ret_reading_handler(
-        expected_service_id, payload, sizeof(payload));
+        expected_service_id, (const uint32_t *)&payload, sizeof(payload));
     TEST_ASSERT_EQUAL(status, FWK_SUCCESS);
 }
 

@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2023, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2023-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -251,7 +251,7 @@ void utest_smcf_copy_data_mli0_1_24_bit(void)
     unsigned int mli_idx = 1;
     uint32_t output_buffer[num_items];
     uint32_t expected_data[num_items * num_mli];
-    uint32_t hardware_data[num_items];
+    uint32_t hardware_data[num_items * num_mli];
     struct smcf_data_attr data_attr = {
         .data_addr = hardware_data,
         .num_of_data = num_items,
@@ -275,7 +275,7 @@ void utest_smcf_copy_data_mli0_1_16_bit(void)
     unsigned int mli_idx = 1;
     uint32_t output_buffer[num_items];
     uint32_t expected_data[num_items * num_mli];
-    uint32_t hardware_data[num_items];
+    uint32_t hardware_data[num_items * num_mli];
     struct smcf_data_attr data_attr = {
         .data_addr = hardware_data,
         .num_of_data = num_items,
@@ -299,7 +299,7 @@ void utest_smcf_copy_data_mli0_3_16_bit(void)
     unsigned int mli_idx = 1;
     uint32_t out_buffer[num_items];
     uint32_t expected_data[num_items * num_mli];
-    uint32_t hardware_data[num_items];
+    uint32_t hardware_data[num_items * num_mli];
     struct smcf_data_attr data_attr = {
         .data_addr = hardware_data,
         .num_of_data = num_items,
@@ -584,7 +584,7 @@ void utest_smcf_data_copy_tag(void)
 {
     uint32_t const sample_tag_length = 4;
     uint32_t FWK_R hw_tag_length = /* (tag lenght) + tag length value */
-        (9 << 28) + sample_tag_length;
+        (UINT32_C(9) << 28) + sample_tag_length;
     uint32_t sample_tag[sample_tag_length];
     uint32_t expected_sample_tag[sample_tag_length];
     struct data_header data_header;
@@ -1286,7 +1286,7 @@ void utest_smcf_sample_valid_before_copy_yes_valid_bits_mli32(void)
 {
     bool is_available = false;
     unsigned int mli_index = 32;
-    uint32_t FWK_R valid_bits = 0x1 << mli_index;
+    uint32_t FWK_R valid_bits = UINT32_C(1);
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_DATA_VALID_BITS,
         .valid_bits_addr = &valid_bits,
@@ -1301,7 +1301,7 @@ void utest_smcf_sample_valid_before_copy_count_id_no_status_power_off(void)
 {
     bool is_available = true;
     unsigned int mli_index = 0;
-    uint32_t FWK_R start_count = 1 << 28; /* status powered off */
+    uint32_t FWK_R start_count = UINT32_C(1) << 28; /* status powered off */
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID,
         .start_count_id_addr = &start_count,
@@ -1316,7 +1316,7 @@ void utest_smcf_sample_valid_before_copy_tag_no_status_power_off(void)
 {
     bool is_available = true;
     unsigned int mli_index = 0;
-    uint32_t FWK_R tag_length = 1 << 28; /* status powered off */
+    uint32_t FWK_R tag_length = UINT32_C(1) << 28; /* status powered off */
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_TAG_ID,
         .start_tag_length_addr = &tag_length,
@@ -1331,8 +1331,10 @@ void utest_smcf_sample_valid_before_copy_no_start_end_count_mismatch(void)
 {
     bool is_available = true;
     unsigned int mli_index = 0;
-    uint32_t FWK_R start_count = (0x8 << 28) + 4; /* (count id) + start val */
-    uint32_t FWK_R end_count = (0x8 << 28) + 3; /* (count id) + end val */
+    uint32_t FWK_R start_count =
+        (UINT32_C(0x8) << 28) + 4; /* (count id) + start val */
+    uint32_t FWK_R end_count =
+        (UINT32_C(0x8) << 28) + 3; /* (count id) + end val */
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
             SMCF_SAMPLE_HEADER_FORMAT_END_ID,
@@ -1349,8 +1351,10 @@ void utest_smcf_sample_valid_before_copy_yes_start_end_count_match(void)
 {
     bool is_available = false;
     unsigned int mli_index = 0;
-    uint32_t FWK_R start_count = (0x8 << 28) + 4; /* (count id) + start val */
-    uint32_t FWK_R end_count = (0x8 << 28) + 4; /* (count id) + end val */
+    uint32_t FWK_R start_count =
+        (UINT32_C(0x8) << 28) + 4; /* (count id) + start val */
+    uint32_t FWK_R end_count =
+        (UINT32_C(0x8) << 28) + 4; /* (count id) + end val */
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
             SMCF_SAMPLE_HEADER_FORMAT_END_ID,
@@ -1367,8 +1371,10 @@ void utest_smcf_sample_valid_after_copy_no_start_count_mismatch(void)
 {
     bool is_available = true;
     uint32_t current_count = 4;
-    uint32_t FWK_R start_count = (0x8 << 28) + 5; /* (count id) + end val */
-    uint32_t FWK_R end_count = (0x8 << 28) + 4; /* (count id) + end val */
+    uint32_t FWK_R start_count =
+        (UINT32_C(0x8) << 28) + 5; /* (count id) + end val */
+    uint32_t FWK_R end_count =
+        (UINT32_C(0x8) << 28) + 4; /* (count id) + end val */
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
             SMCF_SAMPLE_HEADER_FORMAT_END_ID,
@@ -1385,8 +1391,10 @@ void utest_smcf_sample_valid_after_copy_no_end_count_mismatch(void)
 {
     bool is_available = true;
     uint32_t current_count = 4;
-    uint32_t FWK_R start_count = (0x8 << 28) + 5; /* (count id) + end val */
-    uint32_t FWK_R end_count = (0x8 << 28) + 5; /* (count id) + end val */
+    uint32_t FWK_R start_count =
+        (UINT32_C(0x8) << 28) + 5; /* (count id) + end val */
+    uint32_t FWK_R end_count =
+        (UINT32_C(0x8) << 28) + 5; /* (count id) + end val */
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
             SMCF_SAMPLE_HEADER_FORMAT_END_ID,
@@ -1403,8 +1411,10 @@ void utest_smcf_sample_valid_after_copy_yes_start_end_count_match(void)
 {
     bool is_available = true;
     uint32_t current_count = 5;
-    uint32_t FWK_R start_count = (0x8 << 28) + 5; /* (count id) + end val */
-    uint32_t FWK_R end_count = (0x8 << 28) + 5; /* (count id) + end val */
+    uint32_t FWK_R start_count =
+        (UINT32_C(0x8) << 28) + 5; /* (count id) + end val */
+    uint32_t FWK_R end_count =
+        (UINT32_C(0x8) << 28) + 5; /* (count id) + end val */
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
             SMCF_SAMPLE_HEADER_FORMAT_END_ID,
@@ -1423,7 +1433,7 @@ void utest_smcf_data_get_data_fail_mgi_off(void)
     uint32_t mli_index = 0;
     uint32_t buffer;
     uint32_t tag;
-    uint32_t count_id = (0x1 << 28); /* status off */
+    uint32_t count_id = (UINT32_C(0x1) << 28); /* status off */
     struct smcf_data_attr data_attr = {
         .header = {
             .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID,
@@ -1442,7 +1452,7 @@ void utest_smcf_data_get_data_success_start_count_id(void)
     uint32_t mli_index = 0;
     uint32_t buffer;
     uint32_t tag;
-    uint32_t count_id = (0x8 << 28) + 5; /* (count id) + count val */
+    uint32_t count_id = (UINT32_C(0x8) << 28) + 5; /* (count id) + count val */
     struct smcf_data_attr data_attr = {
         .header = {
             .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID,
@@ -1481,7 +1491,7 @@ void utest_smcf_data_get_data_success_end_count_id(void)
     uint32_t mli_index = 0;
     uint32_t buffer;
     uint32_t tag;
-    uint32_t count_id = (0x8 << 28) + 5; /* (count id) + count val */
+    uint32_t count_id = (UINT32_C(0x8) << 28) + 5; /* (count id) + count val */
     struct smcf_data_attr data_attr = {
         .header = {
             .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
@@ -1512,7 +1522,7 @@ void utest_smcf_data_get_tag_length_correct_value(void)
 {
     uint32_t FWK_R hw_tag_length =
         /* (tag lenght) + tag length value */
-        (9 << 28) + 4;
+        (UINT32_C(9) << 28) + 4;
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_TAG_ID,
         .start_tag_length_addr = &hw_tag_length,

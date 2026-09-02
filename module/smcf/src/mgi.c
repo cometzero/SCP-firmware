@@ -144,7 +144,7 @@ int mgi_enable_program_mode_multi(
 
     num_monitors = mgi_get_num_of_monitors(smcf_mgi);
 
-    if (monitor_mask >= (1U << num_monitors)) {
+    if ((num_monitors < 32U) && (monitor_mask >= (1U << num_monitors))) {
         return FWK_E_RANGE;
     }
 
