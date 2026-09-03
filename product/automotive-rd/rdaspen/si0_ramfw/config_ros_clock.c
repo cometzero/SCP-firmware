@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -10,8 +10,10 @@
 
 #include "si0_clock.h"
 #include "si0_ros_clock.h"
+#include "smd_scr_info.h"
 
 #include <mod_ros_clock.h>
+#include <mod_sid.h>
 
 #include <fwk_element.h>
 #include <fwk_id.h>
@@ -136,7 +138,7 @@ static const struct mod_ros_clock_rate rate_table_gpuclk[] = {
     },
 };
 
-static const struct fwk_element ros_clock_table[] = {
+static struct fwk_element ros_clock_table[] = {
     [CFGD_MOD_ROS_CLOCK_EIDX_CLUSTER] = {
         .name = "ROS CLK CLUSTER",
         .data = &((struct mod_ros_clock_dev_config) {
@@ -250,6 +252,17 @@ static const struct fwk_element ros_clock_table[] = {
 
 static const struct fwk_element *ros_clock_get_element_table(fwk_id_t module_id)
 {
+    int status;
+    const struct mod_sid_info *system_info;
+
+    status = mod_sid_get_system_info(&system_info);
+    fwk_assert(status == FWK_SUCCESS);
+
+    /* Set the termination description according to the system configuration */
+    if ((system_info->config_number & SID_SYSTEM_CFG_VC_PRESENT_MASK) == 0) {
+        ros_clock_table[CFGD_MOD_ROS_CLOCK_EIDX_CFG1_COUNT].name = NULL;
+    }
+
     return ros_clock_table;
 }
 

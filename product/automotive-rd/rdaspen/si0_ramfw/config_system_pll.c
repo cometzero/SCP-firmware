@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -10,7 +10,9 @@
 
 #include "si0_clock.h"
 #include "si0_exp_mmap.h"
+#include "smd_scr_info.h"
 
+#include <mod_sid.h>
 #include <mod_system_pll.h>
 
 #include <fwk_element.h>
@@ -18,7 +20,7 @@
 #include <fwk_macros.h>
 #include <fwk_module.h>
 
-static const struct fwk_element sys_pll_table[] = {
+static struct fwk_element sys_pll_table[] = {
     [CFGD_MOD_SYSTEM_PLL_EIDX_CORE] = {
         .name = "CORE",
         .data = &((struct mod_system_pll_dev_config) {
@@ -191,6 +193,22 @@ static const struct fwk_element sys_pll_table[] = {
     [CFGD_MOD_SYSTEM_PLL_EIDX_COUNT] = { 0 }, /* Termination description. */
 };
 
+static const struct fwk_element *sys_pll_get_table(fwk_id_t module_id)
+{
+    int status;
+    const struct mod_sid_info *system_info;
+
+    status = mod_sid_get_system_info(&system_info);
+    fwk_assert(status == FWK_SUCCESS);
+
+    /* Set the termination description according to the system configuration */
+    if ((system_info->config_number & SID_SYSTEM_CFG_VC_PRESENT_MASK) == 0) {
+        sys_pll_table[CFGD_MOD_SYSTEM_PLL_EIDX_CFG1_COUNT].name = NULL;
+    }
+
+    return sys_pll_table;
+}
+
 const struct fwk_module_config config_system_pll = {
-    .elements = FWK_MODULE_STATIC_ELEMENTS_PTR(sys_pll_table),
+    .elements = FWK_MODULE_DYNAMIC_ELEMENTS(sys_pll_get_table),
 };

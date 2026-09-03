@@ -12,10 +12,12 @@
 #include "si0_cfgd_power_domain.h"
 #include "si0_clock.h"
 #include "si_pd_layout.h"
+#include "smd_scr_info.h"
 
 #include <mod_clock.h>
 #include <mod_power_domain.h>
 #include <mod_ros_clock.h>
+#include <mod_sid.h>
 
 #include <fwk_element.h>
 #include <fwk_id.h>
@@ -28,7 +30,7 @@
 /*
  * Module 'clock' element configuration data.
  */
-static const struct fwk_element clock_dev_table[MOD_CLOCK_ELEMENT_COUNT] = {
+static struct fwk_element clock_dev_table[MOD_CLOCK_ELEMENT_COUNT] = {
     [CFGD_MOD_CLOCK_EIDX_CLUSTER] = {
         .name = "Cluster",
         .data = &((struct mod_clock_dev_config) {
@@ -142,9 +144,21 @@ static const struct fwk_element clock_dev_table[MOD_CLOCK_ELEMENT_COUNT] = {
 
 static const struct fwk_element *clock_get_dev_desc_table(fwk_id_t module_id)
 {
+    int status;
+    const struct mod_sid_info *system_info;
+    unsigned int elements_count = CFGD_MOD_CLOCK_EIDX_COUNT;
     unsigned int i;
 
-    for (i = 0; i < CFGD_MOD_CLOCK_EIDX_COUNT; i++) {
+    status = mod_sid_get_system_info(&system_info);
+    fwk_assert(status == FWK_SUCCESS);
+
+    /* Set the termination description according to the system configuration */
+    if ((system_info->config_number & SID_SYSTEM_CFG_VC_PRESENT_MASK) == 0) {
+        clock_dev_table[CFGD_MOD_CLOCK_EIDX_CFG1_COUNT].name = NULL;
+        elements_count = CFGD_MOD_CLOCK_EIDX_CFG1_COUNT;
+    }
+
+    for (i = 0; i < elements_count; i++) {
         struct mod_clock_dev_config *dev_config =
             (struct mod_clock_dev_config *)clock_dev_table[i].data;
         dev_config->pd_source_id = fwk_id_build_element_id(
