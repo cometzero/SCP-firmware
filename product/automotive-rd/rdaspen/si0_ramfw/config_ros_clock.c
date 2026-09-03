@@ -127,6 +127,15 @@ static const struct mod_ros_clock_rate rate_table_swclktck[] = {
     },
 };
 
+/* GPU clock rate table */
+static const struct mod_ros_clock_rate rate_table_gpuclk[] = {
+    {
+        .rate = CLOCK_RATE_GPUROSCLK,
+        .source = MOD_ROS_CLOCK_GPU_CLK_SOURCE_GPUPLLCLK,
+        .divider = CLOCK_RATE_GPUPLLCLK / CLOCK_RATE_GPUROSCLK,
+    },
+};
+
 static const struct fwk_element ros_clock_table[] = {
     [CFGD_MOD_ROS_CLOCK_EIDX_CLUSTER] = {
         .name = "ROS CLK CLUSTER",
@@ -225,6 +234,15 @@ static const struct fwk_element ros_clock_table[] = {
             .rate_table = rate_table_swclktck,
             .rate_count = FWK_ARRAY_SIZE(rate_table_swclktck),
             .initial_rate = CLOCK_RATE_TRACEROSCLK,
+        }),
+    },
+    [CFGD_MOD_ROS_CLOCK_EIDX_GPU] = {
+        .name = "ROS CLK GPU",
+        .data = &((struct mod_ros_clock_dev_config) {
+            .control_reg = &ROS_CLOCK_PTR->GPUCLK,
+            .rate_table = rate_table_gpuclk,
+            .rate_count = FWK_ARRAY_SIZE(rate_table_gpuclk),
+            .initial_rate = CLOCK_RATE_GPUROSCLK,
         }),
     },
     [CFGD_MOD_ROS_CLOCK_EIDX_COUNT] = { 0 },

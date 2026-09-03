@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -31,6 +31,7 @@ struct ros_clock_reg {
     FWK_RW uint32_t SMDCLK;
     FWK_RW uint32_t DBGCLK;
     FWK_RW uint32_t SWCLKTCK;
+    FWK_RW uint32_t GPUCLK;
 };
 
 /* Pointer to RoS Clock register block */

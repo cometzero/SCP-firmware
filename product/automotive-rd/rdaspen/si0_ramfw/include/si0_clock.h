@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -28,6 +28,7 @@
 #define CLOCK_RATE_SMDPLLCLK     (2000UL * FWK_MHZ)
 #define CLOCK_RATE_DBGPLLCLK     (2400UL * FWK_MHZ)
 #define CLOCK_RATE_TRACEPLLCLK   (50UL * FWK_MHZ)
+#define CLOCK_RATE_GPUPLLCLK     (2000UL * FWK_MHZ)
 
 /*
  * RoS clock rates.
@@ -45,6 +46,7 @@
 #define CLOCK_RATE_SMDROSCLK     (2000UL * FWK_MHZ)
 #define CLOCK_RATE_DBGROSCLK     (2400UL * FWK_MHZ)
 #define CLOCK_RATE_TRACEROSCLK   (50UL * FWK_MHZ)
+#define CLOCK_RATE_GPUROSCLK     (2000UL * FWK_MHZ)
 
 /*
  * PLL clock indices.
@@ -62,6 +64,7 @@ enum clock_pll_idx {
     CFGD_MOD_SYSTEM_PLL_EIDX_SMD,
     CFGD_MOD_SYSTEM_PLL_EIDX_DBG,
     CFGD_MOD_SYSTEM_PLL_EIDX_TRACE,
+    CFGD_MOD_SYSTEM_PLL_EIDX_GPU,
     CFGD_MOD_SYSTEM_PLL_EIDX_COUNT
 };
 
@@ -80,6 +83,7 @@ enum ros_clock_idx {
     CFGD_MOD_ROS_CLOCK_EIDX_SMD,
     CFGD_MOD_ROS_CLOCK_EIDX_DBG,
     CFGD_MOD_ROS_CLOCK_EIDX_TRACE,
+    CFGD_MOD_ROS_CLOCK_EIDX_GPU,
     CFGD_MOD_ROS_CLOCK_EIDX_COUNT
 };
 
@@ -98,6 +102,7 @@ enum cfgd_mod_clock_element_idx {
     CFGD_MOD_CLOCK_EIDX_SMD,
     CFGD_MOD_CLOCK_EIDX_DBG,
     CFGD_MOD_CLOCK_EIDX_TRACE,
+    CFGD_MOD_CLOCK_EIDX_GPU,
     CFGD_MOD_CLOCK_EIDX_COUNT
 };
 

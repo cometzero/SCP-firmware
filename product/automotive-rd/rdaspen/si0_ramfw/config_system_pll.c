@@ -175,6 +175,19 @@ static const struct fwk_element sys_pll_table[] = {
             .min_step = MOD_SYSTEM_PLL_MIN_INTERVAL,
         }),
     },
+    [CFGD_MOD_SYSTEM_PLL_EIDX_GPU] = {
+        .name = "GPU",
+        .data = &((struct mod_system_pll_dev_config) {
+            .control_reg = (void *)SI0_PLL_GPU,
+            .status_reg = (void *)SI0_PLL_GPU,
+            .lock_flag_mask = SI0_PLL_LOCK_MASK,
+            .period_shift = 1UL,
+            .initial_rate = CLOCK_RATE_GPUPLLCLK,
+            .min_rate = MOD_SYSTEM_PLL_MIN_RATE,
+            .max_rate = MOD_SYSTEM_PLL_MAX_RATE,
+            .min_step = MOD_SYSTEM_PLL_MIN_INTERVAL,
+        }),
+    },
     [CFGD_MOD_SYSTEM_PLL_EIDX_COUNT] = { 0 }, /* Termination description. */
 };
 

@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -158,6 +158,18 @@ enum mod_ros_clock_trace_clock_source {
     MOD_ROS_CLOCK_SW_CLK_TCK_SOURCE_SYSPLLCLK = 1,
     /*! The clock source is set to the Trace PLL clock */
     MOD_ROS_CLOCK_SW_CLK_TCK_SOURCE_TRACEPLLCLK = 2,
+};
+
+/*!
+ * \brief Selectable clock sources for GPU clock.
+ */
+enum mod_ros_clock_gpu_clock_source {
+    /*! The clock source is set to the reference clock */
+    MOD_ROS_CLOCK_GPU_CLK_SOURCE_REFCLK = 0,
+    /*! The clock source is set to the system PLL clock */
+    MOD_ROS_CLOCK_GPU_CLK_SOURCE_SYSPLLCLK = 1,
+    /*! The clock source is set to the GPU PLL clock */
+    MOD_ROS_CLOCK_GPU_CLK_SOURCE_GPUPLLCLK = 2,
 };
 
 /*!

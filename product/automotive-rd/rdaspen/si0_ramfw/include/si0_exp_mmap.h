@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -27,6 +27,7 @@
 #define SI0_PLL_SMD     (SI0_PLL_BASE + 0x0028UL)
 #define SI0_PLL_DBG     (SI0_PLL_BASE + 0x002CUL)
 #define SI0_PLL_TRACE   (SI0_PLL_BASE + 0x0030UL)
+#define SI0_PLL_GPU     (SI0_PLL_BASE + 0x0038UL)
 
 #define SI0_PLL_LOCK_MASK (0x1UL)
 
