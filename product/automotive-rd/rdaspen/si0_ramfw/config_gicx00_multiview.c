@@ -34,6 +34,19 @@
 #define AP_VIRTIO_NET_IRQ            293
 #define AP_VIRTIO_RNG_IRQ            295
 #define AP_RTC_IRQ                   300
+#define VC_GPU_TCU_EVENTQ_IRQ        454
+#define VC_GPU_TCU_CMDSYNC_IRQ       455
+#define VC_GPU_TCU_GLOBAL_IRQ        456
+#define VC_GPU_IRQSYS0_IRQ           578
+#define VC_GPU_RG0_IRQ               582
+#define VC_GPU_RG1_IRQ               581
+#define VC_GPU_RG2_IRQ               580
+#define VC_GPU_RG3_IRQ               579
+#define VC_GPU_PC0_IRQ               590
+#define VC_GPU_PC1_IRQ               589
+#define VC_GPU_PC2_IRQ               588
+#define VC_GPU_PC3_IRQ               587
+#define VC_GPU_AW0_IRQ               591
 
 /* Safety Island Cluster redistributor to view mapping table */
 static const struct mod_gicx00_multiview_redistributor_map
@@ -126,6 +139,19 @@ static const struct mod_gicx00_multiview_spi_map ap_spi_map[] = {
     { AP_RTC_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
     { AP_MHU3_AP2SI1_NS_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
     { AP_MHU3_SI12AP_NS_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
+    { VC_GPU_TCU_EVENTQ_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
+    { VC_GPU_TCU_CMDSYNC_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
+    { VC_GPU_TCU_GLOBAL_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
+    { VC_GPU_IRQSYS0_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
+    { VC_GPU_RG0_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
+    { VC_GPU_RG1_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
+    { VC_GPU_RG2_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
+    { VC_GPU_RG3_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
+    { VC_GPU_PC0_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
+    { VC_GPU_PC1_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
+    { VC_GPU_PC2_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
+    { VC_GPU_PC3_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
+    { VC_GPU_AW0_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
 };
 
 const struct fwk_module_config config_gicx00_multiview = {
