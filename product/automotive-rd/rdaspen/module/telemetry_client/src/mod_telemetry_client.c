@@ -284,6 +284,7 @@ static int telemetry_client_get_data(
             ctx->config->de_desc_table[de_index].de_data_size);
         de_data->data = ctx->payload_qwords[de_index];
         de_data->timestamp = 0U;
+        de_data->data_valid = false;
 
         memset(de_data->data, 0, de_data->data_qword_count * sizeof(uint64_t));
         memset(ctx->raw_payloads[de_index], 0, raw_payload_size_bytes);
@@ -295,15 +296,22 @@ static int telemetry_client_get_data(
         }
 
         /* Invalid samples retain the cleared DE data and timestamp. */
-        if (sample.valid) {
-            status = de_config->process_metric(&sample, de_data);
-            if (status != FWK_SUCCESS) {
-                return status;
-            }
+        if (!sample.valid) {
+            continue;
+        }
 
-            if (sample.timestamp_enabled) {
-                de_data->timestamp = sample.timestamp;
-            }
+        status = de_config->process_metric(&sample, de_data);
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_ERR(
+                "Failed to process telemetry DE (%u), status %d",
+                de_index,
+                status);
+            continue;
+        }
+
+        de_data->data_valid = true;
+        if (sample.timestamp_enabled) {
+            de_data->timestamp = sample.timestamp;
         }
     }
 

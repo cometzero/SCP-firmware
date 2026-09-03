@@ -202,7 +202,9 @@ DE configuration
 
 The raw and output buffers are cleared before each update. The configured raw
 buffer is passed to `get_source_sample()`, and `process_metric()` converts a
-valid sample into the DE output buffer.
+valid sample into the DE output buffer. Each result starts with a cleared
+payload, a zero timestamp, and data validity cleared. Data is marked valid only
+after the source and metric operation succeeds.
 
 The `telemetry` module does not interpret the platform source payload
 or calculate platform metrics.
@@ -219,18 +221,33 @@ for each de_index in requested_de_indices {
     clear(de.raw_payload);
     clear(de.output_payload);
     de.timestamp = 0;
+    de.data_valid = false;
 
-    sample = get_source_sample(de.source_idx, de.raw_payload);
-    if (sample.valid) {
-        de.process_metric(&sample, &de.output);
-        if (sample.timestamp_enabled)
-            de.timestamp = sample.timestamp;
+    status = get_source_sample(de.source_idx, &sample);
+    if (status != FWK_SUCCESS)
+        return status;
+
+    if (!sample.valid)
+        continue;
+
+    status = de.process_metric(&sample, &de.output);
+    if (status != FWK_SUCCESS) {
+        log_error(status);
+        continue;
     }
+
+    de.data_valid = true;
+    if (sample.timestamp_enabled)
+        de.timestamp = sample.timestamp;
 }
 ```
 
 Only valid samples are passed to a metric callback. The callback receives the
-source payload and the already allocated DE output buffer.
+source payload and the already allocated DE output buffer. An unavailable
+sample leaves only the affected DE result invalid, allowing later requested
+DEs to be processed. A metric callback error is logged and handled in the same
+way. A source API error is returned because the ordered result array could not
+be fulfilled.
 
 ### 5.2 Timestamp Handling
 
@@ -240,7 +257,8 @@ is required. These settings do not select the TDCF timestamp layout.
 
 For the current single-source DEs, `telemetry_client` copies the source
 timestamp when `sample.timestamp_enabled` is true. Otherwise, it returns a
-zero timestamp.
+zero timestamp. The `telemetry` module derives timestamp validity from the
+configured timestamp layout and data validity.
 
 The `telemetry` module's source configuration selects line or block timestamp
 storage. RD-Aspen configures `uses_blk_ts = false`, so a timestamp-enabled DE
@@ -287,11 +305,14 @@ memory protection remain outside `telemetry_client`.
 timestamp is usable.
 
 When a source sample is invalid, `telemetry_client` leaves the cleared DE
-payload and zero timestamp in the returned data. This prevents stale source
-data from being published as a current telemetry value.
+payload and zero timestamp in the returned data and clears their validity.
+Generic `telemetry` sets TDCF Data-invalid and clears Timestamp-valid for this
+state. The consumer therefore does not interpret the cleared payload as a
+valid zero measurement.
 
-`telemetry_client` returns source API and metric callback errors to the generic
-`telemetry` module.
+A source API failure is returned unchanged and is not converted into a normal
+DE-invalid result. A metric callback failure is logged and leaves only that DE
+invalid while later requested DEs continue to be processed.
 
 ### 8.1 Error Handling
 
@@ -305,8 +326,10 @@ The main failure cases are:
   memory error.
 - An out-of-range source-local DE index causes the operation to return a range
   error.
-- Source API and metric processing failures are returned to `telemetry`.
-- An invalid source sample returns success with cleared data.
+- A source API failure is returned unchanged.
+- A metric processing failure is logged and leaves that DE invalid.
+- An invalid source sample returns success with cleared, invalid data.
+- A later successful sample marks the DE valid again without a reset.
 
 ## 9. Planned Multi-Source Test DE
 
