@@ -10,8 +10,10 @@
 
 #include "cmn_node_id.h"
 #include "si0_mmap.h"
+#include "smd_scr_info.h"
 
 #include <mod_cmn_cyprus.h>
+#include <mod_sid.h>
 
 #include <fwk_id.h>
 #include <fwk_macros.h>
@@ -38,7 +40,8 @@ enum cmn_cyprus_idx {
     MOD_CMN_CYPRUS_IDX_CLUSTER_UTILITY,
     MOD_CMN_CYPRUS_IDX_MEMORY_CONTROLLER,
     MOD_CMN_CYPRUS_IDX_IO_BLOCK_0,
-    MOD_CMN_CYPRUS_IDX_VISION_COMPLEX,
+    MOD_CMN_CYPRUS_IDX_CFG1_COUNT, /* End of Cfg1 config */
+    MOD_CMN_CYPRUS_IDX_VISION_COMPLEX = MOD_CMN_CYPRUS_IDX_CFG1_COUNT,
     MOD_CMN_CYPRUS_IDX_COUNT,
 };
 
@@ -169,6 +172,31 @@ static struct mod_cmn_cyprus_config_table cmn_config_data = {
     .timer_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_TIMER, 0),
 };
 
+/*
+ * An empty element table allows using a generator function with a module that
+ * doesn't work with elements.
+ */
+static const struct fwk_element empty_element_table[1] = {
+    [0] = { 0 }, /* Termination description. */
+};
+
+static const struct fwk_element *cmn_cyprus_get_table(fwk_id_t module_id)
+{
+    int status;
+    const struct mod_sid_info *system_info;
+
+    status = mod_sid_get_system_info(&system_info);
+    fwk_assert(status == FWK_SUCCESS);
+
+    /* Set the mmap size according to the system configuration */
+    if ((system_info->config_number & SID_SYSTEM_CFG_VC_PRESENT_MASK) == 0) {
+        cmn_config_table[0].mmap_count = MOD_CMN_CYPRUS_IDX_CFG1_COUNT;
+    }
+
+    return empty_element_table;
+}
+
 const struct fwk_module_config config_cmn_cyprus = {
     .data = (void *)&cmn_config_data,
+    .elements = FWK_MODULE_DYNAMIC_ELEMENTS(cmn_cyprus_get_table),
 };
