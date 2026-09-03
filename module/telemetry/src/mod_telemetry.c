@@ -536,6 +536,9 @@ static inline void write_de_data(
     unsigned int i;
     uint32_t source_de_index;
     size_t line_size;
+    bool data_valid;
+    uint64_t data;
+    uint64_t timestamp;
     bool use_line_ts;
     const struct mod_telemetry_de_data *de_data;
     const struct telemetry_de_status *de_status;
@@ -556,20 +559,25 @@ static inline void write_de_data(
         de_status->ts_enabled, source_ctx->config->uses_blk_ts);
     line_size = get_de_line_size(
         de_status->ts_enabled, source_ctx->config->uses_blk_ts);
+    data_valid = de_data->data_valid;
+    timestamp = data_valid ? de_data->timestamp : 0U;
 
     /* Write each QWORD of DE data as one TDCF line. */
     for (i = 0; i < de_data->data_qword_count; ++i) {
+        data = data_valid ? de_data->data[i] : 0U;
         if (use_line_ts) {
             WRITE_DATA_LINE_LINE_TIMESTAMP(
                 curr_addr,
-                de_data->data[i],
+                data,
                 source_ctx->de_list[source_de_index].de_id,
-                de_data->timestamp);
+                timestamp,
+                data_valid);
         } else {
             WRITE_DATA_LINE_NON_TIMESTAMP(
                 curr_addr,
-                de_data->data[i],
-                source_ctx->de_list[source_de_index].de_id);
+                data,
+                source_ctx->de_list[source_de_index].de_id,
+                data_valid);
         }
         curr_addr += line_size;
     }
@@ -856,7 +864,7 @@ static inline void write_de_meta_data(
     }
 
     if (is_de_using_line_ts(ts_enabled, uses_blk_ts)) {
-        metadata = METADATA_BUILD(false, false, true, true);
+        metadata = METADATA_BUILD_DATA_LINE(true, false, true);
     } else {
         metadata = METADATA_BUILD(false, uses_blk_ts, false, true);
     }

@@ -35,11 +35,16 @@
      (1U << MOD_TELEMETRY_METADATA_TIMESTAMP_VALID_POS))
 #define METADATA_DATA_LINE_HAS_EXTENSION \
     (1U << MOD_TELEMETRY_METADATA_LINE_TIMESTAMP_POS)
+#define METADATA_DATA_LINE_TIMESTAMP_VALID \
+    (1U << MOD_TELEMETRY_METADATA_TIMESTAMP_VALID_POS)
 #define METADATA_DATA_LINE_USES_LINE_TIMESTAMP \
-    (METADATA_DATA_LINE_HAS_EXTENSION | \
-     (1U << MOD_TELEMETRY_METADATA_TIMESTAMP_VALID_POS))
+    (METADATA_DATA_LINE_HAS_EXTENSION | METADATA_DATA_LINE_TIMESTAMP_VALID)
 #define METADATA_DATA_LINE_INVALID \
     (1U << MOD_TELEMETRY_METADATA_DATA_INVALID_POS)
+#define METADATA_BUILD_DATA_LINE(has_extension, timestamp_valid, data_invalid) \
+    (((has_extension) ? (METADATA_DATA_LINE_HAS_EXTENSION) : 0) | \
+     ((timestamp_valid) ? (METADATA_DATA_LINE_TIMESTAMP_VALID) : 0) | \
+     ((data_invalid) ? (METADATA_DATA_LINE_INVALID) : 0))
 #define METADATA_BUILD( \
     block_ts_line, uses_block_ts, uses_line_ts, data_invalid) \
     (((block_ts_line) ? (METADATA_BLOCK_TIMESTAMP_LINE) : 0) | \
@@ -66,19 +71,21 @@
         line->data_high = HI32(DATA); \
     } while (0)
 
-#define WRITE_DATA_LINE_NON_TIMESTAMP(ADDR, DATA, ID) \
+#define WRITE_DATA_LINE_NON_TIMESTAMP(ADDR, DATA, ID, DATA_VALID) \
     do { \
         struct de_non_ts_line *line = (struct de_non_ts_line *)ADDR; \
-        line->metadata = METADATA_BUILD(false, false, false, false); \
+        line->metadata = \
+            METADATA_BUILD_DATA_LINE(false, false, !(DATA_VALID)); \
         line->id = (ID); \
         line->data_low = LO32(DATA); \
         line->data_high = HI32(DATA); \
     } while (0)
 
-#define WRITE_DATA_LINE_LINE_TIMESTAMP(ADDR, DATA, ID, TIMESTAMP) \
+#define WRITE_DATA_LINE_LINE_TIMESTAMP(ADDR, DATA, ID, TIMESTAMP, DATA_VALID) \
     do { \
         struct de_ts_line *line = (struct de_ts_line *)ADDR; \
-        line->metadata = METADATA_BUILD(false, false, true, false); \
+        line->metadata = \
+            METADATA_BUILD_DATA_LINE(true, (DATA_VALID), !(DATA_VALID)); \
         line->id = (ID); \
         line->data_low = LO32(DATA); \
         line->data_high = HI32(DATA); \

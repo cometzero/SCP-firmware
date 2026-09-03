@@ -413,6 +413,7 @@ void setUp(void)
         test_data[de_idx] = 0xA5A50000U + de_idx;
         test_de_data[de_idx].data_qword_count = 1U;
         test_de_data[de_idx].data = &test_data[de_idx];
+        test_de_data[de_idx].data_valid = true;
     }
 }
 
@@ -562,9 +563,9 @@ void test_write_de_metadata_marks_all_multiline_de_lines_timestamped(void)
         metadata_buffer, MOD_TELEMETRY_DE_DATA_SIZE_PER_LINE * 2U, true, false);
 
     TEST_ASSERT_EQUAL_HEX32(
-        METADATA_BUILD(false, false, true, true), *first_metadata);
+        METADATA_BUILD_DATA_LINE(true, false, true), *first_metadata);
     TEST_ASSERT_EQUAL_HEX32(
-        METADATA_BUILD(false, false, true, true), *second_metadata);
+        METADATA_BUILD_DATA_LINE(true, false, true), *second_metadata);
 }
 
 /* Verify a partial qword payload still reserves a complete TDCF line. */
@@ -584,9 +585,9 @@ void test_write_de_metadata_rounds_partial_payload_to_next_line(void)
         metadata_buffer, MOD_TELEMETRY_DE_DATA_SIZE_PER_LINE + 1U, true, false);
 
     TEST_ASSERT_EQUAL_HEX32(
-        METADATA_BUILD(false, false, true, true), *first_metadata);
+        METADATA_BUILD_DATA_LINE(true, false, true), *first_metadata);
     TEST_ASSERT_EQUAL_HEX32(
-        METADATA_BUILD(false, false, true, true), *second_metadata);
+        METADATA_BUILD_DATA_LINE(true, false, true), *second_metadata);
     TEST_ASSERT_EQUAL_HEX32(0xA5A5A5A5U, *third_metadata);
 }
 
@@ -700,6 +701,52 @@ void test_write_de_data_uses_enabled_de_mapping(void)
     TEST_ASSERT_EQUAL_HEX32(HI32(test_data[0]), line->data_high);
     TEST_ASSERT_EQUAL_HEX32(LO32(timestamp), line->timestamp_low);
     TEST_ASSERT_EQUAL_HEX32(HI32(timestamp), line->timestamp_high);
+}
+
+/* Verify an unavailable timestamped DE retains its layout and is invalid. */
+void test_write_de_data_marks_unavailable_line_invalid(void)
+{
+    struct de_ts_line *line = (struct de_ts_line *)test_shmti_mem[0];
+
+    test_source_ctx[0].de_data_list = test_de_data;
+    test_de_data[0].data_valid = false;
+    test_de_data[0].timestamp = 0x1122334455667788ULL;
+    test_de_status[0][0].ts_enabled = true;
+    test_de_status[0][0].curr_shmti_ctx = &test_shmti_ctx[0];
+
+    write_de_data(&test_source_ctx[0], 0U);
+
+    TEST_ASSERT_EQUAL_HEX32(
+        METADATA_BUILD_DATA_LINE(true, false, true), line->metadata);
+    TEST_ASSERT_EQUAL_HEX32(0U, line->data_low);
+    TEST_ASSERT_EQUAL_HEX32(0U, line->data_high);
+    TEST_ASSERT_EQUAL_HEX32(0U, line->timestamp_low);
+    TEST_ASSERT_EQUAL_HEX32(0U, line->timestamp_high);
+}
+
+/* Verify an invalid DE becomes valid after its next successful sample. */
+void test_update_recovers_invalid_de_on_next_sample(void)
+{
+    struct de_non_ts_line *line =
+        (struct de_non_ts_line *)&test_shmti_mem[0][16];
+
+    test_source_ctx[0].de_enabled_count = 1U;
+    test_de_status[0][0].curr_shmti_ctx = &test_shmti_ctx[0];
+    test_de_status[0][0].shmti_de_offset = 16U;
+    test_de_data[0].data_valid = false;
+
+    update_telemetry_data();
+    TEST_ASSERT_EQUAL_HEX32(
+        METADATA_BUILD_DATA_LINE(false, false, true), line->metadata);
+
+    test_de_data[0].data_valid = true;
+    test_data[0] = 0x123456789ABCDEF0ULL;
+    update_telemetry_data();
+
+    TEST_ASSERT_EQUAL_HEX32(
+        METADATA_BUILD_DATA_LINE(false, false, false), line->metadata);
+    TEST_ASSERT_EQUAL_HEX32(LO32(test_data[0]), line->data_low);
+    TEST_ASSERT_EQUAL_HEX32(HI32(test_data[0]), line->data_high);
 }
 
 /* Verify telemetry can be enabled without starting an empty update timer. */
@@ -2012,6 +2059,8 @@ int main(void)
         test_enable_line_ts_partial_de_allocates_complete_timestamped_lines);
     RUN_TEST(test_write_de_data_repeats_timestamp_for_multiline_de);
     RUN_TEST(test_write_de_data_uses_enabled_de_mapping);
+    RUN_TEST(test_write_de_data_marks_unavailable_line_invalid);
+    RUN_TEST(test_update_recovers_invalid_de_on_next_sample);
     RUN_TEST(test_telemetry_enable_without_de_does_not_start_timer);
     RUN_TEST(test_enable_first_de_starts_timer);
     RUN_TEST(test_enable_additional_de_does_not_restart_timer);

@@ -80,9 +80,9 @@ struct mod_telemetry_driver_api {
 - `get_de_list()` returns the immutable DE descriptor table and count.
 - `get_de_fch_attr()` copies optional FastChannel metadata (zeroed when absent).
 - `get_de_name()` provides the configured human-readable DE name.
-- `get_data()` fills `struct mod_telemetry_de_data` entries with timestamps and
-  mock samples for the requested source-local indexes, preserving their order
-  (mutators are applied after each read).
+- `get_data()` fills `struct mod_telemetry_de_data` entries with valid,
+  timestamped mock samples for the requested source-local indexes, preserving
+  their order (mutators are applied after each read).
 
 ---
 

@@ -162,6 +162,8 @@ struct mod_telemetry_de_data {
     uint64_t *data;
     /*! Timestamp for the data. */
     uint64_t timestamp;
+    /*! Whether the data contains a usable measurement. */
+    bool data_valid;
 };
 /*!
  * \brief Telemetry HAL API indices.
@@ -259,7 +261,9 @@ struct mod_telemetry_driver_api {
      * \brief Fetch the data from source driver.
      *
      * This function fetches the requested Data Events from the source driver.
-     * Returned entries must follow the order of de_indices.
+     * Returned entries must follow the order of de_indices. An unavailable
+     * measurement is returned with data_valid set to false. An error return
+     * indicates that the ordered result array could not be provided.
      *
      * \param[in] de_indices Array of source-local DE indexes to fetch.
      * \param[in] de_count Number of entries in de_indices.

@@ -195,6 +195,7 @@ static int telemetry_source_get_data(
             mock_apply_mutator(ctx, de_index);
         }
         ctx->de_data_list[request_index].timestamp = fwk_time_current();
+        ctx->de_data_list[request_index].data_valid = true;
     }
     return FWK_SUCCESS;
 }
