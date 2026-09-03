@@ -14,7 +14,9 @@
 /*
  * CMN node ids
  */
-#define NODE_ID_HNI1 28 /* System Management Block */
+#define NODE_ID_HNI0 330 /* Vision Complex 0 */
+#define NODE_ID_HNI1 338 /* Vision Complex 1 */
+#define NODE_ID_HNI2 28 /* System Management Block */
 #define NODE_ID_HND  4 /* System Control Block */
 #define NODE_ID_HNP1 348 /* IO Block 0 */
 

@@ -29,8 +29,21 @@ static const unsigned int snf_table[] = {
     NODE_ID_SBSX8, /* Maps to HN-S logical node 7  */
 };
 
-static const struct mod_cmn_cyprus_mem_region_map mmap[] = {
-    {
+enum cmn_cyprus_idx {
+    MOD_CMN_CYPRUS_IDX_SYS_CACHE,
+    MOD_CMN_CYPRUS_IDX_SHARED_SRAM,
+    MOD_CMN_CYPRUS_IDX_PERIPHERALS,
+    MOD_CMN_CYPRUS_IDX_SMD,
+    MOD_CMN_CYPRUS_IDX_CMN_GPV,
+    MOD_CMN_CYPRUS_IDX_CLUSTER_UTILITY,
+    MOD_CMN_CYPRUS_IDX_MEMORY_CONTROLLER,
+    MOD_CMN_CYPRUS_IDX_IO_BLOCK_0,
+    MOD_CMN_CYPRUS_IDX_VISION_COMPLEX,
+    MOD_CMN_CYPRUS_IDX_COUNT,
+};
+
+static const struct mod_cmn_cyprus_mem_region_map mmap[MOD_CMN_CYPRUS_IDX_COUNT] = {
+    [MOD_CMN_CYPRUS_IDX_SYS_CACHE] = {
         /*
          * System cache backed region
          * Map: 0x0000_0000_0000 - 0xFFFF_FFFF_FFFF (256 TiB)
@@ -41,7 +54,7 @@ static const struct mod_cmn_cyprus_mem_region_map mmap[] = {
         .hns_pos_start = { 0, 0, 0 },
         .hns_pos_end = { MESH_SIZE_X - 1, MESH_SIZE_Y - 1, 1 },
     },
-    {
+    [MOD_CMN_CYPRUS_IDX_SHARED_SRAM] = {
         /*
          * Shared SRAM
          * Map: 0x0000_0000_0000 - 0x0000_07FF_FFFF (128 MB)
@@ -51,7 +64,7 @@ static const struct mod_cmn_cyprus_mem_region_map mmap[] = {
         .type = MOD_CMN_CYPRUS_MEM_REGION_TYPE_SYSCACHE_SUB,
         .node_id = NODE_ID_SBSX0,
     },
-    {
+    [MOD_CMN_CYPRUS_IDX_PERIPHERALS] = {
         /*
          * Peripherals
          * Map: 0x00_1000_0000 - 0x00_3FFF_FFFF (768 MB)
@@ -61,7 +74,7 @@ static const struct mod_cmn_cyprus_mem_region_map mmap[] = {
         .type = MOD_CMN_CYPRUS_MEM_REGION_TYPE_IO,
         .node_id = NODE_ID_HND,
     },
-    {
+    [MOD_CMN_CYPRUS_IDX_SMD] = {
         /*
          * System Management Domain
          * Map: 0x00_4000_0000 - 0x00_4FFF_FFFF (256 MB)
@@ -69,9 +82,9 @@ static const struct mod_cmn_cyprus_mem_region_map mmap[] = {
         .base = UINT64_C(0x0040000000),
         .size = UINT64_C(256) * FWK_MIB,
         .type = MOD_CMN_CYPRUS_MEM_REGION_TYPE_IO,
-        .node_id = NODE_ID_HNI1,
+        .node_id = NODE_ID_HNI2,
     },
-    {
+    [MOD_CMN_CYPRUS_IDX_CMN_GPV] = {
         /*
          * CMN-S3-AE GPV
          * Map: 0x01_0000_0000 - 0x01_3FFF_FFFF (1 GB)
@@ -81,7 +94,7 @@ static const struct mod_cmn_cyprus_mem_region_map mmap[] = {
         .type = MOD_CMN_CYPRUS_MEM_REGION_TYPE_IO,
         .node_id = NODE_ID_HND,
     },
-    {
+    [MOD_CMN_CYPRUS_IDX_CLUSTER_UTILITY] = {
         /*
          * Cluster Utility Memory region
          * Map: 0x1_4000_0000 - 0x1_7FFF_FFFF (1 GB)
@@ -91,7 +104,7 @@ static const struct mod_cmn_cyprus_mem_region_map mmap[] = {
         .type = MOD_CMN_CYPRUS_MEM_REGION_TYPE_IO,
         .node_id = NODE_ID_HND,
     },
-    {
+    [MOD_CMN_CYPRUS_IDX_MEMORY_CONTROLLER] = {
         /*
          * Memory Controller Memory region
          * Map: 0x1_8000_0000 - 0x1_BFFF_FFFF (1 GB)
@@ -101,7 +114,7 @@ static const struct mod_cmn_cyprus_mem_region_map mmap[] = {
         .type = MOD_CMN_CYPRUS_MEM_REGION_TYPE_IO,
         .node_id = NODE_ID_HND,
     },
-    {
+    [MOD_CMN_CYPRUS_IDX_IO_BLOCK_0] = {
         /*
          * IO Block 0
          * Map: 0x01_C000_0000 - 0x01_C7FF_FFFF (128 MB)
@@ -110,6 +123,16 @@ static const struct mod_cmn_cyprus_mem_region_map mmap[] = {
         .size = UINT64_C(128) * FWK_MIB,
         .type = MOD_CMN_CYPRUS_MEM_REGION_TYPE_IO,
         .node_id = NODE_ID_HNP1,
+    },
+    [MOD_CMN_CYPRUS_IDX_VISION_COMPLEX] = {
+        /*
+         * Vision Complex
+         * Map: 0x6_0000_0000 - 0x7_FFFF_FFFF (8 GB)
+         */
+        .base = UINT64_C(0x600000000),
+        .size = UINT64_C(8) * FWK_GIB,
+        .type = MOD_CMN_CYPRUS_MEM_REGION_TYPE_IO,
+        .node_id = NODE_ID_HNI0,
     },
 };
 
