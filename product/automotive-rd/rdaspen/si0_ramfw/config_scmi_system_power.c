@@ -13,12 +13,14 @@
 #include <internal/scmi_system_power.h>
 
 #include <mod_scmi_system_power.h>
+#include <mod_si0_platform.h>
 #include <mod_system_power.h>
 
 #include <fwk_id.h>
 #include <fwk_log.h>
 #include <fwk_module.h>
 #include <fwk_module_idx.h>
+#include <fwk_status.h>
 
 const struct fwk_module_config config_scmi_system_power = {
     .data = &((struct mod_scmi_system_power_config){
@@ -40,6 +42,18 @@ int scmi_sys_power_state_set_policy(
     fwk_id_t service_id,
     bool graceful)
 {
+    int status;
+
+    if (!graceful && (*state == SCMI_SYSTEM_STATE_WARM_RESET)) {
+        status = si0_platform_schedule_ras_recovery();
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+
+        *policy_status = MOD_SCMI_SYS_POWER_MESSAGE_HANDLED;
+        return FWK_SUCCESS;
+    }
+
     if (graceful && (*state != SCMI_SYSTEM_STATE_WARM_RESET)) {
         *policy_status = MOD_SCMI_SYS_POWER_SKIP_MESSAGE_HANDLER;
     } else {

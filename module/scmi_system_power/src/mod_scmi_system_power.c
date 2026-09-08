@@ -163,14 +163,14 @@ static void scmi_sys_power_state_notify(fwk_id_t service_id,
     }
 }
 
-static int scmi_sys_power_notify_cold_reset(void)
+static int scmi_sys_power_notify_reset(uint32_t system_state)
 {
     unsigned int i;
     fwk_id_t service_id;
     bool notified = false;
     struct scmi_sys_power_state_notifier notification = {
         .agent_id = MOD_SCMI_PLATFORM_ID,
-        .system_state = SCMI_SYSTEM_STATE_COLD_RESET,
+        .system_state = system_state,
         .flags = 0U,
     };
 
@@ -192,8 +192,19 @@ static int scmi_sys_power_notify_cold_reset(void)
     return notified ? FWK_SUCCESS : FWK_E_STATE;
 }
 
+static int scmi_sys_power_notify_cold_reset(void)
+{
+    return scmi_sys_power_notify_reset(SCMI_SYSTEM_STATE_COLD_RESET);
+}
+
+static int scmi_sys_power_notify_warm_reset(void)
+{
+    return scmi_sys_power_notify_reset(SCMI_SYSTEM_STATE_WARM_RESET);
+}
+
 static const struct mod_scmi_system_power_reset_api scmi_sys_power_reset_api = {
     .notify_cold_reset = scmi_sys_power_notify_cold_reset,
+    .notify_warm_reset = scmi_sys_power_notify_warm_reset,
 };
 #endif
 
@@ -447,6 +458,11 @@ static int scmi_sys_power_state_set_handler(fwk_id_t service_id,
 
     if (status != FWK_SUCCESS) {
         return_values.status = (int32_t)SCMI_GENERIC_ERROR;
+        goto exit;
+    }
+
+    if (policy_status == MOD_SCMI_SYS_POWER_MESSAGE_HANDLED) {
+        return_values.status = (int32_t)SCMI_SUCCESS;
         goto exit;
     }
 

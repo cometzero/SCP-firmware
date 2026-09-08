@@ -138,6 +138,8 @@ void test_bind_all_binds_success(void)
     // Stub the type-check to always pass
     fwk_id_is_type_ExpectAnyArgsAndReturn(true);
     fwk_module_bind_StubWithCallback(bind_callback);
+    fwk_module_bind_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    fwk_module_bind_ExpectAnyArgsAndReturn(FWK_SUCCESS);
     int result = ras_handler_bind(fwk_module_id_ras_handlers, 0);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, result);
 }

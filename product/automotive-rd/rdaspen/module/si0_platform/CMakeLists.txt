@@ -7,7 +7,8 @@
 add_library(${SCP_MODULE_TARGET} SCP_MODULE)
 
 target_include_directories(${SCP_MODULE_TARGET}
-                           PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+                           PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
+                           PRIVATE "${CMAKE_SOURCE_DIR}/module/ppu_v1/src")
 
 target_compile_definitions(
     ${SCP_MODULE_TARGET}
@@ -23,4 +24,4 @@ target_sources(
 target_link_libraries(
     ${SCP_MODULE_TARGET}
     PRIVATE module-transport module-timer module-power-domain
-    module-scmi module-system-power module-ppu-v1 module-sds)
+    module-scmi module-scmi-system-power module-system-power module-ppu-v1 module-sds)

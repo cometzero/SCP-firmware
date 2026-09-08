@@ -19,6 +19,10 @@ list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/timer/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/scmi_system_power/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/cmn_cyprus/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/scmi_system_power/include)
+list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/cmn_cyprus/include)
+list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/scmi_system_power/include)
+list(APPEND OTHER_MODULE_INC
+        ${PRODUCT_ROOT}/automotive-rd/rdaspen/module/si0_platform/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_INC}/cper)
 list(APPEND OTHER_MODULE_INC ${PRODUCT_ROOT}/automotive-rd/rdaspen/si0_ramfw/include)
 # Target 1: mod_ras_handlers unit test
@@ -39,7 +43,8 @@ target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC
                            "BUILD_HAS_NOTIFICATION"
                            "BUILD_HAS_SCMI_NOTIFICATIONS"
                            "FWK_MODULE_IDX_FMU=1"
-                           "FWK_MODULE_IDX_SCMI_SYSTEM_POWER=2")
+                           "FWK_MODULE_IDX_SCMI_SYSTEM_POWER=2"
+                           "FWK_MODULE_IDX_SI0_PLATFORM=3")
 
 target_sources(${UNIT_TEST_TARGET}
         PRIVATE "${MODULE_SRC}/ap_ras_handler.c"

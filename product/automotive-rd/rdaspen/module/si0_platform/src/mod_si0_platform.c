@@ -10,6 +10,7 @@
 
 #include "internal/si0_platform.h"
 #include "platform_core.h"
+#include "ppu_v1.h"
 #include "si0_cfgd_power_domain.h"
 #include "si0_cfgd_scmi.h"
 #include "si0_cfgd_sds.h"
@@ -17,6 +18,7 @@
 #include <mod_power_domain.h>
 #include <mod_ppu_v1.h>
 #include <mod_scmi.h>
+#include <mod_scmi_system_power.h>
 #include <mod_sds.h>
 #include <mod_si0_platform.h>
 #include <mod_transport.h>
@@ -57,13 +59,145 @@ struct si0_platform_ctx {
     /* SDS API pointer */
     const struct mod_sds_api *sds_api;
 
+    /* SCMI system-power reset notification API pointer. */
+    const struct mod_scmi_system_power_reset_api *system_power_reset_api;
+
     /* Config containig data required for platform initialization */
     const struct mod_si0_platform_config *config;
 
     /* Count of number of warm reset completion check iterations */
     unsigned int warm_reset_check_cnt;
+
+    /* PPU controls overridden while forcing AP cores to static OFF. */
+    uint32_t saved_ap_core_pwcr[NUMBER_OF_CLUSTERS * CORES_PER_CLUSTER];
+    uint32_t saved_ap_core_pwcr_mask;
+
+    /* State of a RAS-owned AP warm-reset operation. */
+    bool ras_recovery_in_progress;
 };
 static struct si0_platform_ctx si0_platform_ctx;
+
+static int get_ap_core_ppu(unsigned int core_pos, struct ppu_v1_regs *ppu)
+{
+    const struct mod_ppu_v1_pd_config *ppu_config;
+
+    if ((core_pos >= platform_get_configured_core_count()) || (ppu == NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    ppu_config =
+        fwk_module_get_data(FWK_ID_ELEMENT(FWK_MODULE_IDX_PPU_V1, core_pos));
+    if ((ppu_config == NULL) || (ppu_config->pd_type != MOD_PD_TYPE_CORE)) {
+        return FWK_E_DATA;
+    }
+
+    ppu->ppu_reg = (struct ppu_v1_ppu_reg *)ppu_config->ppu.reg_base;
+#ifdef BUILD_HAS_AE_EXTENSION
+    ppu->cluster_ae_reg =
+        (struct ppu_v1_cluster_ae_reg *)ppu_config->cluster_ae_reg_base;
+#endif
+
+    return FWK_SUCCESS;
+}
+
+static void write_ap_core_pwcr(struct ppu_v1_regs *ppu, uint32_t value)
+{
+#ifdef BUILD_HAS_AE_EXTENSION
+    if (ppu->cluster_ae_reg != NULL) {
+        ppu->cluster_ae_reg->CLUSTERWRITEKEY = CLUSTER_AE_KEY_VALUE;
+    }
+#endif
+    ppu->ppu_reg->PWCR = value;
+}
+
+static int force_ap_core_off(unsigned int core_pos)
+{
+    struct ppu_v1_regs ppu;
+    uint32_t core_mask;
+    int status;
+
+    status = get_ap_core_ppu(core_pos, &ppu);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    core_mask = UINT32_C(1) << core_pos;
+    if ((si0_platform_ctx.saved_ap_core_pwcr_mask & core_mask) == 0U) {
+        si0_platform_ctx.saved_ap_core_pwcr[core_pos] = ppu.ppu_reg->PWCR;
+        si0_platform_ctx.saved_ap_core_pwcr_mask |= core_mask;
+    }
+
+    /* Ignore active-device inputs while forcing the reset transition. */
+    ppu_v1_disable_devactive(&ppu);
+    ppu_v1_disable_handshake(&ppu);
+    ppu_v1_set_input_edge_sensitivity(
+        &ppu, PPU_V1_MODE_ON, PPU_V1_EDGE_SENSITIVITY_MASKED);
+    ppu_v1_interrupt_mask(&ppu, PPU_V1_IMR_DYN_POLICY_MIN_IRQ_MASK);
+
+    return ppu_v1_request_power_mode(&ppu, PPU_V1_MODE_OFF);
+}
+
+static int restore_ap_core_power_controls(void)
+{
+    struct ppu_v1_regs ppu;
+    unsigned int core_count;
+    unsigned int core_pos;
+    uint32_t core_mask;
+    int status;
+
+    core_count = platform_get_configured_core_count();
+
+    for (core_pos = 0U; core_pos < core_count; core_pos++) {
+        core_mask = UINT32_C(1) << core_pos;
+        if ((si0_platform_ctx.saved_ap_core_pwcr_mask & core_mask) == 0U) {
+            continue;
+        }
+
+        status = get_ap_core_ppu(core_pos, &ppu);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+
+        ppu_v1_lock_off_disable(&ppu);
+        ppu_v1_off_unlock(&ppu);
+        write_ap_core_pwcr(&ppu, si0_platform_ctx.saved_ap_core_pwcr[core_pos]);
+        si0_platform_ctx.saved_ap_core_pwcr_mask &= ~core_mask;
+    }
+
+    return FWK_SUCCESS;
+}
+
+static int reconcile_ap_core_ppu_states(void)
+{
+    struct ppu_v1_regs ppu;
+    unsigned int core_count;
+    unsigned int core_pos;
+    bool all_cores_off = true;
+    int status;
+
+    core_count = platform_get_configured_core_count();
+
+    for (core_pos = 0U; core_pos < core_count; core_pos++) {
+        status = get_ap_core_ppu(core_pos, &ppu);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+
+        if ((ppu.ppu_reg->PWSR &
+             (PPU_V1_PWSR_PWR_STATUS | PPU_V1_PWSR_PWR_DYN_STATUS)) ==
+            PPU_V1_MODE_OFF) {
+            continue;
+        }
+
+        all_cores_off = false;
+        status = force_ap_core_off(core_pos);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+    }
+
+    return all_cores_off ? FWK_SUCCESS : FWK_PENDING;
+}
 
 /*
  * Helper function to check if a cpu is in isolated CPU MPID list.
@@ -203,6 +337,39 @@ static int si0_platform_bind(fwk_id_t id, unsigned int round)
         return status;
     }
 
+    status = fwk_module_bind(
+        FWK_ID_MODULE(FWK_MODULE_IDX_SCMI_SYSTEM_POWER),
+        FWK_ID_API(
+            FWK_MODULE_IDX_SCMI_SYSTEM_POWER,
+            MOD_SCMI_SYSTEM_POWER_API_IDX_RESET),
+        &si0_platform_ctx.system_power_reset_api);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+
+    return status;
+}
+
+int si0_platform_schedule_ras_recovery(void)
+{
+    int status;
+    struct fwk_event event = {
+        .id = FWK_ID_EVENT(
+            FWK_MODULE_IDX_SI0_PLATFORM, MOD_SI0_PLATFORM_RAS_RECOVERY),
+        .source_id = FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SI0_PLATFORM),
+        .target_id = FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SI0_PLATFORM),
+    };
+
+    if (si0_platform_ctx.ras_recovery_in_progress) {
+        return FWK_E_BUSY;
+    }
+
+    si0_platform_ctx.ras_recovery_in_progress = true;
+    status = fwk_put_event(&event);
+    if (status != FWK_SUCCESS) {
+        si0_platform_ctx.ras_recovery_in_progress = false;
+    }
+
     return status;
 }
 
@@ -291,35 +458,77 @@ static int si0_platform_start(fwk_id_t id)
     return status;
 }
 
-static void power_off_all_cores(void)
+static int power_off_all_cores(void)
 {
-    unsigned int pd_idx;
     unsigned int core_count;
+    unsigned int core_pos;
     int status;
-    struct mod_pd_restricted_api *mod_pd_restricted_api =
-        si0_platform_ctx.mod_pd_restricted_api;
 
     core_count = platform_get_configured_core_count();
 
-    for (pd_idx = 0; pd_idx < core_count; pd_idx++) {
+    for (core_pos = 0U; core_pos < core_count; core_pos++) {
         FWK_LOG_INFO(
             "[SI0 PLATFORM] Powering down %s\n",
             fwk_module_get_element_name(
-                FWK_ID_ELEMENT(FWK_MODULE_IDX_POWER_DOMAIN, pd_idx)));
+                FWK_ID_ELEMENT(FWK_MODULE_IDX_POWER_DOMAIN, core_pos)));
 
-        status = mod_pd_restricted_api->set_state(
-            FWK_ID_ELEMENT(FWK_MODULE_IDX_POWER_DOMAIN, pd_idx),
+        status = si0_platform_ctx.mod_pd_restricted_api->set_state(
+            FWK_ID_ELEMENT(FWK_MODULE_IDX_POWER_DOMAIN, core_pos),
             false,
             MOD_PD_COMPOSITE_STATE(MOD_PD_LEVEL_0, 0, 0, 0, MOD_PD_STATE_OFF));
-
         if (status != FWK_SUCCESS) {
             FWK_LOG_ERR(
                 "[SI0 PLATFORM] Power down of %s failed\n",
                 fwk_module_get_element_name(
-                    FWK_ID_ELEMENT(FWK_MODULE_IDX_POWER_DOMAIN, pd_idx)));
+                    FWK_ID_ELEMENT(FWK_MODULE_IDX_POWER_DOMAIN, core_pos)));
+            return status;
         }
-        fwk_assert(status == FWK_SUCCESS);
     }
+
+    return FWK_SUCCESS;
+}
+
+static int power_off_all_cores_for_ras(void)
+{
+    unsigned int core_count;
+    unsigned int core_pos;
+    int status;
+
+    core_count = platform_get_configured_core_count();
+
+    for (core_pos = 0U; core_pos < core_count; core_pos++) {
+        status = force_ap_core_off(core_pos);
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_ERR(
+                "[SI0 PLATFORM] Failed to force AP core %u OFF, status=%d",
+                core_pos,
+                status);
+            return status;
+        }
+    }
+
+    return FWK_SUCCESS;
+}
+
+static int synchronize_framework_core_states_off(void)
+{
+    unsigned int core_count;
+    unsigned int core_pos;
+    int status;
+
+    core_count = platform_get_configured_core_count();
+
+    for (core_pos = 0U; core_pos < core_count; core_pos++) {
+        status = si0_platform_ctx.mod_pd_restricted_api->set_state(
+            FWK_ID_ELEMENT(FWK_MODULE_IDX_POWER_DOMAIN, core_pos),
+            false,
+            MOD_PD_COMPOSITE_STATE(MOD_PD_LEVEL_0, 0, 0, 0, MOD_PD_STATE_OFF));
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+    }
+
+    return FWK_SUCCESS;
 }
 
 static int check_power_off_all_cores(void)
@@ -451,26 +660,101 @@ static void boot_primary_core(void)
     }
 }
 
+static int put_si0_platform_event(enum mod_si0_platform_event_idx event_idx)
+{
+    struct fwk_event_light event = {
+        .id = FWK_ID_EVENT(FWK_MODULE_IDX_SI0_PLATFORM, event_idx),
+        .target_id = FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SI0_PLATFORM),
+    };
+
+    return fwk_put_event(&event);
+}
+
 static int si0_platform_process_event(
     const struct fwk_event *event,
     struct fwk_event *resp)
 {
     int status;
 
-    /* Event for checking power domain status */
-    struct fwk_event_light check_pd_off_event = {
-        .id = mod_si0_platform_event_check_ppu_off,
-        .target_id = FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SI0_PLATFORM),
-    };
+    (void)resp;
 
     switch (fwk_id_get_event_idx(event->id)) {
+    case MOD_SI0_PLATFORM_RAS_RECOVERY:
+        if (!si0_platform_ctx.ras_recovery_in_progress) {
+            return FWK_E_STATE;
+        }
+
+        si0_platform_ctx.warm_reset_check_cnt = 0U;
+        status = power_off_all_cores_for_ras();
+        if (status != FWK_SUCCESS) {
+            si0_platform_ctx.ras_recovery_in_progress = false;
+            return status;
+        }
+
+        return put_si0_platform_event(MOD_SI0_PLATFORM_RAS_CHECK_PHYSICAL_OFF);
+
+    case MOD_SI0_PLATFORM_RAS_CHECK_PHYSICAL_OFF:
+        if (!si0_platform_ctx.ras_recovery_in_progress) {
+            return FWK_E_STATE;
+        }
+
+        status = reconcile_ap_core_ppu_states();
+        if (status == FWK_PENDING) {
+            si0_platform_ctx.warm_reset_check_cnt++;
+            if (si0_platform_ctx.warm_reset_check_cnt >=
+                WARM_RESET_MAX_RETRIES) {
+                FWK_LOG_ERR(
+                    "[SI0 PLATFORM] RAS warm reset failed to power off "
+                    "all AP cores");
+                fwk_assert(
+                    si0_platform_ctx.warm_reset_check_cnt <
+                    WARM_RESET_MAX_RETRIES);
+            }
+
+            return put_si0_platform_event(
+                MOD_SI0_PLATFORM_RAS_CHECK_PHYSICAL_OFF);
+        }
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+
+        status = synchronize_framework_core_states_off();
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+
+        status = si0_platform_ctx.system_power_reset_api->notify_warm_reset();
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_ERR(
+                MOD_NAME "Failed to notify RSE of RAS warm reset, status=%d",
+                status);
+            return status;
+        }
+
+        status = notify_rse_and_wait_for_response();
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_ERR(MOD_NAME "Error! RSE AP RAS recovery failed");
+            return FWK_E_PANIC;
+        }
+
+        reset_scmi_mailboxes();
+        status = update_sds_reset_syndrome(SI0_WARM_RESET_SYNDROME_VALUE);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+
+        status = restore_ap_core_power_controls();
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+
+        si0_platform_ctx.ras_recovery_in_progress = false;
+        boot_primary_core();
+        return FWK_SUCCESS;
+
     case MOD_SI0_PLATFORM_CHECK_PD_OFF:
         status = check_power_off_all_cores();
         if (status != FWK_SUCCESS) {
-            /*
-             * Increment the retry count. The count is initialized in the warm
-             * reset notification handler
-             */
             si0_platform_ctx.warm_reset_check_cnt++;
             if (si0_platform_ctx.warm_reset_check_cnt >=
                 WARM_RESET_MAX_RETRIES) {
@@ -482,50 +766,31 @@ static int si0_platform_process_event(
                     WARM_RESET_MAX_RETRIES);
             }
 
-            /*
-             * Monitor core PPU states until all the core power domains
-             * are powered down.
-             */
-            status = fwk_put_event(&check_pd_off_event);
-            if (status != FWK_SUCCESS) {
-                FWK_LOG_ERR(
-                    "[SI0 PLATFORM] Failed to send event, returned %d", status);
-            }
+            status = put_si0_platform_event(MOD_SI0_PLATFORM_CHECK_PD_OFF);
             fwk_assert(status == FWK_SUCCESS);
-        } else {
-            /* Handshake with RSE via dedicated channel (DBCH[2]/FLAG 3) */
-            status = notify_rse_and_wait_for_response();
-            if (status != FWK_SUCCESS) {
-                FWK_LOG_ERR(MOD_NAME "Error! SCP-RSE handshake failed");
-                return FWK_E_PANIC;
-            }
-
-            reset_scmi_mailboxes();
-
-            status = update_sds_reset_syndrome(SI0_WARM_RESET_SYNDROME_VALUE);
-            if (status != FWK_SUCCESS) {
-                FWK_LOG_ERR(
-                    "[SI0 PLATFORM] Failed to update SDS reset syndrome, "
-                    "returned %d",
-                    status);
-                return status;
-            }
-
-            /*
-             * All the CPU power domain are powered off. Start the process to
-             * power on the first application core to complete the AP reboot
-             * sequence.
-             */
-            boot_primary_core();
+            return status;
         }
-        break; /* MOD_SI0_PLATFORM_CHECK_PD_OFF */
+
+        status = notify_rse_and_wait_for_response();
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_ERR(MOD_NAME "Error! SCP-RSE handshake failed");
+            return FWK_E_PANIC;
+        }
+
+        reset_scmi_mailboxes();
+        status = update_sds_reset_syndrome(SI0_WARM_RESET_SYNDROME_VALUE);
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+
+        boot_primary_core();
+        return FWK_SUCCESS;
+
     default:
         FWK_LOG_WARN(
             "[SI0 PLATFORM] unrecognized event received, event ignored");
-        status = FWK_E_PARAM;
+        return FWK_E_PARAM;
     }
-
-    return status;
 }
 
 #ifdef BUILD_HAS_NOTIFICATION
@@ -545,7 +810,14 @@ int si0_platform_process_notification(
     fwk_assert(fwk_id_is_type(event->target_id, FWK_ID_TYPE_MODULE));
     if (fwk_id_is_equal(event->id, mod_pd_notification_id_pre_warmreset)) {
         /* Requesting power off of all cores */
-        power_off_all_cores();
+        status = power_off_all_cores();
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_ERR(
+                "[SI0 PLATFORM] Failed to request AP core power down, "
+                "status=%d",
+                status);
+            return status;
+        }
 
         si0_platform_ctx.warm_reset_check_cnt = 0;
 

@@ -62,6 +62,14 @@ struct mod_scmi_system_power_reset_api {
      * \retval ::FWK_E_STATE No agent is subscribed to notifications.
      */
     int (*notify_cold_reset)(void);
+
+    /*!
+     * \brief Notify subscribed agents of a warm reset.
+     *
+     * \retval ::FWK_SUCCESS The notification was sent.
+     * \retval ::FWK_E_STATE No agent is subscribed to notifications.
+     */
+    int (*notify_warm_reset)(void);
 };
 
 /*!
@@ -131,6 +139,9 @@ struct mod_scmi_system_power_config {
 enum mod_scmi_sys_power_policy_status {
     /*! Do not execute the message handler */
     MOD_SCMI_SYS_POWER_SKIP_MESSAGE_HANDLER,
+
+    /*! Request was completed by the platform policy handler */
+    MOD_SCMI_SYS_POWER_MESSAGE_HANDLED,
 
     /*! Execute the message handler */
     MOD_SCMI_SYS_POWER_EXECUTE_MESSAGE_HANDLER,

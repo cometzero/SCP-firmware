@@ -56,6 +56,12 @@ enum mod_si0_platform_event_idx {
     /*! Event requesting check for power domain OFF */
     MOD_SI0_PLATFORM_CHECK_PD_OFF,
 
+    /*! Event requesting AP recovery after an uncontainable CPU error. */
+    MOD_SI0_PLATFORM_RAS_RECOVERY,
+
+    /*! Event polling physical PPU state during RAS recovery. */
+    MOD_SI0_PLATFORM_RAS_CHECK_PHYSICAL_OFF,
+
     /*! Number of defined events */
     MOD_SI0_PLATFORM_EVENT_COUNT
 };
@@ -139,6 +145,9 @@ static const fwk_id_t mod_platform_system_event_check_ppu_off =
  * \brief Platform hook when power transition happen for AP domain.
  */
 int pd_transition_ap_platform_hook(unsigned int pd_state);
+
+/*! Schedule AP warm-reset recovery after a forceful SCMI request. */
+int si0_platform_schedule_ras_recovery(void);
 
 /*!
  * @}
