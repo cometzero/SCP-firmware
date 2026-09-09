@@ -24,7 +24,13 @@
 #include <fwk_module_idx.h>
 #include <fwk_string.h>
 
+#include <stdint.h>
+
 #define MOD_NAME "[telemetry]"
+
+#define TELEMETRY_MICROSECONDS_PER_MILLISECOND 1000U
+#define TELEMETRY_MAX_SAMPLING_RATE_MS \
+    (UINT32_MAX / TELEMETRY_MICROSECONDS_PER_MILLISECOND)
 
 #define CONSTRUCT_DE_HANDLE(handle, src_idx, grp_idx, de_idx) \
     do { \
@@ -492,29 +498,114 @@ static void remove_enabled_de(
     telemetry_ctx.total_de_enabled_count--;
 }
 
-/*! Update Intervals APIs. */
-static bool is_sampling_rate_valid(uint32_t sampling_rate)
+/*!
+ * \brief Validate the configured telemetry update intervals.
+ *
+ * \param[in] config Telemetry module configuration.
+ *
+ * \return True if the update interval configuration is valid.
+ */
+static bool is_update_interval_config_valid(
+    const struct mod_telemetry_config *config)
 {
     size_t idx;
-    uint32_t min_rate, max_rate;
+    uint32_t min_rate;
+    uint32_t max_rate;
+    uint32_t step_rate;
 
-    /* Validate discrete update intervals */
-    if (telemetry_ctx.config->interval_format ==
-        MOD_TELEMETRY_UPDATE_INTERVALS_DISCRETE) {
-        for (idx = 0; idx < telemetry_ctx.config->num_intervals; idx++) {
-            if (sampling_rate == telemetry_ctx.config->sampling_rates[idx]) {
+    if ((config == NULL) || (config->sampling_rates == NULL) ||
+        (config->num_intervals == 0U)) {
+        return false;
+    }
+
+    switch (config->interval_format) {
+    case MOD_TELEMETRY_UPDATE_INTERVALS_DISCRETE:
+        for (idx = 0; idx < config->num_intervals; idx++) {
+            if ((config->sampling_rates[idx] == 0U) ||
+                (config->sampling_rates[idx] >
+                 TELEMETRY_MAX_SAMPLING_RATE_MS)) {
+                return false;
+            }
+        }
+
+        return true;
+
+    case MOD_TELEMETRY_UPDATE_INTERVALS_LINEAR:
+        if (config->num_intervals != 3U) {
+            return false;
+        }
+
+        min_rate = config->sampling_rates[0];
+        max_rate = config->sampling_rates[1];
+        step_rate = config->sampling_rates[2];
+
+        if ((min_rate == 0U) || (min_rate > max_rate) ||
+            (max_rate > TELEMETRY_MAX_SAMPLING_RATE_MS)) {
+            return false;
+        }
+
+        if (min_rate == max_rate) {
+            return true;
+        }
+
+        if (step_rate == 0U) {
+            return false;
+        }
+
+        return ((max_rate - min_rate) % step_rate) == 0U;
+
+    default:
+        return false;
+    }
+}
+
+/*!
+ * \brief Check whether a sampling rate is supported by the configuration.
+ *
+ * \param[in] sampling_rate Sampling rate in milliseconds.
+ *
+ * \return True if the sampling rate is supported.
+ */
+static bool is_sampling_rate_supported(uint32_t sampling_rate)
+{
+    const struct mod_telemetry_config *config = telemetry_ctx.config;
+    size_t idx;
+    uint32_t min_rate;
+    uint32_t max_rate;
+    uint32_t step_rate;
+
+    if ((config == NULL) || (sampling_rate == 0U) ||
+        (sampling_rate > TELEMETRY_MAX_SAMPLING_RATE_MS)) {
+        return false;
+    }
+
+    switch (config->interval_format) {
+    case MOD_TELEMETRY_UPDATE_INTERVALS_DISCRETE:
+        for (idx = 0; idx < config->num_intervals; idx++) {
+            if (sampling_rate == config->sampling_rates[idx]) {
                 return true;
             }
         }
         return false;
+
+    case MOD_TELEMETRY_UPDATE_INTERVALS_LINEAR:
+        min_rate = config->sampling_rates[0];
+        max_rate = config->sampling_rates[1];
+        step_rate = config->sampling_rates[2];
+
+        if (min_rate == max_rate) {
+            return sampling_rate == min_rate;
+        }
+
+        if ((sampling_rate < min_rate) || (sampling_rate > max_rate)) {
+            return false;
+        }
+
+        return ((sampling_rate - min_rate) % step_rate) == 0U;
+
+    default:
+        return false;
     }
-
-    /* Validate linear update intervals */
-    min_rate = telemetry_ctx.config->sampling_rates[0];
-    max_rate = telemetry_ctx.config
-                   ->sampling_rates[telemetry_ctx.config->num_intervals - 1];
-
-    return (sampling_rate >= min_rate && sampling_rate <= max_rate);
 }
 
 static inline bool is_de_using_line_ts(bool enable_ts, bool uses_blk_ts)
@@ -729,7 +820,7 @@ static int start_telemetry_update(uint32_t sampling_rate_ms)
     /* Start the periodic telemetry update using the alarm API */
     status = telemetry_ctx.alarm_api->start(
         telemetry_ctx.config->alarm_id,
-        sampling_rate_ms * 1000,
+        sampling_rate_ms * TELEMETRY_MICROSECONDS_PER_MILLISECOND,
         MOD_TIMER_ALARM_TYPE_PERIODIC,
         telemetry_update_alarm_callback,
         (uintptr_t)NULL);
@@ -798,7 +889,7 @@ static int set_sampling_rate(uint32_t sampling_rate_msecs)
     int status;
 
     /* Validate the requested sampling rate */
-    if (!is_sampling_rate_valid(sampling_rate_msecs)) {
+    if (!is_sampling_rate_supported(sampling_rate_msecs)) {
         return FWK_E_PARAM;
     }
     if (telemetry_ctx.current_sampling_rate_msecs == sampling_rate_msecs) {
@@ -1341,7 +1432,8 @@ static int telemetry_init(
 {
     const struct mod_telemetry_config *config =
         (const struct mod_telemetry_config *)data;
-    if ((config == NULL) || (config->max_enabled_de_count == 0U)) {
+    if (!is_update_interval_config_valid(config) ||
+        (config->max_enabled_de_count == 0U)) {
         return FWK_E_PARAM;
     }
 

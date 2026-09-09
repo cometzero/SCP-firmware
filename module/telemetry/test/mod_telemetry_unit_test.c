@@ -515,6 +515,181 @@ void test_telemetry_init_rejects_zero_enabled_de_capacity(void)
             &config));
 }
 
+/* Verify telemetry initialization requires a sampling-rate array. */
+void test_telemetry_init_rejects_missing_sampling_rates(void)
+{
+    struct mod_telemetry_config config = test_config;
+
+    config.sampling_rates = NULL;
+
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM,
+        telemetry_init(
+            FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY),
+            TEST_SOURCE_COUNT,
+            &config));
+}
+
+/* Verify telemetry initialization requires at least one sampling rate. */
+void test_telemetry_init_rejects_zero_sampling_rate_count(void)
+{
+    struct mod_telemetry_config config = test_config;
+
+    config.num_intervals = 0U;
+
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM,
+        telemetry_init(
+            FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY),
+            TEST_SOURCE_COUNT,
+            &config));
+}
+
+/* Verify discrete telemetry intervals cannot contain a zero rate. */
+void test_telemetry_init_rejects_zero_discrete_sampling_rate(void)
+{
+    uint32_t discrete_sampling_rates[] = { 1000U, 0U };
+    struct mod_telemetry_config config = test_config;
+
+    config.num_intervals = FWK_ARRAY_SIZE(discrete_sampling_rates);
+    config.sampling_rates = discrete_sampling_rates;
+
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM,
+        telemetry_init(
+            FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY),
+            TEST_SOURCE_COUNT,
+            &config));
+}
+
+/* Verify that the initialization rejects rates that overflow the timer
+ * conversion. */
+void test_telemetry_init_rejects_oversized_sampling_rates(void)
+{
+    uint32_t sampling_rates[] = {
+        TELEMETRY_MAX_SAMPLING_RATE_MS + 1U,
+        0U,
+        0U,
+    };
+    struct mod_telemetry_config config = test_config;
+
+    config.num_intervals = 1U;
+    config.sampling_rates = sampling_rates;
+
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM,
+        telemetry_init(
+            FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY),
+            TEST_SOURCE_COUNT,
+            &config));
+
+    config.num_intervals = FWK_ARRAY_SIZE(sampling_rates);
+    config.interval_format = MOD_TELEMETRY_UPDATE_INTERVALS_LINEAR;
+    sampling_rates[0] = 1000U;
+    sampling_rates[1] = TELEMETRY_MAX_SAMPLING_RATE_MS + 1U;
+    sampling_rates[2] = 1U;
+
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM,
+        telemetry_init(
+            FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY),
+            TEST_SOURCE_COUNT,
+            &config));
+}
+
+/* Verify telemetry initialization rejects an unknown interval format. */
+void test_telemetry_init_rejects_unknown_interval_format(void)
+{
+    struct mod_telemetry_config config = test_config;
+
+    config.interval_format =
+        (enum mod_telemetry_update_interval_formats)UINT8_MAX;
+
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM,
+        telemetry_init(
+            FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY),
+            TEST_SOURCE_COUNT,
+            &config));
+}
+
+/* Verify telemetry initialization rejects malformed linear intervals. */
+void test_telemetry_init_rejects_invalid_linear_intervals(void)
+{
+    uint32_t linear_sampling_rates[] = { 1000U, 5000U, 1000U };
+    struct mod_telemetry_config config = test_config;
+
+    config.interval_format = MOD_TELEMETRY_UPDATE_INTERVALS_LINEAR;
+    config.sampling_rates = linear_sampling_rates;
+
+    config.num_intervals = 2U;
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM,
+        telemetry_init(
+            FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY),
+            TEST_SOURCE_COUNT,
+            &config));
+
+    config.num_intervals = FWK_ARRAY_SIZE(linear_sampling_rates);
+    linear_sampling_rates[0] = 6000U;
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM,
+        telemetry_init(
+            FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY),
+            TEST_SOURCE_COUNT,
+            &config));
+
+    linear_sampling_rates[0] = 0U;
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM,
+        telemetry_init(
+            FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY),
+            TEST_SOURCE_COUNT,
+            &config));
+
+    linear_sampling_rates[0] = 1000U;
+    linear_sampling_rates[2] = 0U;
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM,
+        telemetry_init(
+            FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY),
+            TEST_SOURCE_COUNT,
+            &config));
+
+    linear_sampling_rates[1] = 5500U;
+    linear_sampling_rates[2] = 1000U;
+    TEST_ASSERT_EQUAL(
+        FWK_E_PARAM,
+        telemetry_init(
+            FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY),
+            TEST_SOURCE_COUNT,
+            &config));
+}
+
+/* Verify telemetry initialization accepts both supported interval formats. */
+void test_telemetry_init_accepts_valid_interval_formats(void)
+{
+    uint32_t linear_sampling_rates[] = { 1000U, 5000U, 1000U };
+    struct mod_telemetry_config config = test_config;
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        telemetry_init(FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY), 0U, &config));
+
+    config.num_intervals = FWK_ARRAY_SIZE(linear_sampling_rates);
+    config.interval_format = MOD_TELEMETRY_UPDATE_INTERVALS_LINEAR;
+    config.sampling_rates = linear_sampling_rates;
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        telemetry_init(FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY), 0U, &config));
+
+    linear_sampling_rates[1] = linear_sampling_rates[0];
+    linear_sampling_rates[2] = 0U;
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS,
+        telemetry_init(FWK_ID_MODULE(FWK_MODULE_IDX_TELEMETRY), 0U, &config));
+}
+
 /* Verify global DE indexes cross source boundaries without aliasing. */
 void test_get_de_desc_routes_indexes_across_sources(void)
 {
@@ -1532,6 +1707,99 @@ void test_set_sampling_rate_propagates_timer_stop_failure(void)
         telemetry_ctx.current_sampling_rate_msecs);
 }
 
+/* Verify discrete format accepts only rates present in its configured list. */
+void test_sampling_rate_validation_uses_discrete_values(void)
+{
+    TEST_ASSERT_TRUE(is_sampling_rate_supported(TEST_DEFAULT_SAMPLING_RATE_MS));
+    TEST_ASSERT_TRUE(is_sampling_rate_supported(TEST_UPDATED_SAMPLING_RATE_MS));
+    TEST_ASSERT_FALSE(is_sampling_rate_supported(0U));
+    TEST_ASSERT_FALSE(is_sampling_rate_supported(1500U));
+}
+
+/* Verify linear format accepts only rates aligned to its configured step. */
+void test_sampling_rate_validation_uses_linear_range_and_step(void)
+{
+    uint32_t linear_sampling_rates[] = { 1000U, 5000U, 1000U };
+    struct mod_telemetry_config linear_config = test_config;
+
+    linear_config.num_intervals = FWK_ARRAY_SIZE(linear_sampling_rates);
+    linear_config.interval_format = MOD_TELEMETRY_UPDATE_INTERVALS_LINEAR;
+    linear_config.sampling_rates = linear_sampling_rates;
+    telemetry_ctx.config = &linear_config;
+
+    TEST_ASSERT_TRUE(is_sampling_rate_supported(1000U));
+    TEST_ASSERT_TRUE(is_sampling_rate_supported(3000U));
+    TEST_ASSERT_TRUE(is_sampling_rate_supported(5000U));
+    TEST_ASSERT_FALSE(is_sampling_rate_supported(999U));
+    TEST_ASSERT_FALSE(is_sampling_rate_supported(2500U));
+    TEST_ASSERT_FALSE(is_sampling_rate_supported(5001U));
+
+    linear_sampling_rates[1] = linear_sampling_rates[0];
+    linear_sampling_rates[2] = 0U;
+    TEST_ASSERT_TRUE(is_sampling_rate_supported(1000U));
+    TEST_ASSERT_FALSE(is_sampling_rate_supported(2000U));
+}
+
+/* Verify an unknown interval format cannot be treated as linear. */
+void test_sampling_rate_validation_rejects_unknown_format(void)
+{
+    struct mod_telemetry_config invalid_config = test_config;
+
+    invalid_config.interval_format =
+        (enum mod_telemetry_update_interval_formats)UINT8_MAX;
+    telemetry_ctx.config = &invalid_config;
+
+    TEST_ASSERT_FALSE(
+        is_sampling_rate_supported(TEST_DEFAULT_SAMPLING_RATE_MS));
+}
+
+/* Verify that rate validation rejects a missing module configuration. */
+void test_sampling_rate_validation_rejects_missing_config(void)
+{
+    telemetry_ctx.config = NULL;
+
+    TEST_ASSERT_FALSE(
+        is_sampling_rate_supported(TEST_DEFAULT_SAMPLING_RATE_MS));
+}
+
+/* Verify that the timer conversion accepts its limit and rejects the next
+ * value. */
+void test_sampling_rate_validation_checks_timer_limit(void)
+{
+    int status;
+    uint32_t sampling_rates[] = {
+        TELEMETRY_MAX_SAMPLING_RATE_MS,
+    };
+    struct mod_telemetry_config config = test_config;
+
+    config.num_intervals = FWK_ARRAY_SIZE(sampling_rates);
+    config.sampling_rates = sampling_rates;
+    telemetry_ctx.config = &config;
+    telemetry_ctx.telemetry_enabled = true;
+    telemetry_ctx.is_telemetry_update_ongoing = true;
+    telemetry_ctx.total_de_enabled_count = 1U;
+    telemetry_ctx.current_sampling_rate_msecs = TEST_DEFAULT_SAMPLING_RATE_MS;
+
+    status = set_sampling_rate(TELEMETRY_MAX_SAMPLING_RATE_MS);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_UINT32(1U, alarm_stop_count);
+    TEST_ASSERT_EQUAL_UINT32(1U, alarm_start_count);
+    TEST_ASSERT_EQUAL_UINT32(
+        TELEMETRY_MAX_SAMPLING_RATE_MS * TELEMETRY_MICROSECONDS_PER_MILLISECOND,
+        alarm_start_microseconds);
+
+    sampling_rates[0] = TELEMETRY_MAX_SAMPLING_RATE_MS + 1U;
+    status = set_sampling_rate(TELEMETRY_MAX_SAMPLING_RATE_MS + 1U);
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+    TEST_ASSERT_EQUAL_UINT32(1U, alarm_stop_count);
+    TEST_ASSERT_EQUAL_UINT32(1U, alarm_start_count);
+    TEST_ASSERT_EQUAL_UINT32(
+        TELEMETRY_MAX_SAMPLING_RATE_MS,
+        telemetry_ctx.current_sampling_rate_msecs);
+}
+
 /* Verify reset clears runtime state for every source and SHMTI. */
 void test_telemetry_reset_clears_all_runtime_state(void)
 {
@@ -2048,6 +2316,13 @@ int main(void)
     UNITY_BEGIN();
 
     RUN_TEST(test_telemetry_init_rejects_zero_enabled_de_capacity);
+    RUN_TEST(test_telemetry_init_rejects_missing_sampling_rates);
+    RUN_TEST(test_telemetry_init_rejects_zero_sampling_rate_count);
+    RUN_TEST(test_telemetry_init_rejects_zero_discrete_sampling_rate);
+    RUN_TEST(test_telemetry_init_rejects_oversized_sampling_rates);
+    RUN_TEST(test_telemetry_init_rejects_unknown_interval_format);
+    RUN_TEST(test_telemetry_init_rejects_invalid_linear_intervals);
+    RUN_TEST(test_telemetry_init_accepts_valid_interval_formats);
     RUN_TEST(test_get_de_desc_routes_indexes_across_sources);
     RUN_TEST(test_get_de_name_forwards_buffer_size);
     RUN_TEST(test_telemetry_start_zero_initializes_de_status_list);
@@ -2098,6 +2373,11 @@ int main(void)
     RUN_TEST(test_set_sampling_rate_skips_timer_when_telemetry_disabled);
     RUN_TEST(test_set_same_sampling_rate_does_not_restart_timer);
     RUN_TEST(test_set_sampling_rate_propagates_timer_stop_failure);
+    RUN_TEST(test_sampling_rate_validation_uses_discrete_values);
+    RUN_TEST(test_sampling_rate_validation_uses_linear_range_and_step);
+    RUN_TEST(test_sampling_rate_validation_rejects_unknown_format);
+    RUN_TEST(test_sampling_rate_validation_rejects_missing_config);
+    RUN_TEST(test_sampling_rate_validation_checks_timer_limit);
     RUN_TEST(test_telemetry_reset_clears_all_runtime_state);
     RUN_TEST(test_telemetry_reset_with_inactive_timer_skips_stop);
     RUN_TEST(test_telemetry_reset_enabled_without_de);

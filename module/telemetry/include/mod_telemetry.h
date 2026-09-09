@@ -76,8 +76,10 @@ struct mod_telemetry_shmti_info {
  * \brief Telemetry update interval format types.
  */
 enum mod_telemetry_update_interval_formats {
+    /*! Sampling rates are represented as discrete values. */
     MOD_TELEMETRY_UPDATE_INTERVALS_DISCRETE,
-    MOD_TELEMETRY_UPDATE_INTERVALS_LINEAR
+    /*! Sampling rates are represented by minimum, maximum, and step values. */
+    MOD_TELEMETRY_UPDATE_INTERVALS_LINEAR,
 };
 
 /*!
@@ -104,7 +106,11 @@ struct mod_telemetry_config {
     uint32_t num_intervals;
     /*! Telemetry update interval type. */
     enum mod_telemetry_update_interval_formats interval_format;
-    /*! List of available sampling rates. */
+    /*!
+     * Sampling rates represented according to \ref interval_format. Discrete
+     * format contains each supported rate. Linear format contains the minimum,
+     * maximum, and step rates, in that order.
+     */
     uint32_t *sampling_rates;
     /*! Maximum number of DEs that may be enabled concurrently. */
     uint32_t max_enabled_de_count;
