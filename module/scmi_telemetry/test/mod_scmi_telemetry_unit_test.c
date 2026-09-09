@@ -62,6 +62,7 @@ static int test_telemetry_enable_status;
 static int test_set_sampling_rate_status;
 static int test_get_config_status;
 static int test_reset_status;
+static unsigned int test_agent_id;
 static bool test_telemetry_enabled;
 static uint32_t test_sampling_rate_msecs;
 static bool test_de_id_valid;
@@ -70,6 +71,7 @@ static unsigned int disable_all_call_count;
 static unsigned int enable_call_count;
 static unsigned int telemetry_disable_call_count;
 static unsigned int telemetry_enable_call_count;
+static unsigned int set_sampling_rate_call_count;
 static unsigned int reset_call_count;
 static uint32_t disabled_de_id;
 static uint32_t enabled_shmti_id[TEST_SHMTI_COUNT];
@@ -187,7 +189,7 @@ static const struct mod_scmi_telemetry_config
 
 static int test_get_agent_id(fwk_id_t service_id, unsigned int *agent_id)
 {
-    *agent_id = TEST_AGENT_ID;
+    *agent_id = test_agent_id;
 
     return FWK_SUCCESS;
 }
@@ -527,6 +529,7 @@ static int test_telemetry_enable(void)
 
 static int test_set_sampling_rate(uint32_t sampling_rate_msecs)
 {
+    set_sampling_rate_call_count++;
     if (test_set_sampling_rate_status == FWK_SUCCESS) {
         test_sampling_rate_msecs = sampling_rate_msecs;
     }
@@ -628,6 +631,7 @@ void setUp(void)
     test_set_sampling_rate_status = FWK_SUCCESS;
     test_get_config_status = FWK_SUCCESS;
     test_reset_status = FWK_SUCCESS;
+    test_agent_id = TEST_AGENT_ID;
     test_telemetry_enabled = false;
     test_sampling_rate_msecs = 0U;
     test_de_id_valid = true;
@@ -640,6 +644,7 @@ void setUp(void)
     test_de_desc_with_optional_fields = false;
     telemetry_disable_call_count = 0U;
     telemetry_enable_call_count = 0U;
+    set_sampling_rate_call_count = 0U;
     reset_call_count = 0U;
 
     memset(&scmi_telemetry_ctx, 0, sizeof(scmi_telemetry_ctx));
@@ -881,6 +886,21 @@ void test_list_shmti_caps_response_and_reports_agent_physical_address(void)
 
     TEST_ASSERT_NOT_EQUAL(
         (uint32_t)TEST_SI_LOCAL_SHMTI_ADDR, captured_shmti_desc[0].addr_lo);
+}
+
+/* Verify LIST_SHMTI rejects an agent outside the configured agent table. */
+void test_list_shmti_rejects_invalid_agent_id(void)
+{
+    int status;
+    uint32_t index = 0U;
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+
+    test_agent_id = test_scmi_telemetry_config.agent_count;
+
+    status = scmi_telemetry_list_shmti_handler(service_id, &index);
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+    TEST_ASSERT_EQUAL(0U, captured_respond_size);
 }
 
 /* Verify a complete DE description is serialized in protocol order. */
@@ -1179,6 +1199,33 @@ void test_config_set_rejects_sampling_rate_converted_to_zero(void)
     TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
     TEST_ASSERT_EQUAL(sizeof(captured_status), captured_respond_size);
     TEST_ASSERT_EQUAL(SCMI_INVALID_PARAMETERS, captured_status);
+    TEST_ASSERT_FALSE(test_telemetry_enabled);
+    TEST_ASSERT_EQUAL_UINT32(1000U, test_sampling_rate_msecs);
+}
+
+/* Verify a sampling rate larger than the telemetry API type is rejected. */
+void test_config_set_rejects_sampling_rate_exceeding_uint32(void)
+{
+    int status;
+    fwk_id_t service_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_SCMI, 0);
+    const struct scmi_telemetry_config_set_a2p request = {
+        .control = SCMI_TELEMETRY_CONFIG_CONTROL_EN_MASK |
+            (SCMI_TELEMETRY_CONFIG_CONTROL_ID_SELECTOR_ALL
+             << SCMI_TELEMETRY_CONFIG_CONTROL_ID_SELECTOR_POS),
+        .sampling_rate = SCMI_TELEMETRY_SAMPLING_RATE(UINT32_C(0xFFFF), 2),
+    };
+
+    test_enabled_de_count = 1U;
+    test_sampling_rate_msecs = 1000U;
+
+    status = scmi_telemetry_config_set_handler(
+        service_id, (const uint32_t *)&request);
+
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+    TEST_ASSERT_EQUAL(sizeof(captured_status), captured_respond_size);
+    TEST_ASSERT_EQUAL(SCMI_INVALID_PARAMETERS, captured_status);
+    TEST_ASSERT_EQUAL_UINT32(0U, set_sampling_rate_call_count);
+    TEST_ASSERT_EQUAL_UINT32(0U, telemetry_enable_call_count);
     TEST_ASSERT_FALSE(test_telemetry_enabled);
     TEST_ASSERT_EQUAL_UINT32(1000U, test_sampling_rate_msecs);
 }
@@ -2032,6 +2079,7 @@ int scmi_telemetry_test_main(void)
     RUN_TEST(test_protocol_attributes_reports_default_block_timestamp_rate);
     RUN_TEST(test_protocol_message_attributes_rejects_out_of_range_message_id);
     RUN_TEST(test_list_shmti_caps_response_and_reports_agent_physical_address);
+    RUN_TEST(test_list_shmti_rejects_invalid_agent_id);
     RUN_TEST(test_de_description_reports_all_optional_fields);
     RUN_TEST(test_de_configure_disable_all_reports_zero_block_timestamp_offset);
     RUN_TEST(test_de_configure_disable_all_empty_returns_success);
@@ -2048,6 +2096,7 @@ int scmi_telemetry_test_main(void)
         test_config_set_enable_without_enabled_de_returns_invalid_parameters);
     RUN_TEST(test_config_set_maps_invalid_sampling_rate);
     RUN_TEST(test_config_set_rejects_sampling_rate_converted_to_zero);
+    RUN_TEST(test_config_set_rejects_sampling_rate_exceeding_uint32);
     RUN_TEST(test_de_configure_event_group_selector_not_supported);
     RUN_TEST(test_list_update_intervals_rejects_reserved_bits);
     RUN_TEST(test_de_configure_rejects_reserved_bits);

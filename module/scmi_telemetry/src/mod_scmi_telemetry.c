@@ -23,6 +23,7 @@
 #include <fwk_status.h>
 #include <fwk_string.h>
 
+#include <stdint.h>
 #include <string.h>
 
 #ifdef BUILD_HAS_MOD_RESOURCE_PERMS
@@ -533,6 +534,10 @@ static int scmi_telemetry_list_shmti_handler(
     status = scmi_telemetry_ctx.scmi_api->get_agent_id(service_id, &agent_idx);
     if (status != FWK_SUCCESS) {
         return status;
+    }
+
+    if (agent_idx >= config->agent_count) {
+        return FWK_E_PARAM;
     }
 
     /* Validate payload pointer */
@@ -1520,7 +1525,7 @@ static int scmi_telemetry_config_set_handler(
 
     /* Enable with requested samping rate. */
     sampling_rate_msec = convert_sampling_rate_to_msecs(params->sampling_rate);
-    if (sampling_rate_msec == 0U) {
+    if ((sampling_rate_msec == 0U) || (sampling_rate_msec > UINT32_MAX)) {
         status = FWK_E_PARAM;
         return_values.status = SCMI_INVALID_PARAMETERS;
         goto exit;
