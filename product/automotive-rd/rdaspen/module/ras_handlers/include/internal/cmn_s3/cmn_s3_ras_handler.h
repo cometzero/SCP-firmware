@@ -51,10 +51,15 @@ int32_t cmn_s3_ras_take_snapshot_and_clear_status(
  * \brief Handle a CMN S3(AE) RAS fault reported through FMU.
  *
  * \param[in] handle CMN RAS context handle.
+ * \param[in] event type
+ * \param[in] event params
  *
  * \retval FWK_SUCCESS on success.
  * \retval <0 on failure.
  */
-int32_t cmn_s3_ras_fmu_notify_handler(const mod_ras_handle handle);
+int32_t cmn_s3_ras_fmu_notify_handler(
+    const mod_ras_handle handle,
+    enum mod_ras_event_type event,
+    event_params params);
 
 #endif /* CMN_S3_RAS_HANDLER_H */

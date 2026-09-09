@@ -6,7 +6,7 @@
  */
 
 #include "internal/ap_ras_handler.h"
-#include "internal/cmn_s3_ras_handler.h"
+#include "internal/cmn_s3/cmn_s3_ras_handler.h"
 #include "internal/gic_720ae/gic_720ae_ras_handler.h"
 #include "internal/r82ae/r82ae_ras_handler.h"
 #include "si0_cfgd_ssu.h"
