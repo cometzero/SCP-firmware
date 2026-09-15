@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2019-2022, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2019-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -32,19 +32,13 @@ static void mock_sensor_callback(uintptr_t param)
     struct mod_sensor_driver_resp_params response;
     struct mock_sensor_dev_ctx *ctx;
     unsigned int sensor_hal_idx;
-#ifdef BUILD_HAS_SCMI_SENSOR_V2
-    unsigned int i;
-#endif
-
     ctx = (struct mock_sensor_dev_ctx *)param;
     sensor_hal_idx = fwk_id_get_element_idx(ctx->config->sensor_hal_id);
 
     response.status = FWK_SUCCESS;
 #ifdef BUILD_HAS_SCMI_SENSOR_V2
     if (ctx->config->axis_count > 1) {
-        for (i = 0; i < ctx->config->axis_count; i++) {
-            response.axis_value[i] = ctx->config->read_value[i];
-        }
+        response.axis_value = ctx->config->read_value;
     } else {
         response.value = *ctx->config->read_value;
     }
