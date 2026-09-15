@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2017-2024, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2017-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -19,6 +19,7 @@
 #include <fwk_id.h>
 #include <fwk_macros.h>
 #include <fwk_mm.h>
+#include <fwk_mmio.h>
 #include <fwk_module.h>
 #include <fwk_notification.h>
 #include <fwk_status.h>
@@ -304,7 +305,7 @@ static void gtimer_control_init(struct gtimer_dev_ctx *ctx)
     impdef_cfg = ctx->config->syscnt_impdef_cfg;
     for (cnt = 0; cnt < ctx->config->syscnt_impdef_cfg_cnt; cnt++) {
         impdef_reg = (uintptr_t)ctx->control + impdef_cfg[cnt].offset;
-        *(volatile uintptr_t *)impdef_reg = impdef_cfg[cnt].value;
+        fwk_mmio_write_32(impdef_reg, impdef_cfg[cnt].value);
     }
 
     /* Set primary counter update frequency and enable counter. */
