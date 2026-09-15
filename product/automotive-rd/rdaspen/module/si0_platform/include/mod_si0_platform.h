@@ -146,6 +146,9 @@ static const fwk_id_t mod_platform_system_event_check_ppu_off =
  */
 int pd_transition_ap_platform_hook(unsigned int pd_state);
 
+/*! Log the System Counter configuration after timer initialization. */
+void si0_platform_log_system_counter(void);
+
 /*! Schedule AP warm-reset recovery after a forceful SCMI request. */
 int si0_platform_schedule_ras_recovery(void);
 

@@ -80,6 +80,10 @@ int notify_rse_and_wait_for_response(void)
 {
     return FWK_SUCCESS;
 }
+
+void si0_platform_log_system_counter(void)
+{
+}
 /*!
  * \brief SI0 Platform unit test: si0_platform_mod_init(),
  *

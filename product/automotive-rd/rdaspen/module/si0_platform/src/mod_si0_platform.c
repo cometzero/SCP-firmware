@@ -453,6 +453,8 @@ static int si0_platform_start(fwk_id_t id)
     }
 #endif
 
+    si0_platform_log_system_counter();
+
     FWK_LOG_INFO(MOD_NAME "SCP started");
 
     return status;

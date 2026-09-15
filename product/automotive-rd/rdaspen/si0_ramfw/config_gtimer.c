@@ -11,33 +11,25 @@
 #include "si0_mmap.h"
 
 #include <mod_gtimer.h>
+#include <mod_si0_platform.h>
 
 #include <fwk_element.h>
 #include <fwk_id.h>
+#include <fwk_log.h>
 #include <fwk_macros.h>
+#include <fwk_mmio.h>
 #include <fwk_module.h>
 #include <fwk_time.h>
 
-#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL) && \
-    (RD_ASPEN_RTL_VARIANT == RD_ASPEN_RTL_VARIANT_FPGA)
-/* REF_CLK input clock speed */
-#    define CLOCK_RATE_REFCLK (10UL * FWK_MHZ)
+#include <inttypes.h>
 
 /*
- * System Counter per-tick increment value required for 1GHz clock speed
- * (1GHz / CLOCK_RATE_REFCLK) = 100.
+ * Report the nominal SoC counter frequency: 125 MHz with eight counts per
+ * reference clock tick gives 1 GHz. FPGA reference clocks run more slowly,
+ * so software time advances more slowly than wall time.
  */
-#    define SYSCNT_INCR 100
-#else
-/* REF_CLK input clock speed */
-#    define CLOCK_RATE_REFCLK (125UL * FWK_MHZ)
-
-/*
- * System Counter per-tick increment value required for 1GHz clock speed
- * (1GHz / CLOCK_RATE_REFCLK) = 8.
- */
-#    define SYSCNT_INCR       8
-#endif
+#define CLOCK_RATE_REFCLK (125UL * FWK_MHZ)
+#define SYSCNT_INCR       8
 
 /*
  * Offsets of the system counter implementation defined registers.
@@ -66,7 +58,7 @@ static const struct fwk_element gtimer_dev_table[] = {
                 .hw_timer = SI0_TIMER_CNT_BASE_CL0,
                 .hw_counter = SI0_TIMER_CNTCTL_BASE,
                 .control = SI0_REFCLK_CNTCONTROL_BASE,
-                .frequency = CLOCK_RATE_REFCLK,
+                .frequency = CLOCK_RATE_REFCLK * SYSCNT_INCR,
                 .clock_id = FWK_ID_NONE_INIT,
                 .syscnt_impdef_cfg = syscnt_impdef_cfg,
                 .syscnt_impdef_cfg_cnt = FWK_ARRAY_SIZE(syscnt_impdef_cfg),
@@ -77,6 +69,22 @@ static const struct fwk_element gtimer_dev_table[] = {
 const struct fwk_module_config config_gtimer = {
     .elements = FWK_MODULE_STATIC_ELEMENTS_PTR(gtimer_dev_table),
 };
+
+void si0_platform_log_system_counter(void)
+{
+#if FWK_LOG_LEVEL <= FWK_LOG_LEVEL_INFO
+    const struct mod_gtimer_dev_config *config = gtimer_dev_table[0].data;
+    uint32_t increment;
+
+    increment = fwk_mmio_read_32(config->control + SYSCNT_IMPDEF0_CNTINCR);
+    FWK_LOG_INFO(
+        "[GTIMER] System Counter: CNTINCR=%" PRIu32 " nominal=%" PRIu64
+        " Hz configured=%" PRIu32 " Hz",
+        increment,
+        (uint64_t)CLOCK_RATE_REFCLK * increment,
+        config->frequency);
+#endif
+}
 
 struct fwk_time_driver fmw_time_driver(const void **ctx)
 {
