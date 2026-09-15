@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2015-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2015-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -163,7 +163,8 @@ static int scmi_sensor_reading_respond(
     fwk_id_t service_id;
 #ifdef BUILD_HAS_SCMI_SENSOR_V2
     struct scmi_sensor_protocol_reading_get_data axis_value;
-    unsigned int axis_idx, values_max, max_payload_size;
+    unsigned int axis_idx, values_max;
+    size_t max_payload_size;
 #endif
 
     /*
