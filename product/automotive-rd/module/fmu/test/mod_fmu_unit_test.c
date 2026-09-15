@@ -27,6 +27,16 @@ static bool fault_pending[SCP_FMU_COUNT];
 static unsigned int fault_node[SCP_FMU_COUNT];
 static unsigned int ack_order[FMU_MAX_TREE_DEPTH];
 static size_t ack_count;
+static unsigned int prepare_hardware_call_count;
+static int prepare_hardware_status;
+static unsigned int set_enabled_call_count;
+static bool last_enabled_state;
+
+static int prepare_hardware(void)
+{
+    prepare_hardware_call_count++;
+    return prepare_hardware_status;
+}
 
 static int timer_wait(
     fwk_id_t dev_id,
@@ -107,7 +117,19 @@ static int system_set_threshold(
     return FWK_SUCCESS;
 }
 
+static int system_set_enabled(
+    const struct mod_fmu_dev_config *config,
+    const struct mod_fmu_fault *fault,
+    bool enabled)
+{
+    set_enabled_call_count++;
+    last_enabled_state = enabled;
+
+    return FWK_SUCCESS;
+}
+
 static const struct fmu_control_driver system_control_driver = {
+    .set_enabled = system_set_enabled,
     .get_threshold = system_get_threshold,
     .set_threshold = system_set_threshold,
 };
@@ -133,6 +155,14 @@ void setUp(void)
     fwk_str_memset(fault_node, 0, sizeof(fault_node));
     fwk_str_memset(ack_order, 0, sizeof(ack_order));
     ack_count = 0;
+    prepare_hardware_call_count = 0;
+    prepare_hardware_status = FWK_SUCCESS;
+    set_enabled_call_count = 0;
+    last_enabled_state = false;
+    ((struct mod_fmu_config *)config_fmu.data)->interrupts = fmu_interrupts;
+    ((struct mod_fmu_config *)config_fmu.data)->interrupt_count =
+        FWK_ARRAY_SIZE(fmu_interrupts);
+    ((struct mod_fmu_config *)config_fmu.data)->prepare_hardware = NULL;
     ctx.ras_api = NULL;
     ctx.timer_api = &test_timer_api;
 }
@@ -245,6 +275,61 @@ void test_fmu_start(void)
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
+void test_fmu_start_rejects_missing_config(void)
+{
+    int status;
+
+    fwk_module_get_data_ExpectAndReturn(fwk_module_id_fmu, NULL);
+
+    status = fmu_start(fwk_module_id_fmu);
+    TEST_ASSERT_EQUAL(FWK_E_DATA, status);
+}
+
+void test_fmu_start_rejects_missing_interrupt_table(void)
+{
+    int status;
+
+    ((struct mod_fmu_config *)config_fmu.data)->interrupts = NULL;
+    fwk_module_get_data_ExpectAndReturn(fwk_module_id_fmu, config_fmu.data);
+
+    status = fmu_start(fwk_module_id_fmu);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+}
+
+void test_fmu_start_prepares_hardware(void)
+{
+    int status;
+
+    ((struct mod_fmu_config *)config_fmu.data)->prepare_hardware =
+        prepare_hardware;
+    fwk_module_get_data_ExpectAndReturn(fwk_module_id_fmu, config_fmu.data);
+
+    fwk_interrupt_set_isr_ExpectAndReturn(12, fmu_isr_cri, FWK_SUCCESS);
+    fwk_interrupt_set_isr_ExpectAndReturn(13, fmu_isr_fhi, FWK_SUCCESS);
+    fwk_interrupt_set_isr_ExpectAndReturn(14, fmu_isr_eri, FWK_SUCCESS);
+    fwk_interrupt_enable_ExpectAndReturn(12, FWK_SUCCESS);
+    fwk_interrupt_enable_ExpectAndReturn(13, FWK_SUCCESS);
+    fwk_interrupt_enable_ExpectAndReturn(14, FWK_SUCCESS);
+
+    status = fmu_start(fwk_module_id_fmu);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(1, prepare_hardware_call_count);
+}
+
+void test_fmu_start_propagates_prepare_failure(void)
+{
+    int status;
+
+    prepare_hardware_status = FWK_E_DEVICE;
+    ((struct mod_fmu_config *)config_fmu.data)->prepare_hardware =
+        prepare_hardware;
+    fwk_module_get_data_ExpectAndReturn(fwk_module_id_fmu, config_fmu.data);
+
+    status = fmu_start(fwk_module_id_fmu);
+    TEST_ASSERT_EQUAL(FWK_E_DEVICE, status);
+    TEST_ASSERT_EQUAL(1, prepare_hardware_call_count);
+}
+
 void test_fmu_wait_for_transaction(void)
 {
     volatile uint32_t status;
@@ -293,10 +378,27 @@ void test_fmu_isr(void)
     fmu_isr(MOD_FMU_OUTPUT_CRI);
 }
 
+void test_fmu_control_set_enabled(void)
+{
+    const struct mod_fmu_fault fault = {
+        .device_idx = SCP_FMU_ROOT,
+        .node_idx = 33,
+    };
+    fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, SCP_FMU_ROOT);
+    int status;
+
+    fwk_module_get_data_ExpectAndReturn(id, fmu_devices[SCP_FMU_ROOT].data);
+
+    status = mod_fmu_control_set_enabled(&fault, true);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(1, set_enabled_call_count);
+    TEST_ASSERT_TRUE(last_enabled_state);
+}
+
 void test_fmu_set_count_unsupported(void)
 {
     int status;
-    fwk_id_t id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, SCP_FMU_ROOT);
+    fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, SCP_FMU_ROOT);
 
     fwk_module_get_data_ExpectAndReturn(id, fmu_devices[SCP_FMU_ROOT].data);
     status = mod_fmu_control_set_count(id, 12, 13);
@@ -307,7 +409,7 @@ void test_fmu_set_threshold(void)
 {
     int status;
     uint8_t count;
-    fwk_id_t id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, SCP_FMU_ROOT);
+    fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, SCP_FMU_ROOT);
 
     fwk_module_get_data_ExpectAndReturn(id, fmu_devices[SCP_FMU_ROOT].data);
     status = mod_fmu_control_set_threshold(id, 34, 25);
@@ -329,8 +431,13 @@ int fmu_test_main(void)
     RUN_TEST(test_fmu_discover_fault_path);
     RUN_TEST(test_fmu_acknowledge_fault_path_leaf_to_root);
     RUN_TEST(test_fmu_start);
+    RUN_TEST(test_fmu_start_rejects_missing_config);
+    RUN_TEST(test_fmu_start_rejects_missing_interrupt_table);
+    RUN_TEST(test_fmu_start_prepares_hardware);
+    RUN_TEST(test_fmu_start_propagates_prepare_failure);
     RUN_TEST(test_fmu_wait_for_transaction);
     RUN_TEST(test_fmu_isr);
+    RUN_TEST(test_fmu_control_set_enabled);
     RUN_TEST(test_fmu_set_count_unsupported);
     RUN_TEST(test_fmu_set_threshold);
 

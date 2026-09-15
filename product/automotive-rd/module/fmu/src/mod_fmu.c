@@ -36,7 +36,6 @@ static struct {
     const struct mod_timer_api *timer_api;
 } ctx;
 
-#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_FVP)
 /*!
  * \brief Structure to store a discovered fault entry
  */
@@ -320,7 +319,6 @@ static void fmu_isr_eri(void)
 {
     fmu_isr(MOD_FMU_OUTPUT_ERI);
 }
-#endif
 
 /*
  * Framework Handlers
@@ -358,7 +356,6 @@ static int fmu_device_init(
 
 static int fmu_start(fwk_id_t id)
 {
-#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_FVP)
     static void (*const interrupt_handlers[MOD_FMU_OUTPUT_TYPE_COUNT])(void) = {
         [MOD_FMU_OUTPUT_CRI] = fmu_isr_cri,
         [MOD_FMU_OUTPUT_FHI] = fmu_isr_fhi,
@@ -366,10 +363,26 @@ static int fmu_start(fwk_id_t id)
     };
     int status;
     size_t interrupt_idx;
-    const struct mod_fmu_config *config = fwk_module_get_data(id);
+    const struct mod_fmu_config *config;
 
     if (!fwk_id_is_type(id, FWK_ID_TYPE_MODULE)) {
         return FWK_SUCCESS;
+    }
+
+    config = fwk_module_get_data(id);
+    if (config == NULL) {
+        return FWK_E_DATA;
+    }
+
+    if ((config->interrupt_count > 0U) && (config->interrupts == NULL)) {
+        return FWK_E_PARAM;
+    }
+
+    if (config->prepare_hardware != NULL) {
+        status = config->prepare_hardware();
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
     }
 
     for (interrupt_idx = 0; interrupt_idx < config->interrupt_count;
@@ -394,12 +407,6 @@ static int fmu_start(fwk_id_t id)
             return status;
         }
     }
-#else
-    FWK_LOG_WARN(MOD_NAME
-                 "FMU interrupts are disabled due to limitations in the RTL "
-                 "implementation!");
-#endif
-
     return FWK_SUCCESS;
 }
 

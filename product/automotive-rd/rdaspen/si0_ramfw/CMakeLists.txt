@@ -57,6 +57,11 @@ target_sources(rdaspen-si0-bl2 PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/config_smcf_client.c")
 endif()
 
+if(SCP_PLATFORM_VARIANT STREQUAL "rtl")
+    target_sources(rdaspen-si0-bl2 PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/fmu_rtl_policy.c")
+endif()
+
 if(SCP_ENABLE_SCMI_PERF_FAST_CHANNELS)
     target_sources(rdaspen-si0-bl2 PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/config_fch_polled.c"

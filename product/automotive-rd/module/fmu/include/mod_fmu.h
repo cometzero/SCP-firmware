@@ -90,6 +90,27 @@ struct mod_fmu_config {
 
     /*! Timer used for FMU register transactions */
     fwk_id_t timer_id;
+
+    /*!
+     * Optional platform hook invoked before FMU interrupts are registered and
+     * enabled. This may be used to prepare platform-specific FMU hardware.
+     *
+     * \retval FWK_SUCCESS The hardware is ready for interrupt handling.
+     * \return One of the standard framework error codes otherwise.
+     */
+    int32_t (*prepare_hardware)(void);
+
+    /*!
+     * Determine whether a fault record must remain masked by platform policy.
+     *
+     * @param fault Fault record to query.
+     * @param masked Set to true when the record must remain disabled.
+     *
+     * @retval FWK_SUCCESS The policy query completed successfully.
+     * @retval FWK_E_PARAM One or more parameters are invalid.
+     * @return One of the standard framework error codes otherwise.
+     */
+    int32_t (*is_fault_masked)(const struct mod_fmu_fault *fault, bool *masked);
 };
 
 /*!

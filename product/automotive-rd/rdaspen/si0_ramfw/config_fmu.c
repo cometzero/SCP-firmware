@@ -4,6 +4,7 @@
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
+#include "fmu_rtl_policy.h"
 #include "si0_fmu_idx.h"
 #include "si0_irq.h"
 #include "si0_mmap.h"
@@ -334,6 +335,10 @@ struct fwk_module_config config_fmu = {
             .interrupts = fmu_interrupts,
             .interrupt_count = FWK_ARRAY_SIZE(fmu_interrupts),
             .timer_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_TIMER, 0),
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+            .prepare_hardware = rdaspen_fmu_prepare_rtl,
+            .is_fault_masked = rdaspen_fmu_is_fault_masked,
+#endif
         },
     .elements = FWK_MODULE_STATIC_ELEMENTS_PTR(fmu_devices),
 };
