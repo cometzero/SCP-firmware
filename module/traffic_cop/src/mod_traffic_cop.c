@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2021-2022, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2021-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -234,6 +234,8 @@ static int tcop_element_init(
     if (sub_element_count == 0) {
         return FWK_E_PARAM;
     }
+
+    fwk_assert(data != NULL);
 
     domain_ctx = get_domain_ctx(domain_id);
     domain_ctx->domain_id = domain_id;
