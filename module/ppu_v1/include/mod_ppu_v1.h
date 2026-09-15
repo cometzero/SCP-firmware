@@ -213,6 +213,10 @@ struct mod_ppu_v1_pd_config {
 
     /*! Time out value for op mode updating if not using ISR not timer ctx */
     uint32_t opmode_time_out;
+    /*! Optional bounded suspend completion polling for an unconnected PPU IRQ. */
+    fwk_id_t suspend_poll_alarm_id;
+    uint32_t suspend_poll_interval_us;
+    uint32_t suspend_poll_attempts;
 };
 
 /*!
