@@ -8,6 +8,9 @@
 #include "si0_cfgd_dvfs.h"
 #include "si0_cfgd_scmi.h"
 #include "si0_cfgd_timer.h"
+#include "platform_core.h"
+#include "si0_cfgd_power_domain.h"
+#include "si_pd_layout.h"
 #include "si0_cfgd_transport.h"
 #include "si0_scmi_perf.h"
 
@@ -119,6 +122,15 @@ static const struct mod_scmi_perf_domain_config
 #endif
     };
 
+#if APOLLO_FVP_TEST_SUSPEND_WAKE_US > 0
+static fwk_id_t fast_channel_power_domain_id(void)
+{
+    return FWK_ID_ELEMENT(
+        FWK_MODULE_IDX_POWER_DOMAIN,
+        platform_get_systop_pd_element_idx());
+}
+#endif
+
 const struct fwk_module_config config_scmi_perf = {
     .data = &((struct mod_scmi_perf_config){
         .domains = &domains,
@@ -133,6 +145,11 @@ const struct fwk_module_config config_scmi_perf = {
         /* Product policy: retry mailbox backpressure after one millisecond. */
         .qos_notification_retry_period_us = 1000U,
 #    endif
+#endif
+#if APOLLO_FVP_TEST_SUSPEND_WAKE_US > 0
+        .fast_channel_power_domain_id = fast_channel_power_domain_id,
+        /* Content retention does not permit accessing SRAM while SYS0 is OFF. */
+        .fast_channel_memory_retained = APOLLO_FVP_AP_SRAM_RETAINED,
 #endif
 #ifdef BUILD_HAS_SCMI_PERF_FAST_CHANNELS
         .fast_channels_rate_limit = APOLLO_FVP_FCH_RATE,
