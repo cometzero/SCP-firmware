@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2023-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2023-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -52,7 +52,7 @@ static int scmi_power_capping_init(
 
 #ifdef BUILD_HAS_SCMI_POWER_CAPPING_FAST_CHANNELS_COMMANDS
     struct scmi_power_capping_config *config =
-        (struct scmi_power_capping_config)data;
+        (struct scmi_power_capping_config *)data;
 
     return pcapping_fast_channel_ctx_init(
         config->fch_config_table, config->fch_count);
