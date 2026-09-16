@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2024, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -114,6 +114,18 @@ static void test_fwk_trace_normal_usage(void)
     assert(status == FWK_SUCCESS);
 }
 
+static void test_fwk_trace_counter_wraparound(void)
+{
+    current_trace_count = UINT64_MAX - 1;
+    int status = FWK_TRACE_START(0);
+    assert(status == FWK_SUCCESS);
+    current_trace_count = 1;
+    expected_id = 0;
+    expected_trace_entry_count = 3;
+    status = FWK_TRACE_FINISH(0, "");
+    assert(status == FWK_SUCCESS);
+}
+
 static void test_fwk_trace_full_nesting(void)
 {
     /*
@@ -176,6 +188,7 @@ static const struct fwk_test_case_desc test_case_table[] = {
     FWK_TEST_CASE(test_fwk_trace_finish_invalid_id),
     FWK_TEST_CASE(test_fwk_trace_finish_with_no_start),
     FWK_TEST_CASE(test_fwk_trace_normal_usage),
+    FWK_TEST_CASE(test_fwk_trace_counter_wraparound),
     FWK_TEST_CASE(test_fwk_trace_full_nesting),
     FWK_TEST_CASE(test_fwk_trace_partial_nesting),
 };

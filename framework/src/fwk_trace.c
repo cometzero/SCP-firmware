@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2024, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -38,7 +38,7 @@ static inline fwk_trace_count_t calc_delta(
     fwk_trace_count_t end)
 {
     return (end >= start) ? (end - start) :
-                            ((fwk_trace_count_t)(-1) - start + end);
+                            ((fwk_trace_count_t)(-1) - start + end + 1U);
 }
 
 fwk_trace_count_t fwk_trace_calc_overhead(void)
