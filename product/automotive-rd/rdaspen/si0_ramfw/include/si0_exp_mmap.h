@@ -28,6 +28,7 @@
 #define SI0_PLL_DBG     (SI0_PLL_BASE + 0x002CUL)
 #define SI0_PLL_TRACE   (SI0_PLL_BASE + 0x0030UL)
 #define SI0_PLL_GPU     (SI0_PLL_BASE + 0x0038UL)
+#define SI0_PLL_ISP     (SI0_PLL_BASE + 0x003CUL)
 
 #define SI0_PLL_LOCK_MASK (0x1UL)
 

@@ -139,6 +139,15 @@ static struct fwk_element clock_dev_table[MOD_CLOCK_ELEMENT_COUNT] = {
                 MOD_ROS_CLOCK_API_TYPE_CLOCK),
         }),
     },
+    [CFGD_MOD_CLOCK_EIDX_ISP] = {
+        .name = "ISP",
+        .data = &((struct mod_clock_dev_config) {
+            .driver_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_ROS_CLOCK,
+                CFGD_MOD_ROS_CLOCK_EIDX_ISP),
+            .api_id = FWK_ID_API_INIT(FWK_MODULE_IDX_ROS_CLOCK,
+                MOD_ROS_CLOCK_API_TYPE_CLOCK),
+        }),
+    },
     [CFGD_MOD_CLOCK_EIDX_COUNT] = { 0 },
 };
 

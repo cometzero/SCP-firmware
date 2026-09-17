@@ -32,6 +32,7 @@ struct ros_clock_reg {
     FWK_RW uint32_t DBGCLK;
     FWK_RW uint32_t SWCLKTCK;
     FWK_RW uint32_t GPUCLK;
+    FWK_RW uint32_t ISPCLK;
 };
 
 /* Pointer to RoS Clock register block */

@@ -50,6 +50,7 @@
 #define VC_GPU_PC2_IRQ               588
 #define VC_GPU_PC3_IRQ               587
 #define VC_GPU_AW0_IRQ               591
+#define VC_ISP0_IRQ                  621
 
 /* Safety Island Cluster redistributor to view mapping table */
 static const struct mod_gicx00_multiview_redistributor_map
@@ -154,6 +155,7 @@ enum ap_spi_map_idx {
     MOD_GICX00_IDX_VC_GPU_PC2,
     MOD_GICX00_IDX_VC_GPU_PC3,
     MOD_GICX00_IDX_VC_GPU_AW0,
+    MOD_GICX00_IDX_VC_ISP0,
     MOD_GICX00_IDX_COUNT,
 };
 
@@ -234,6 +236,7 @@ static const struct mod_gicx00_multiview_spi_map
                                         MOD_GICX00_MULTIVIEW_VIEW_1 },
         [MOD_GICX00_IDX_VC_GPU_AW0] = { VC_GPU_AW0_IRQ,
                                         MOD_GICX00_MULTIVIEW_VIEW_1 },
+        [MOD_GICX00_IDX_VC_ISP0] = { VC_ISP0_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
     };
 
 static const struct mod_gicx00_multiview_config si_config_data = {

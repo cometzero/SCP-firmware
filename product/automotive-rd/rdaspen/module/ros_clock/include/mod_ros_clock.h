@@ -173,6 +173,18 @@ enum mod_ros_clock_gpu_clock_source {
 };
 
 /*!
+ * \brief Selectable clock sources for ISP clock.
+ */
+enum mod_ros_clock_isp_clock_source {
+    /*! The clock source is set to the reference clock */
+    MOD_ROS_CLOCK_ISP_CLK_SOURCE_REFCLK = 0,
+    /*! The clock source is set to the system PLL clock */
+    MOD_ROS_CLOCK_ISP_CLK_SOURCE_SYSPLLCLK = 1,
+    /*! The clock source is set to the ISP PLL clock */
+    MOD_ROS_CLOCK_ISP_CLK_SOURCE_ISPPLLCLK = 2,
+};
+
+/*!
  * \brief Divider register types.
  */
 enum mod_ros_clock_clock_divider {
