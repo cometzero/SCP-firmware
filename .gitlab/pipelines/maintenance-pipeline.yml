@@ -1,0 +1,15 @@
+#
+# Arm SCP/MCP Software
+# Copyright (c) 2026, Arm Limited and Contributors. All rights reserved.
+#
+# SPDX-License-Identifier: BSD-3-Clause
+#
+
+trigger-ci-image-build:
+  stage: build
+  trigger:
+    include: .gitlab/pipelines/ci-image/build-ci-image.yml
+    forward:
+      yaml_variables: false
+      pipeline_variables: false
+    strategy: mirror

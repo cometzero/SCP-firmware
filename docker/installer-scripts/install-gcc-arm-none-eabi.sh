@@ -48,7 +48,7 @@ case $version in
 	gnu_frag="gnu"
 	toolchain="gcc-arm-${version}-${hostarch}-arm-none-eabi"
   ;;
-*[rel1])
+*rel1)
 	compact_vers=$version"/binrel"
 	archive_ext=tar.xz
 	extract_flags="-xf"
@@ -56,7 +56,7 @@ case $version in
 	toolchain="arm-gnu-toolchain-${version}-${hostarch}-arm-none-eabi"
   ;;
 *)
-	echo "Error: gcc version not listed"
+	echo "Error: gcc version not listed: ${version}"
 	exit 1
   ;;
 esac

@@ -1,0 +1,105 @@
+#
+# Arm SCP/MCP Software
+# Copyright (c) 2026, Arm Limited and Contributors. All rights reserved.
+#
+# SPDX-License-Identifier: BSD-3-Clause
+#
+
+---
+include:
+  - project: $PIPELINE_TEMPLATE_PROJECT
+    ref: $PIPELINE_TEMPLATE_PROJECT_VERSION
+    file:
+      - gitlab-ci/docker-image-base_gitlab-ci.yml
+
+workflow:
+  name: Build CI image
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      variables:
+        CI_IMAGE_NAME: ci-base
+        CI_REGISTRY_IMAGE: $MIRROR_AIS_DOCKER_ARTIFACTORY/scp/main/$CI_COMMIT_SHA
+        CI_IMAGE_VERSION: $CI_COMMIT_SHA
+    - if: '$CI_COMMIT_BRANCH != "main"'
+      variables:
+        CI_IMAGE_NAME: ci-base
+        CI_REGISTRY_IMAGE: $MIRROR_AIS_DOCKER_ARTIFACTORY/scp/branches/$CI_COMMIT_REF_SLUG
+        CI_IMAGE_VERSION: latest
+
+stages:
+  - Build
+  - Release
+
+.ci-image-config:
+  variables:
+    CI_REGISTRY: $MIRROR_AIS_DOCKER_ARTIFACTORY
+    CI_REGISTRY_USER: $ARTIFACTORY_USER
+    CI_REGISTRY_PASSWORD: $ARTIFACTORY_TOKEN
+
+.build-ci-image:
+  # We need buildah > v1.37 here because of a bug in the older versions that
+  # prevents us from doing multi-stage build.
+  image: ${MIRROR_QUAY}/buildah/stable:v1.43.0
+  stage: Build
+  tags:
+    - amd64
+  extends:
+    - .build-docker-image
+    - .ci-image-config
+  variables:
+    DOCKER_IMAGE_NAME: $CI_IMAGE_NAME
+    DOCKER_IMAGE_TAG: $CI_IMAGE_VERSION
+    BUILD_CONTEXT: $CI_PROJECT_DIR
+    DOCKERFILE_PATH: docker/Dockerfile
+    FF_KUBERNETES_HONOR_ENTRYPOINT: 0
+  before_script:
+    # Prevent errors on systems that do not support FUSE
+    - export STORAGE_DRIVER=vfs
+    - !reference [".build-docker-image", before_script]
+  after_script:
+    - echo OUTPUT_IMAGE=\
+      "${CI_REGISTRY_IMAGE}/${DOCKER_IMAGE_NAME}:${DOCKER_IMAGE_TAG}" \
+      | tee output_image.env
+  artifacts:
+    when: on_success
+    reports:
+      dotenv: output_image.env
+
+build-ci-image-amd64:
+  extends: .build-ci-image
+  variables:
+    DOCKER_IMAGE_TAG: $CI_IMAGE_VERSION-amd64
+  tags:
+    - amd64
+
+build-ci-image-arm64:
+  extends: .build-ci-image
+  variables:
+    DOCKER_IMAGE_TAG: $CI_IMAGE_VERSION-arm64v8
+  tags:
+    - arm64
+
+publish-ci-image:
+  image: ${MIRROR_QUAY}/buildah/stable:v1.43.0
+  stage: Release
+  tags:
+    - amd64
+  extends:
+    - .build-docker-multiarch-image
+    - .ci-image-config
+  variables:
+    DOCKER_IMAGE_NAME: $CI_IMAGE_NAME
+    DOCKER_IMAGE_TAG: $CI_IMAGE_VERSION
+  needs:
+    - job: build-ci-image-amd64
+      artifacts: true
+    - job: build-ci-image-arm64
+      artifacts: true
+  after_script:
+    - echo CI_IMAGE=\
+      "${CI_REGISTRY_IMAGE}/${DOCKER_IMAGE_NAME}:${DOCKER_IMAGE_TAG}" \
+      | tee ci_image.env
+  artifacts:
+    when: on_success
+    reports:
+      dotenv: ci_image.env

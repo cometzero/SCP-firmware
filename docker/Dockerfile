@@ -7,15 +7,15 @@
 
 FROM ubuntu:22.04@sha256:d80997daaa3811b175119350d84305e1ec9129e1799bba0bd1e3120da3ff52c3 AS common
 
-ARG ARM_NONE_EABI_VERSION="13.3.rel1"
-ARG AARCH64_NONE_ELF_VERSION="13.3.rel1"
-ARG ARM_NONE_LINUX_GNUEABI_VERSION="10.3-2021.07"
-ARG LCOV_VERSION="v1.16"
-ARG CMAKE_VERSION="3.25.2"
-ARG LLVM_VERSION="19.1.5"
-ARG ATFE_VERSION="22.1.0"
-ARG CPPCHECK_VERSION="2.8"
-ARG DOXYGEN_VERSION="1.13.2"
+ARG ARM_NONE_EABI_VERSION=13.3.rel1
+ARG AARCH64_NONE_ELF_VERSION=13.3.rel1
+ARG ARM_NONE_LINUX_GNUEABI_VERSION=10.3-2021.07
+ARG LCOV_VERSION=v1.16
+ARG CMAKE_VERSION=3.25.2
+ARG LLVM_VERSION=19.1.5
+ARG CPPCHECK_VERSION=2.8
+ARG DOXYGEN_VERSION=1.13.2
+ARG QA_TOOLS_VERSION=v2.0
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -106,6 +106,12 @@ COPY docker/installer-scripts/install-doxygen.sh /tmp
 RUN bash /tmp/install-doxygen.sh /opt/doxygen "${DOXYGEN_VERSION}"
 
 
+# Install QA tools
+FROM common AS qatools
+COPY docker/installer-scripts/install-qa-tools.sh /tmp
+RUN bash /tmp/install-qa-tools.sh /opt/qa-tools "${QA_TOOLS_VERSION}"
+
+
 FROM llvm AS ci
 ENV ARMLMD_LICENSE_FILE=
 ENV LM_LICENSE_FILE=
@@ -119,6 +125,7 @@ COPY --from=atfe /opt/atfe /opt/atfe
 COPY --from=cmake /opt/cmake /opt/cmake
 COPY --from=cppcheck /opt/cppcheck /opt/cppcheck
 COPY --from=doxygen /opt/doxygen/source/build/bin/ /opt/doxygen/bin
+COPY --from=qatools /opt/qa-tools /opt/qa-tools
 ENV PATH="/opt/atfe/bin:${PATH}"
 ENV PATH="${PATH}:/opt/arm-none-eabi/bin"
 ENV PATH="${PATH}:/opt/aarch64-none-elf/bin"
