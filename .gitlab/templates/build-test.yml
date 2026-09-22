@@ -6,7 +6,7 @@
 #
 
 .build-products:
-  image: ${CONTAINER_REGISTRY_PATH}/ci-base:${DOCKER_IMAGE_TAG}
+  image: ${SCP_CI_BASE}
   variables:
     GIT_SUBMODULE_STRATEGY: recursive
     GIT_DEPTH: 1

@@ -1,12 +1,12 @@
 #
 # Arm SCP/MCP Software
-# Copyright (c) 2024-2025, Arm Limited and Contributors. All rights reserved.
+# Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 #
 
 .report-status:
-  image: ${CONTAINER_REGISTRY_PATH}/ci-base:${DOCKER_IMAGE_TAG}
+  image: ${SCP_CI_BASE}
   script:
     - |
       curl --fail --location --request POST \

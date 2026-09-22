@@ -6,7 +6,7 @@
 #
 
 .check-lint:
-  image: ${CONTAINER_REGISTRY_PATH}/ci-base:${DOCKER_IMAGE_TAG}
+  image: ${SCP_CI_BASE}
   script:
     - python3 tools/${CHECK_SCRIPT}.py
   parallel:
@@ -18,14 +18,14 @@
         - check_tabs
 
 .check-copyright:
-  image: ${CONTAINER_REGISTRY_PATH}/ci-base:${DOCKER_IMAGE_TAG}
+  image: ${SCP_CI_BASE}
   script:
     - |
       python3 tools/check_copyright.py -c \
       "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-$(git merge-base HEAD origin/main)}"
 
 .check-style:
-  image: ${ARTIFACTORY_CONTAINER_REGISTRY_PATH}/ci-base:${DOCKER_IMAGE_TAG}
+  image: ${SCP_CI_BASE}
   script:
     - |
       python3 tools/check_style.py -c \
@@ -37,7 +37,7 @@
       - code-style.patch
 
 .check-for-merge-commits:
-  image: ${CONTAINER_REGISTRY_PATH}/ci-base:${DOCKER_IMAGE_TAG}
+  image: ${SCP_CI_BASE}
   script:
     - |
       merge_count=$(git log --merges --oneline \
@@ -49,7 +49,7 @@
       echo "SUCCESS: No merge commits in range."
 
 .check-commit-msg:
-  image: ${CONTAINER_REGISTRY_PATH}/ci-base:${DOCKER_IMAGE_TAG}
+  image: ${SCP_CI_BASE}
   script:
     - |
       python3 tools/check_commit_msg.py -c \

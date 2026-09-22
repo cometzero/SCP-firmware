@@ -1,12 +1,12 @@
 #
 # Arm SCP/MCP Software
-# Copyright (c) 2024-2025, Arm Limited and Contributors. All rights reserved.
+# Copyright (c) 2024-2026, Arm Limited and Contributors. All rights reserved.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 #
 
 .merge-report:
-  image: ${CONTAINER_REGISTRY_PATH}/ci-base:${DOCKER_IMAGE_TAG}
+  image: ${SCP_CI_BASE}
   before_script:
     - rm -rf artifacts/coverage_reports/merge_report
     - mkdir -p artifacts/coverage_reports/merge_report
