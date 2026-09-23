@@ -58,10 +58,12 @@ static const scr_config_t config_scr = {
 
 /* Structure for ATU region */
 typedef struct atu_region_type {
-    /* Region start address */
-    const uint32_t *region_start_addr;
-    /* Size of the ATU region */
-    uint32_t size;
+    /* Region base address */
+    uintptr_t region_base_addr;
+    /* Offset of the first readable register */
+    uint32_t first_access_offset;
+    /* Offset of the last readable register */
+    uint32_t last_access_offset;
 } atu_region_t;
 
 /* Indices for SI ATU regions */
@@ -91,83 +93,101 @@ enum SI_ATU_REGIONS {
     SI_ATU_REGION_COUNT,
 };
 
-/* These sizes are the accessible ranges checked by the ATU self-check. */
+/* These offsets select the readable addresses checked by the ATU self-check. */
 static const atu_region_t si_atu_regions[SI_ATU_REGION_COUNT] = {
     [SI_ATU_REGION_IDX_CMN] = {
-        .region_start_addr = (const uint32_t*)0x80000000UL,
-        .size = 0x10000UL,
+        .region_base_addr = 0x80000000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0xFFFCUL,
     },
     [SI_ATU_REGION_IDX_CLUSTER_UTILITY] = {
-        .region_start_addr = (const uint32_t*)0xC1000000UL,
-        .size = 0x800000UL,
+        .region_base_addr = 0xC1000000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0x7FFFFCUL,
     },
 #if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_FVP)
     [SI_ATU_REGION_IDX_SMD_EXPANSION] = {
-        .region_start_addr = (const uint32_t*)0xD0000000UL,
-        .size = 0x20000UL,
+        .region_base_addr = 0xD0000000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0x1FFFCUL,
     },
 #endif
     [SI_ATU_REGION_IDX_SYSTOP_PIK] = {
-        .region_start_addr = (const uint32_t*)0xD0020000UL,
-        .size = 0x2000UL,
+        .region_base_addr = 0xD0020000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0x1FFCUL,
     },
     [SI_ATU_REGION_IDX_SYSTEM_ID] = {
-        .region_start_addr = (const uint32_t*)0xD0030000UL,
-        .size = 0x10000UL,
+        .region_base_addr = 0xD0030000UL,
+        .first_access_offset = 0x40UL,
+        .last_access_offset = 0xFFCUL,
     },
     [SI_ATU_REGION_IDX_CSS_COUNTERS_TIMERS] = {
-        .region_start_addr = (const uint32_t*)0xD0040000UL,
-        .size = 0x30000UL,
+        .region_base_addr = 0xD0040000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0x2FFFCUL,
     },
     [SI_ATU_REGION_IDX_NI710AE_CLUSTER0_FMU] = {
-        .region_start_addr = (const uint32_t*)0xD0070000UL,
-        .size = 0x10000UL,
+        .region_base_addr = 0xD0070000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0xFFFCUL,
     },
     [SI_ATU_REGION_IDX_NI710AE_CLUSTER1_FMU] = {
-        .region_start_addr = (const uint32_t*)0xD0170000UL,
-        .size = 0x10000UL,
+        .region_base_addr = 0xD0170000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0xFFFCUL,
     },
     [SI_ATU_REGION_IDX_NI710AE_CLUSTER2_FMU] = {
-        .region_start_addr = (const uint32_t*)0xD0270000UL,
-        .size = 0x10000UL,
+        .region_base_addr = 0xD0270000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0xFFFCUL,
     },
     [SI_ATU_REGION_IDX_NI710AE_CLUSTER3_FMU] = {
-        .region_start_addr = (const uint32_t*)0xD0370000UL,
-        .size = 0x10000UL,
+        .region_base_addr = 0xD0370000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0xFFFCUL,
     },
     [SI_ATU_REGION_IDX_NI710AE_SYS_CTRL] = {
-        .region_start_addr = (const uint32_t*)0xD0470000UL,
-        .size = 0x10000UL,
+        .region_base_addr = 0xD0470000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0xFFFCUL,
     },
     [SI_ATU_REGION_IDX_NI710AE_AP_GIC_FMU] = {
-        .region_start_addr = (const uint32_t*)0xD0570000UL,
-        .size = 0x10000UL,
+        .region_base_addr = 0xD0570000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0xFFFCUL,
     },
     [SI_ATU_REGION_IDX_NI710AE_SMD] = {
-        .region_start_addr = (const uint32_t*)0xD0670000UL,
-        .size = 0x10000UL,
+        .region_base_addr = 0xD0670000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0xFFFCUL,
     },
     [SI_ATU_REGION_IDX_AP_GIC] = {
-        .region_start_addr = (const uint32_t*)0xD0770000UL,
-        .size = 0x30000UL,
+        .region_base_addr = 0xD0770000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0x2FFFCUL,
     },
     [SI_ATU_REGION_IDX_SHARED_SRAM] = {
-        .region_start_addr = (const uint32_t*)0xE0030000UL,
-        .size = 0x100000UL,
+        .region_base_addr = 0xE0030000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0xFFFFCUL,
     },
     [SI_ATU_REGION_IDX_SHARED_SRAM_NS] = {
-        .region_start_addr = (const uint32_t*)0xE0130000UL,
-        .size = 0x100000UL,
+        .region_base_addr = 0xE0130000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0xFFFFCUL,
     },
 #if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_FVP)
     [SI_ATU_REGION_IDX_SMD_SMCF_MGI] = {
-        .region_start_addr = (const uint32_t*)0xE0230000UL,
-        .size = 0x10000UL,
+        .region_base_addr = 0xE0230000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0xFC8UL,
     },
 #endif
     [SI_ATU_REGION_IDX_SMD_SRAM] = {
-        .region_start_addr = (const uint32_t*)0xE0240000UL,
-        .size = 0x100000UL,
+        .region_base_addr = 0xE0240000UL,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0xFFFFCUL,
     },
 };
 
@@ -244,16 +264,14 @@ static void verify_atu_cfg(void)
 {
     uint32_t value;
 
-    /*
-     * Read the start and end address of each regions.
-     * Expect an abort if the region configuration is not as expected.
-     */
+    /* Read the first and last readable address of each region. */
     for (uint32_t i = 0; i < SI_ATU_REGION_COUNT; ++i) {
         const volatile uint32_t *region_start_address =
-            (volatile uint32_t *)si_atu_regions[i].region_start_addr;
+            (volatile uint32_t *)(si_atu_regions[i].region_base_addr +
+                                  si_atu_regions[i].first_access_offset);
         const volatile uint32_t *region_end_address =
-            (volatile uint32_t
-                 *)(si_atu_regions[i].region_start_addr + ((si_atu_regions[i].size - 4) / 4U));
+            (volatile uint32_t *)(si_atu_regions[i].region_base_addr +
+                                  si_atu_regions[i].last_access_offset);
 
         value = *(region_start_address);
         value = *(region_end_address);
