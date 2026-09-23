@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -65,17 +65,25 @@ const void *get_platform_scmi_power_down_api(void);
 const void *get_rse_platform_transport_signal_api(void);
 
 /*!
- * \brief Helper function to notify RSE and wait for response.
+ * \brief Start waiting asynchronously for the RSE warm-reset response.
  *
- * \details Notify RSE that SYSTOP is powered up so it can enable GPC bypass in
- * the system control block.
+ * \details Start a timeout while allowing the framework event loop to continue.
+ * The RSE transport response queues an event that resumes warm reset.
  *
  * \param None.
  *
  * \retval ::FWK_SUCCESS Operation succeeded.
  * \return One of the standard error codes for implementation-defined errors.
  */
-int notify_rse_and_wait_for_response(void);
+int start_rse_warm_reset_response_wait(void);
+
+/*!
+ * \brief Cancel the asynchronous RSE warm-reset response timeout.
+ *
+ * \retval ::FWK_SUCCESS Operation succeeded or the alarm already expired.
+ * \return One of the standard error codes for implementation-defined errors.
+ */
+int cancel_rse_warm_reset_on_response_timeout(void);
 
 /*!
  * \brief Helper function to bind to transport and timer module APIs.

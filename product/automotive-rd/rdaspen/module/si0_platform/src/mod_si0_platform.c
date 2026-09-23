@@ -254,7 +254,7 @@ static int si0_platform_mod_init(
         return FWK_E_PARAM;
     }
 
-    if (!fwk_id_type_is_valid(config->timer_id) ||
+    if (!fwk_id_type_is_valid(config->rse_response_timeout_alarm_id) ||
         !fwk_id_type_is_valid(config->transport_id)) {
         return FWK_E_DATA;
     }
@@ -672,6 +672,37 @@ static int put_si0_platform_event(enum mod_si0_platform_event_idx event_idx)
     return fwk_put_event(&event);
 }
 
+static int continue_warm_reset(void)
+{
+    int status;
+
+    FWK_LOG_INFO(
+        "[SI0 PLATFORM] RSE doorbell received, proceeding with warm reset");
+
+    reset_scmi_mailboxes();
+
+    status = update_sds_reset_syndrome(SI0_WARM_RESET_SYNDROME_VALUE);
+    if (status != FWK_SUCCESS) {
+        FWK_LOG_ERR(
+            "[SI0 PLATFORM] Failed to update SDS reset syndrome, returned %d",
+            status);
+        return status;
+    }
+
+    if (si0_platform_ctx.ras_recovery_in_progress) {
+        status = restore_ap_core_power_controls();
+        if (status != FWK_SUCCESS) {
+            return status;
+        }
+
+        si0_platform_ctx.ras_recovery_in_progress = false;
+    }
+
+    boot_primary_core();
+
+    return FWK_SUCCESS;
+}
+
 static int si0_platform_process_event(
     const struct fwk_event *event,
     struct fwk_event *resp)
@@ -733,25 +764,15 @@ static int si0_platform_process_event(
             return status;
         }
 
-        status = notify_rse_and_wait_for_response();
+        status = start_rse_warm_reset_response_wait();
         if (status != FWK_SUCCESS) {
-            FWK_LOG_ERR(MOD_NAME "Error! RSE AP RAS recovery failed");
+            FWK_LOG_ERR(
+                MOD_NAME
+                "Failed to start RSE response timer for RAS warm reset: %d",
+                status);
             return FWK_E_PANIC;
         }
 
-        reset_scmi_mailboxes();
-        status = update_sds_reset_syndrome(SI0_WARM_RESET_SYNDROME_VALUE);
-        if (status != FWK_SUCCESS) {
-            return status;
-        }
-
-        status = restore_ap_core_power_controls();
-        if (status != FWK_SUCCESS) {
-            return status;
-        }
-
-        si0_platform_ctx.ras_recovery_in_progress = false;
-        boot_primary_core();
         return FWK_SUCCESS;
 
     case MOD_SI0_PLATFORM_CHECK_PD_OFF:
@@ -773,20 +794,30 @@ static int si0_platform_process_event(
             return status;
         }
 
-        status = notify_rse_and_wait_for_response();
+        /* Handshake with RSE via dedicated channel (DBCH[2]/FLAG 3) */
+        status = start_rse_warm_reset_response_wait();
         if (status != FWK_SUCCESS) {
-            FWK_LOG_ERR(MOD_NAME "Error! SCP-RSE handshake failed");
+            FWK_LOG_ERR(MOD_NAME "Failed to start SCP-RSE handshake");
             return FWK_E_PANIC;
         }
-
-        reset_scmi_mailboxes();
-        status = update_sds_reset_syndrome(SI0_WARM_RESET_SYNDROME_VALUE);
-        if (status != FWK_SUCCESS) {
-            return status;
-        }
-
-        boot_primary_core();
         return FWK_SUCCESS;
+
+    case MOD_SI0_PLATFORM_RSE_RESPONSE_RECEIVED:
+        status = cancel_rse_warm_reset_on_response_timeout();
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_WARN(
+                MOD_NAME "Failed to cancel RSE response timeout: %d", status);
+        }
+        return continue_warm_reset();
+
+    case MOD_SI0_PLATFORM_RSE_RESPONSE_FAILED:
+        status = cancel_rse_warm_reset_on_response_timeout();
+        if (status != FWK_SUCCESS) {
+            FWK_LOG_WARN(
+                MOD_NAME "Failed to cancel RSE response timeout: %d", status);
+        }
+        FWK_LOG_ERR(MOD_NAME "RSE warm-reset response failed or timed out");
+        return FWK_E_PANIC;
 
     default:
         FWK_LOG_WARN(

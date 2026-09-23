@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -14,6 +14,8 @@
 #include <mod_timer.h>
 #include <mod_transport.h>
 
+#include <fwk_core.h>
+#include <fwk_event.h>
 #include <fwk_id.h>
 #include <fwk_log.h>
 #include <fwk_module.h>
@@ -29,21 +31,51 @@ struct platform_rse_ctx {
     /* Transport API to send/respond to a message */
     const struct mod_transport_firmware_api *transport_api;
 
-    /* Timer API */
-    const struct mod_timer_api *timer_api;
+    /* Timer alarm API */
+    const struct mod_timer_alarm_api *timer_alarm_api;
 
-    /* Flag to indicate that the RSE doorbell has been received */
-    volatile bool rse_doorbell_received;
+    /* True while a warm-reset response is pending */
+    volatile bool rse_response_pending;
+
+    /* True after the RSE warm-reset timeout callback has executed */
+    volatile bool rse_response_timeout_expired;
 };
 
 static struct platform_rse_ctx ctx;
 
-/* Utility function to check if SCP platform has received doorbell from RSE */
-static bool is_rse_doorbell_received(void *unused)
+static int queue_rse_warm_reset_event(fwk_id_t event_id)
 {
+    struct fwk_event_light event = {
+        .id = event_id,
+        .source_id = ctx.config->transport_id,
+        .target_id = FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SI0_PLATFORM),
+    };
+
+    return fwk_put_event(&event);
+}
+
+static void rse_warm_reset_timeout_callback(uintptr_t unused)
+{
+    int status;
+
     (void)unused;
 
-    return ctx.rse_doorbell_received;
+    ctx.rse_response_timeout_expired = true;
+
+    if (!ctx.rse_response_pending) {
+        return;
+    }
+
+    status =
+        queue_rse_warm_reset_event(mod_si0_platform_event_rse_response_failed);
+    if (status != FWK_SUCCESS) {
+        FWK_LOG_CRIT(
+            MOD_NAME "Failed to queue RSE warm-reset timeout event: %d",
+            status);
+        return;
+    }
+
+    ctx.rse_response_pending = false;
 }
 
 /*
@@ -51,27 +83,61 @@ static bool is_rse_doorbell_received(void *unused)
  */
 static int signal_error(fwk_id_t unused)
 {
+    int status;
+
     (void)unused;
 
     FWK_LOG_ERR(MOD_NAME "Error! Invalid response received from RSE");
 
     ctx.transport_api->release_transport_channel_lock(ctx.config->transport_id);
 
+    if (!ctx.rse_response_pending) {
+        return FWK_SUCCESS;
+    }
+
+    status =
+        queue_rse_warm_reset_event(mod_si0_platform_event_rse_response_failed);
+    if (status != FWK_SUCCESS) {
+        FWK_LOG_ERR(
+            MOD_NAME "Failed to queue RSE warm-reset failure event: %d",
+            status);
+        return status;
+    }
+
+    ctx.rse_response_pending = false;
+
     return FWK_SUCCESS;
 }
 
 static int signal_message(fwk_id_t unused)
 {
+    int status;
+    fwk_id_t event_id;
+
     (void)unused;
 
     FWK_LOG_INFO(MOD_NAME "Received doorbell event from RSE");
 
     ctx.transport_api->release_transport_channel_lock(ctx.config->transport_id);
 
-    /* Set the flag to indicate that the RSE initialization is complete */
-    ctx.rse_doorbell_received = true;
+    if (!ctx.rse_response_pending) {
+        return FWK_SUCCESS;
+    }
 
-    return FWK_SUCCESS;
+    event_id = ctx.rse_response_timeout_expired ?
+        mod_si0_platform_event_rse_response_failed :
+        mod_si0_platform_event_rse_response_received;
+    status = queue_rse_warm_reset_event(event_id);
+    if (status != FWK_SUCCESS) {
+        FWK_LOG_ERR(
+            MOD_NAME "Failed to queue RSE warm-reset response event: %d",
+            status);
+        return status;
+    }
+
+    ctx.rse_response_pending = false;
+
+    return status;
 }
 
 const struct mod_transport_firmware_signal_api
@@ -88,34 +154,49 @@ const void *get_rse_platform_transport_signal_api(void)
     return &platform_rse_transport_signal_api;
 }
 
-/*
- * RSE has to be notified that SYSTOP is powered up and so it can enable GPC
- * bypass in the system control block.
- */
-int notify_rse_and_wait_for_response(void)
+/* Start the asynchronous wait for the RSE warm-reset response. */
+int start_rse_warm_reset_response_wait(void)
 {
     int status;
 
-    ctx.rse_doorbell_received = false;
+    if (ctx.rse_response_pending) {
+        return FWK_E_STATE;
+    }
 
-    FWK_LOG_INFO("[SI0 PLATFORM] Notifying RSE and waiting for image load...");
-
-    status = ctx.timer_api->wait(
-        ctx.config->timer_id,
-        ctx.config->rse_sync_wait_us,
-        is_rse_doorbell_received,
-        NULL);
+    ctx.rse_response_timeout_expired = false;
+    ctx.rse_response_pending = true;
+    status = ctx.timer_alarm_api->start(
+        ctx.config->rse_response_timeout_alarm_id,
+        ctx.config->rse_response_timeout_us,
+        MOD_TIMER_ALARM_TYPE_ONCE,
+        rse_warm_reset_timeout_callback,
+        0U);
     if (status != FWK_SUCCESS) {
-        FWK_LOG_ERR(
-            "[SI0 PLATFORM] Error! No response from RSE within %u us",
-            ctx.config->rse_sync_wait_us);
+        ctx.rse_response_pending = false;
         return status;
     }
 
-    FWK_LOG_INFO(
-        "[SI0 PLATFORM] RSE doorbell received, proceeding with warm reset");
+    FWK_LOG_INFO("[SI0 PLATFORM] Notifying RSE and waiting for image load...");
 
     return FWK_SUCCESS;
+}
+
+int cancel_rse_warm_reset_on_response_timeout(void)
+{
+    int status;
+
+    if (ctx.rse_response_timeout_expired) {
+        return FWK_SUCCESS;
+    }
+
+    status =
+        ctx.timer_alarm_api->stop(ctx.config->rse_response_timeout_alarm_id);
+    /* The one-shot alarm may have already expired before cancellation. */
+    if (status == FWK_E_STATE) {
+        return FWK_SUCCESS;
+    }
+
+    return status;
 }
 
 /*
@@ -124,13 +205,17 @@ int notify_rse_and_wait_for_response(void)
 int platform_rse_bind(const struct mod_si0_platform_config *config)
 {
     int status;
-    fwk_id_t timer_api_id;
+    fwk_id_t timer_alarm_api_id;
     fwk_id_t transport_api_id;
 
     ctx.config = config;
 
-    timer_api_id = FWK_ID_API(FWK_MODULE_IDX_TIMER, MOD_TIMER_API_IDX_TIMER);
-    status = fwk_module_bind(config->timer_id, timer_api_id, &ctx.timer_api);
+    timer_alarm_api_id =
+        FWK_ID_API(FWK_MODULE_IDX_TIMER, MOD_TIMER_API_IDX_ALARM);
+    status = fwk_module_bind(
+        config->rse_response_timeout_alarm_id,
+        timer_alarm_api_id,
+        &ctx.timer_alarm_api);
     if (status != FWK_SUCCESS) {
         return status;
     }

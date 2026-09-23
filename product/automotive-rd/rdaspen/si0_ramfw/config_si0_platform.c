@@ -8,6 +8,7 @@
  *     Configuration data for module 'si0_platform'.
  */
 
+#include "si0_cfgd_timer.h"
 #include "si0_cfgd_transport.h"
 #include "si0_mmap.h"
 #include "si_scr_info.h"
@@ -22,14 +23,17 @@
 
 #include <arch_reg.h>
 
-#define RSE_SYNC_WAIT_TIMEOUT_US (800 * 1000)
+#define RSE_RESPONSE_TIMEOUT_US (800 * 1000)
 
 struct mod_si0_platform_config system_config = {
     .primary_cpu_mpid = 0,
     .isolated_cpu_info = { .isolated_cpu_mpid_list = NULL,
                            .isolated_cpu_count = 0 },
-    .timer_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_TIMER, 0),
-    .rse_sync_wait_us = RSE_SYNC_WAIT_TIMEOUT_US,
+    .rse_response_timeout_alarm_id = FWK_ID_SUB_ELEMENT_INIT(
+        FWK_MODULE_IDX_TIMER,
+        SI0_SI0_TIMER_ALARM_ELEMENT_IDX,
+        SI0_CFGD_RSE_RESPONSE_TIMEOUT_ALARM_IDX),
+    .rse_response_timeout_us = RSE_RESPONSE_TIMEOUT_US,
     .transport_id = FWK_ID_ELEMENT_INIT(
         FWK_MODULE_IDX_TRANSPORT,
         SI0_CFGD_MOD_TRANSPORT_EIDX_RSE_WARM_SYNC),

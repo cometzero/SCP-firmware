@@ -62,6 +62,12 @@ enum mod_si0_platform_event_idx {
     /*! Event polling physical PPU state during RAS recovery. */
     MOD_SI0_PLATFORM_RAS_CHECK_PHYSICAL_OFF,
 
+    /*! RSE warm-reset response received */
+    MOD_SI0_PLATFORM_RSE_RESPONSE_RECEIVED,
+
+    /*! RSE warm-reset response failed or timed out */
+    MOD_SI0_PLATFORM_RSE_RESPONSE_FAILED,
+
     /*! Number of defined events */
     MOD_SI0_PLATFORM_EVENT_COUNT
 };
@@ -71,6 +77,17 @@ enum mod_si0_platform_event_idx {
  */
 static const fwk_id_t mod_si0_platform_event_check_ppu_off =
     FWK_ID_EVENT(FWK_MODULE_IDX_SI0_PLATFORM, MOD_SI0_PLATFORM_CHECK_PD_OFF);
+
+/*! Event raised when the RSE warm-reset response is received. */
+static const fwk_id_t mod_si0_platform_event_rse_response_received =
+    FWK_ID_EVENT(
+        FWK_MODULE_IDX_SI0_PLATFORM,
+        MOD_SI0_PLATFORM_RSE_RESPONSE_RECEIVED);
+
+/*! Event raised when the RSE warm-reset response fails or times out. */
+static const fwk_id_t mod_si0_platform_event_rse_response_failed = FWK_ID_EVENT(
+    FWK_MODULE_IDX_SI0_PLATFORM,
+    MOD_SI0_PLATFORM_RSE_RESPONSE_FAILED);
 
 /*!
  * \brief Notification indices.
@@ -122,14 +139,14 @@ struct mod_si0_platform_config {
     /*! List of isolated CPUs MPID. */
     struct mod_si0_platform_isolated_cpu_info isolated_cpu_info;
 
-    /*! Timer identifier */
-    fwk_id_t timer_id;
+    /*! Timer alarm used to enforce the RSE warm-reset response timeout */
+    fwk_id_t rse_response_timeout_alarm_id;
 
     /*!
-     * Maximum amount of time, in microseconds, to wait for the RSE handshake
-     * event.
+     * Maximum amount of time, in microseconds, to wait for the RSE warm-reset
+     * response.
      */
-    uint32_t rse_sync_wait_us;
+    uint32_t rse_response_timeout_us;
 
     /*! Transport channel identifier */
     fwk_id_t transport_id;
