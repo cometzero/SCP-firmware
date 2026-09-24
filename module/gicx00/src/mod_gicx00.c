@@ -107,13 +107,6 @@ static int gicx00_init(
     BARRIER_ISYNC_FENCE_FULL();
 #endif
 
-    /* Disable Group 0 interrupt before the SI GIC WAKER is initialized */
-    write_igrpen0_el1(ICC_IGRPEN0_DISABLE);
-
-#ifndef BUILD_TESTS
-    BARRIER_DSYNC_FENCE_FULL();
-    BARRIER_ISYNC_FENCE_FULL();
-#endif
     /* Initialize GICD_CTLR */
     fwk_mmio_write_32(
         config->gicd_base + GICD_CTLR,
@@ -128,6 +121,14 @@ static int gicx00_init(
     do {
         reg = fwk_mmio_read_32(config->gicr_base + GICR_WAKER);
     } while (reg & GICR_WAKER_CHILDREN_ASLEEP);
+
+    /* Disable Group 0 interrupts before initializing interrupt registers. */
+    write_igrpen0_el1(ICC_IGRPEN0_DISABLE);
+
+#ifndef BUILD_TESTS
+    BARRIER_DSYNC_FENCE_FULL();
+    BARRIER_ISYNC_FENCE_FULL();
+#endif
 
     /* Initialize interrupt registers */
     initialize_interrupts(config);
