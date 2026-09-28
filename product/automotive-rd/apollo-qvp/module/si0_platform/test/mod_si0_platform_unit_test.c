@@ -150,6 +150,16 @@ int platform_rse_bind(const struct mod_si0_platform_config *config)
     return FWK_SUCCESS;
 }
 
+int start_rse_recovery(void)
+{
+    return FWK_SUCCESS;
+}
+
+int complete_rse_recovery(const struct fwk_event *event)
+{
+    return FWK_SUCCESS;
+}
+
 int start_rse_warm_reset_response_wait(void)
 {
     mock_start_rse_wait_count++;

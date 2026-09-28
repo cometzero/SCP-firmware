@@ -11,12 +11,14 @@
 #include <internal/si0_platform.h>
 
 #include <mod_si0_platform.h>
+#include <mod_scmi_system_power.h>
 #include <mod_timer.h>
 #include <mod_transport.h>
 
 #include <fwk_core.h>
 #include <fwk_event.h>
 #include <fwk_id.h>
+#include <fwk_interrupt.h>
 #include <fwk_log.h>
 #include <fwk_module.h>
 #include <fwk_status.h>
@@ -34,6 +36,20 @@ struct platform_rse_ctx {
     /* Timer alarm API */
     const struct mod_timer_alarm_api *timer_alarm_api;
 
+    /* Timer API */
+    const struct mod_timer_api *timer_api;
+
+    const struct mod_scmi_system_power_reset_api *sys_power_api;
+    const struct mod_timer_alarm_api *alarm_api;
+    unsigned int generation;
+    uint64_t deadline;
+    uint64_t ack_counter;
+    bool recovery_pending;
+    bool completion_ready;
+
+    /* Flag to indicate that the RSE doorbell has been received */
+    volatile bool rse_doorbell_received;
+
     /* True while a warm-reset response is pending */
     volatile bool rse_response_pending;
 
@@ -42,6 +58,87 @@ struct platform_rse_ctx {
 };
 
 static struct platform_rse_ctx ctx;
+
+struct recovery_result {
+    unsigned int generation;
+    int status;
+};
+
+static void recovery_poll(uintptr_t generation)
+{
+    struct fwk_event event = {
+        .id = FWK_ID_EVENT_INIT(
+            FWK_MODULE_IDX_SI0_PLATFORM, MOD_SI0_PLATFORM_RSE_RECOVERY_DONE),
+        .source_id = FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SI0_PLATFORM),
+        .target_id = FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SI0_PLATFORM),
+    };
+    struct recovery_result *result = (void *)event.params;
+    uint64_t now;
+    int status;
+
+    if (!ctx.recovery_pending || generation != ctx.generation)
+        return;
+    status = ctx.timer_api->get_counter(ctx.config->timer_id, &now);
+    if (status == FWK_SUCCESS) {
+        if (!ctx.rse_doorbell_received && now < ctx.deadline)
+            return;
+        status = (ctx.rse_doorbell_received && ctx.ack_counter <= ctx.deadline) ?
+            FWK_SUCCESS : FWK_E_TIMEOUT;
+    }
+    ctx.recovery_pending = false;
+    ctx.completion_ready = true;
+    ctx.alarm_api->stop(ctx.config->rse_recovery_alarm_id);
+    result->generation = ctx.generation;
+    result->status = status;
+    status = fwk_put_event(&event);
+    if (status != FWK_SUCCESS) {
+        ctx.completion_ready = false;
+        FWK_LOG_ERR(MOD_NAME "RSE recovery completion enqueue failed: %d", status);
+    }
+}
+
+int start_rse_recovery(void)
+{
+    uint64_t now, duration;
+    int status;
+
+    if (ctx.rse_response_pending || ctx.recovery_pending || ctx.completion_ready)
+        return FWK_E_BUSY;
+    status = ctx.timer_api->get_counter(ctx.config->timer_id, &now);
+    if (status != FWK_SUCCESS)
+        return status;
+    status = ctx.timer_api->time_to_timestamp(
+        ctx.config->timer_id, ctx.config->rse_recovery_timeout_us, &duration);
+    if (status != FWK_SUCCESS)
+        return status;
+    ctx.deadline = now + duration;
+    ctx.generation++;
+    ctx.rse_doorbell_received = false;
+    ctx.recovery_pending = true;
+    status = ctx.alarm_api->start(
+        ctx.config->rse_recovery_alarm_id, 10000, MOD_TIMER_ALARM_TYPE_PERIODIC,
+        recovery_poll, ctx.generation);
+    if (status == FWK_SUCCESS)
+        status = ctx.sys_power_api->notify_warm_reset();
+    if (status != FWK_SUCCESS) {
+        ctx.recovery_pending = false;
+        ctx.alarm_api->stop(ctx.config->rse_recovery_alarm_id);
+        return status;
+    }
+    FWK_LOG_INFO(MOD_NAME "Waiting asynchronously for RSE BL2 reload (%u us)",
+        ctx.config->rse_recovery_timeout_us);
+    return FWK_SUCCESS;
+}
+
+int complete_rse_recovery(const struct fwk_event *event)
+{
+    const struct recovery_result *result = (const void *)event->params;
+
+    if (!ctx.completion_ready || result->generation != ctx.generation)
+        return FWK_E_STATE;
+    ctx.completion_ready = false;
+    return result->status;
+}
 
 static int queue_rse_warm_reset_event(fwk_id_t event_id)
 {
@@ -120,6 +217,13 @@ static int signal_message(fwk_id_t unused)
 
     ctx.transport_api->release_transport_channel_lock(ctx.config->transport_id);
 
+    if (ctx.recovery_pending) {
+        status = ctx.timer_api->get_counter(ctx.config->timer_id, &ctx.ack_counter);
+        if (status == FWK_SUCCESS)
+            ctx.rse_doorbell_received = true;
+        return status;
+    }
+
     if (!ctx.rse_response_pending) {
         return FWK_SUCCESS;
     }
@@ -159,7 +263,7 @@ int start_rse_warm_reset_response_wait(void)
 {
     int status;
 
-    if (ctx.rse_response_pending) {
+    if (ctx.rse_response_pending || ctx.recovery_pending || ctx.completion_ready) {
         return FWK_E_STATE;
     }
 
@@ -205,6 +309,7 @@ int cancel_rse_warm_reset_on_response_timeout(void)
 int platform_rse_bind(const struct mod_si0_platform_config *config)
 {
     int status;
+    fwk_id_t timer_api_id;
     fwk_id_t timer_alarm_api_id;
     fwk_id_t transport_api_id;
 
@@ -218,6 +323,24 @@ int platform_rse_bind(const struct mod_si0_platform_config *config)
         &ctx.timer_alarm_api);
     if (status != FWK_SUCCESS) {
         return status;
+    }
+
+    if (config->ap_watchdog_irq != 0) {
+        status = fwk_module_bind(
+            config->rse_recovery_alarm_id, MOD_TIMER_API_ID_ALARM, &ctx.alarm_api);
+        if (status != FWK_SUCCESS)
+            return status;
+        status = fwk_module_bind(
+            FWK_ID_MODULE(FWK_MODULE_IDX_SCMI_SYSTEM_POWER),
+            FWK_ID_API(FWK_MODULE_IDX_SCMI_SYSTEM_POWER,
+                MOD_SCMI_SYSTEM_POWER_API_IDX_RESET),
+            &ctx.sys_power_api);
+        if (status != FWK_SUCCESS)
+            return status;
+        timer_api_id = FWK_ID_API(FWK_MODULE_IDX_TIMER, MOD_TIMER_API_IDX_TIMER);
+        status = fwk_module_bind(config->timer_id, timer_api_id, &ctx.timer_api);
+        if (status != FWK_SUCCESS)
+            return status;
     }
 
     transport_api_id =
