@@ -49,7 +49,12 @@ static inline unsigned int arch_interrupt_global_disable(void)
  */
 static inline void arch_suspend(void)
 {
+#ifdef FWK_IDLE_USE_WFI
+    /* The framework keeps interrupts masked until WFI has completed. */
+    __asm volatile("dsb sy\n\twfi" ::: "memory");
+#else
     __asm volatile("wfe");
+#endif
 }
 
 #endif /* ARCH_INTERRUPT_H */
