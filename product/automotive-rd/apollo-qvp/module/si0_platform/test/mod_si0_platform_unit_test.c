@@ -150,6 +150,10 @@ int platform_rse_bind(const struct mod_si0_platform_config *config)
     return FWK_SUCCESS;
 }
 
+void poll_rse_recovery(unsigned int generation)
+{
+}
+
 int start_rse_recovery(void)
 {
     return FWK_SUCCESS;

@@ -88,6 +88,7 @@ int cancel_rse_warm_reset_on_response_timeout(void);
 
 struct fwk_event;
 int start_rse_recovery(void);
+void poll_rse_recovery(unsigned int generation);
 int complete_rse_recovery(const struct fwk_event *event);
 
 /*!
