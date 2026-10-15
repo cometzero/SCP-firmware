@@ -1,6 +1,6 @@
 #
 # Arm SCP/MCP Software
-# Copyright (c) 2021-2025, Arm Limited and Contributors. All rights reserved.
+# Copyright (c) 2021-2026, Arm Limited and Contributors. All rights reserved.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 #
@@ -54,6 +54,7 @@ list(APPEND EXTRA_COMPILE_FLAGS -DBUILD_TESTS)
 list(APPEND EXTRA_COMPILE_FLAGS --coverage)
 
 # Add test targets
+list(APPEND SCP_FWK_TEST_TARGETS test_debugger_cli)
 list(APPEND SCP_FWK_TEST_TARGETS test_fwk_id_equality)
 list(APPEND SCP_FWK_TEST_TARGETS test_fwk_id_get_idx)
 list(APPEND SCP_FWK_TEST_TARGETS test_fwk_id_type)
@@ -148,7 +149,13 @@ foreach(idx RANGE ${SCP_FWK_TEST_MAX})
 
     list(GET SCP_FWK_TEST_TARGETS ${idx} TEST_TARGET)
 
-    add_executable(${TEST_TARGET} ${TEST_TARGET}.c)
+    if(TEST_TARGET STREQUAL "test_debugger_cli")
+        add_executable(
+            ${TEST_TARGET}
+            "${FWK_SCP_ROOT}/debugger/test/test_debugger_cli.c")
+    else()
+        add_executable(${TEST_TARGET} ${TEST_TARGET}.c)
+    endif()
 
     target_compile_definitions(
         ${TEST_TARGET}
@@ -165,6 +172,16 @@ foreach(idx RANGE ${SCP_FWK_TEST_MAX})
         PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
         PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
         PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../include")
+
+    if(TEST_TARGET STREQUAL "test_debugger_cli")
+        target_compile_definitions(${TEST_TARGET} PRIVATE "BUILD_HAS_DEBUGGER")
+        target_include_directories(
+            ${TEST_TARGET} PRIVATE "${FWK_SCP_ROOT}/debugger/include"
+                                   "${FWK_SCP_ROOT}/debugger/src/cli")
+        target_sources(${TEST_TARGET}
+                       PRIVATE "${FWK_SCP_ROOT}/debugger/src/cli/cli_fifo.c"
+                               "${FWK_SCP_ROOT}/debugger/src/cli/cli_platform_time.c")
+    endif()
 
     target_sources(${TEST_TARGET} PRIVATE ${COMMON_SRC})
 

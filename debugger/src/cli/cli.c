@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2020-2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2020-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -905,6 +905,34 @@ uint32_t cli_format(cli_option_et options, char *buffer, uint32_t size)
     return FWK_SUCCESS;
 }
 
+/* Send pending input characters when the console can accept them. */
+static int32_t cli_echo_pending(
+    const char *buffer,
+    uint32_t length,
+    uint32_t *echoed,
+    bool wait)
+{
+    int32_t status;
+
+    while (*echoed < length) {
+        if (wait)
+            status = fwk_io_putch(fwk_io_stdout, buffer[*echoed]);
+        else
+            status = fwk_io_putch_nowait(fwk_io_stdout, buffer[*echoed]);
+
+        if (status == FWK_E_BUSY)
+            return FWK_SUCCESS;
+        if (status != FWK_SUCCESS)
+            return status;
+
+        *echoed = *echoed + 1;
+        if (!wait)
+            break;
+    }
+
+    return FWK_SUCCESS;
+}
+
 static uint32_t cli_get_command(
     char *buffer,
     uint32_t buffer_size,
@@ -914,8 +942,9 @@ static uint32_t cli_get_command(
     uint32_t history_size,
     bool *exit)
 {
-    int32_t status = FWK_SUCCESS;
+    int32_t status;
     uint32_t index = 0;
+    uint32_t echoed_index = 0;
     uint32_t cursor_index = cli_prompt_size;
     char c = 0;
     static char escape[8] = { 0 };
@@ -944,29 +973,45 @@ static uint32_t cli_get_command(
 
     while (1) {
         /* Get character from UART. */
-        do {
-            status = fwk_io_getch(fwk_io_stdin, &c);
-        } while (status == FWK_PENDING);
+        status = fwk_io_getch(fwk_io_stdin, &c);
+
+        if (status == FWK_PENDING) {
+            /* Receive new input before sending queued echo characters. */
+            status = cli_echo_pending(buffer, index, &echoed_index, false);
+            if (status != FWK_SUCCESS)
+                return status;
+            continue;
+        }
 
         if (status != FWK_SUCCESS)
             return status;
 
         /* If we received a Ctrl+C press, go to debug mode. */
         if (c == '\x03') {
+            status = cli_echo_pending(buffer, index, &echoed_index, true);
+            if (status != FWK_SUCCESS)
+                return status;
             *command_length = 0;
             return cli_debug_output();
         }
 
         /* If we received a Ctrl+d press, exit cli. */
         if (c == '\x04') {
+            status = cli_echo_pending(buffer, index, &echoed_index, true);
+            if (status != FWK_SUCCESS)
+                return status;
             *exit = true;
             return FWK_SUCCESS;
         }
 
         /* Ignoring non-printing characters except for a few we care about. */
         if (c < 0x20 && c != '\r' && c != '\n' && c != '\b') {
-            if (c == 0x1B)
+            if (c == 0x1B) {
+                status = cli_echo_pending(buffer, index, &echoed_index, true);
+                if (status != FWK_SUCCESS)
+                    return status;
                 flag_escape_sequence = true;
+            }
             continue;
         }
 
@@ -1073,6 +1118,7 @@ static uint32_t cli_get_command(
                     i++;
                     cli_terminal_width = strtoul(&escape[i], NULL, 0);
                 }
+                echoed_index = index;
             }
             continue;
         }
@@ -1082,10 +1128,14 @@ static uint32_t cli_get_command(
             /* Only accept backspace presses if we're not at the beginning of
              * the string. */
             if (index != 0) {
+                status = cli_echo_pending(buffer, index, &echoed_index, true);
+                if (status != FWK_SUCCESS)
+                    return status;
                 status = cli_backspace(&cursor_index, cli_terminal_width);
                 if (status != FWK_SUCCESS)
                     return status;
                 index = index - 1;
+                echoed_index = index;
                 buffer[index] = 0;
             }
             continue;
@@ -1093,22 +1143,24 @@ static uint32_t cli_get_command(
 
         /* If newline received. */
         if (c == '\n' || c == '\r') {
+            status = cli_echo_pending(buffer, index, &echoed_index, true);
+            if (status != FWK_SUCCESS)
+                return status;
             /* Making sure the rest of the buffer is zero. */
             memset(&(buffer[index]), 0, buffer_size - index);
             *command_length = index;
             return cli_print("\n");
         }
 
-        /* Printing received character to console. */
-        status = fwk_io_putch(fwk_io_stdout, c);
-        if (status != FWK_SUCCESS)
-            return status;
-
         /* Incrementing indices. */
         buffer[index] = c;
         index = index + 1;
-        if (index >= buffer_size)
+        if (index >= buffer_size) {
+            status = cli_echo_pending(buffer, index, &echoed_index, true);
+            if (status != FWK_SUCCESS)
+                return status;
             return FWK_E_NOMEM;
+        }
         buffer[index] = 0;
         cursor_index = (cursor_index + 1) % cli_terminal_width;
     }
