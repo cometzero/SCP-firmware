@@ -194,12 +194,15 @@ endif()
 set(PLATFORM_FMU_PARAMETERS_INCLUDE_DIR "${CMAKE_CURRENT_LIST_DIR}/include" CACHE PATH "Include path of platform-specific header file with FMU test parameters")
 
 if(SCP_ENABLE_DEBUGGER)
+    list(APPEND SCP_MODULE_PATHS
+        "${CMAKE_CURRENT_LIST_DIR}/../module/test_mhu_fce")
     list(APPEND SCP_MODULES "debugger-cli"
         "einj-tool"
         "integration-test"
         "test-fmu"
         "test-ssu"
-        "test-sbistc")
+        "test-sbistc"
+        "test-mhu-fce")
     if(SCP_PLATFORM_VARIANT STREQUAL "fvp")
         list(APPEND SCP_MODULES
             "test-smcf")
