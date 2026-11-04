@@ -172,8 +172,8 @@ static int acknowledge_fault_path(
     return FWK_SUCCESS;
 }
 
-#    ifdef BUILD_HAS_NOTIFICATION
-static void capture_ras_snapshot(
+#ifdef BUILD_HAS_NOTIFICATION
+static int capture_ras_snapshot(
     struct mod_fmu_fault_notification_params *params)
 {
     bool ras_fault_processing_in_progress = false;
@@ -183,22 +183,31 @@ static void capture_ras_snapshot(
 
     if ((ctx.ras_api == NULL) ||
         (ctx.ras_api->take_snapshot_and_clear_status == NULL)) {
-        return;
+        return FWK_SUCCESS;
     }
 
     status = ctx.ras_api->take_snapshot_and_clear_status(
         params, &ras_fault_processing_in_progress);
     if (status != FWK_SUCCESS) {
         FWK_LOG_WARN(MOD_NAME "RAS snapshot/store failed status=%d", status);
+#    if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+        return status;
+#    endif
     }
 
     if (ras_fault_processing_in_progress) {
         FWK_LOG_WARN(MOD_NAME "RAS notification handling is in progress");
+#    if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+        return FWK_E_BUSY;
+#    endif
     }
+
+    return FWK_SUCCESS;
 }
 
-static void send_fault_notification(const struct fmu_fault_report *report)
+static int send_fault_notification(const struct fmu_fault_report *report)
 {
+    int status;
     unsigned int notifications_sent;
     struct mod_fmu_fault_notification_params *params;
     struct fwk_event event = {
@@ -212,24 +221,30 @@ static void send_fault_notification(const struct fmu_fault_report *report)
     params->signal_type = report->signal_type;
     params->fault = report->fault;
 
-    capture_ras_snapshot(params);
+    status = capture_ras_snapshot(params);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
 
-    if (fwk_notification_notify(&event, &notifications_sent) != FWK_SUCCESS) {
+    status = fwk_notification_notify(&event, &notifications_sent);
+    if (status != FWK_SUCCESS) {
         FWK_LOG_ERR(MOD_NAME "fwk_notification_notify failed");
         fwk_trap();
     }
-}
-#    endif
 
-static void report_fault(const struct fmu_fault_report *report)
+    return status;
+}
+#endif
+
+static int report_fault(const struct fmu_fault_report *report)
 {
-#    if FWK_LOG_LEVEL <= FWK_LOG_LEVEL_INFO
+#if FWK_LOG_LEVEL <= FWK_LOG_LEVEL_INFO
     static const char *const signal_names[MOD_FMU_OUTPUT_TYPE_COUNT] = {
         [MOD_FMU_OUTPUT_CRI] = "CRI",
         [MOD_FMU_OUTPUT_FHI] = "FHI",
         [MOD_FMU_OUTPUT_ERI] = "ERI",
     };
-#    endif
+#endif
 
     FWK_LOG_INFO(
         MOD_NAME "%s fault received: Device: 0x%x, Node 0x%x, SM 0x%x",
@@ -238,9 +253,11 @@ static void report_fault(const struct fmu_fault_report *report)
         report->fault.node_idx,
         report->fault.sm_idx);
 
-#    ifdef BUILD_HAS_NOTIFICATION
-    send_fault_notification(report);
-#    endif
+#ifdef BUILD_HAS_NOTIFICATION
+    return send_fault_notification(report);
+#else
+    return FWK_SUCCESS;
+#endif
 }
 
 static int process_next_fault(
@@ -270,7 +287,14 @@ static int process_next_fault(
     if (status != FWK_SUCCESS) {
         return status;
     }
-    report_fault(&report);
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+    status = report_fault(&report);
+    if (status != FWK_SUCCESS) {
+        return status;
+    }
+#else
+    (void)report_fault(&report);
+#endif
     *fault_processed = true;
 
     return FWK_SUCCESS;

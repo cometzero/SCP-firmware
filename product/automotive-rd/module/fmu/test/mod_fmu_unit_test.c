@@ -24,6 +24,7 @@
 #include <mod_fmu.h>
 
 static bool fault_pending[SCP_FMU_COUNT];
+static bool fault_reasserted[SCP_FMU_COUNT];
 static unsigned int fault_node[SCP_FMU_COUNT];
 static unsigned int ack_order[FMU_MAX_TREE_DEPTH];
 static size_t ack_count;
@@ -35,6 +36,25 @@ static unsigned int is_fault_masked_call_count;
 static int is_fault_masked_status;
 static bool policy_masked;
 static const struct mod_fmu_fault *last_policy_fault;
+static int snapshot_status;
+static bool snapshot_busy;
+static unsigned int snapshot_call_count;
+static struct mod_fmu_fault_notification_params last_snapshot_params;
+
+static int take_ras_snapshot(
+    struct mod_fmu_fault_notification_params *params,
+    bool *proc_in_progress)
+{
+    snapshot_call_count++;
+    last_snapshot_params = *params;
+    *proc_in_progress = snapshot_busy;
+
+    return snapshot_status;
+}
+
+static const struct mod_ras_api test_ras_api = {
+    .take_snapshot_and_clear_status = take_ras_snapshot,
+};
 
 static int prepare_hardware(void)
 {
@@ -101,8 +121,11 @@ static int32_t system_fault_ack(
 {
     unsigned int device_idx = get_device_idx(config);
 
-    fault_pending[device_idx] = false;
-    ack_order[ack_count++] = device_idx;
+    fault_pending[device_idx] = fault_reasserted[device_idx];
+    if (ack_count < FWK_ARRAY_SIZE(ack_order)) {
+        ack_order[ack_count] = device_idx;
+    }
+    ack_count++;
 
     fault->node_idx = node_idx;
     fault->sm_idx = 17;
@@ -166,6 +189,7 @@ struct mod_fmu_impl_api mod_ni710ae_fmu_api = { 0 };
 void setUp(void)
 {
     fwk_str_memset(fault_pending, 0, sizeof(fault_pending));
+    fwk_str_memset(fault_reasserted, 0, sizeof(fault_reasserted));
     fwk_str_memset(fault_node, 0, sizeof(fault_node));
     fwk_str_memset(ack_order, 0, sizeof(ack_order));
     ack_count = 0;
@@ -177,6 +201,10 @@ void setUp(void)
     is_fault_masked_status = FWK_SUCCESS;
     policy_masked = false;
     last_policy_fault = NULL;
+    snapshot_status = FWK_SUCCESS;
+    snapshot_busy = false;
+    snapshot_call_count = 0;
+    fwk_str_memset(&last_snapshot_params, 0, sizeof(last_snapshot_params));
     ((struct mod_fmu_config *)config_fmu.data)->interrupts = fmu_interrupts;
     ((struct mod_fmu_config *)config_fmu.data)->interrupt_count =
         FWK_ARRAY_SIZE(fmu_interrupts);
@@ -397,6 +425,100 @@ void test_fmu_isr(void)
     fmu_isr(MOD_FMU_OUTPUT_CRI);
 }
 
+void test_fmu_snapshot_success_sends_notification(void)
+{
+    bool fault_processed = false;
+    struct fwk_event event = {
+        .id = mod_fmu_notification_id_fault,
+        .source_id = fwk_module_id_fmu,
+    };
+    struct mod_fmu_fault_notification_params *params =
+        (struct mod_fmu_fault_notification_params *)event.params;
+
+    params->signal_type = MOD_FMU_OUTPUT_FHI;
+    params->fault.device_idx = SCP_FMU_ROOT;
+    params->fault.node_idx = 33;
+    params->fault.sm_idx = 17;
+    ctx.ras_api = &test_ras_api;
+    fault_pending[SCP_FMU_ROOT] = true;
+    fault_node[SCP_FMU_ROOT] = 33;
+    fwk_notification_notify_ExpectAndReturn(&event, NULL, FWK_SUCCESS);
+    fwk_notification_notify_IgnoreArg_count();
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, process_next_fault(MOD_FMU_OUTPUT_FHI, &fault_processed));
+    Mockfwk_notification_Verify();
+
+    TEST_ASSERT_TRUE(fault_processed);
+    TEST_ASSERT_EQUAL(1, snapshot_call_count);
+    TEST_ASSERT_EQUAL(MOD_FMU_OUTPUT_FHI, last_snapshot_params.signal_type);
+    TEST_ASSERT_EQUAL(SCP_FMU_ROOT, last_snapshot_params.fault.device_idx);
+    TEST_ASSERT_EQUAL(33, last_snapshot_params.fault.node_idx);
+    TEST_ASSERT_EQUAL(17, last_snapshot_params.fault.sm_idx);
+}
+
+void test_fmu_snapshot_error_skips_notification(void)
+{
+    bool fault_processed = true;
+
+    ctx.ras_api = &test_ras_api;
+    snapshot_status = FWK_E_STATE;
+    fault_pending[SCP_FMU_ROOT] = true;
+    fault_node[SCP_FMU_ROOT] = 33;
+
+    TEST_ASSERT_EQUAL(
+        FWK_E_STATE, process_next_fault(MOD_FMU_OUTPUT_FHI, &fault_processed));
+
+    TEST_ASSERT_FALSE(fault_processed);
+    TEST_ASSERT_EQUAL(1, snapshot_call_count);
+}
+
+void test_fmu_snapshot_busy_skips_notification(void)
+{
+    bool fault_processed = true;
+
+    ctx.ras_api = &test_ras_api;
+    snapshot_busy = true;
+    fault_pending[SCP_FMU_ROOT] = true;
+    fault_node[SCP_FMU_ROOT] = 33;
+
+    TEST_ASSERT_EQUAL(
+        FWK_E_BUSY, process_next_fault(MOD_FMU_OUTPUT_FHI, &fault_processed));
+
+    TEST_ASSERT_FALSE(fault_processed);
+    TEST_ASSERT_EQUAL(1, snapshot_call_count);
+}
+
+void test_fmu_isr_returns_when_snapshot_is_busy(void)
+{
+    ctx.ras_api = &test_ras_api;
+    snapshot_busy = true;
+    fault_pending[SCP_FMU_ROOT] = true;
+    fault_reasserted[SCP_FMU_ROOT] = true;
+    fault_node[SCP_FMU_ROOT] = 33;
+
+    fmu_isr(MOD_FMU_OUTPUT_FHI);
+
+    TEST_ASSERT_EQUAL(1, snapshot_call_count);
+    TEST_ASSERT_EQUAL(1, ack_count);
+    TEST_ASSERT_TRUE(fault_pending[SCP_FMU_ROOT]);
+}
+
+void test_fmu_isr_returns_when_snapshot_fails(void)
+{
+    ctx.ras_api = &test_ras_api;
+    snapshot_status = FWK_E_STATE;
+    fault_pending[SCP_FMU_ROOT] = true;
+    fault_reasserted[SCP_FMU_ROOT] = true;
+    fault_node[SCP_FMU_ROOT] = 33;
+
+    fmu_isr(MOD_FMU_OUTPUT_FHI);
+
+    TEST_ASSERT_EQUAL(1, snapshot_call_count);
+    TEST_ASSERT_EQUAL(1, ack_count);
+    TEST_ASSERT_TRUE(fault_pending[SCP_FMU_ROOT]);
+}
+
 void test_fmu_control_set_enabled(void)
 {
     const struct mod_fmu_fault fault = {
@@ -576,6 +698,34 @@ void test_fvp_enable_bypasses_platform_mask(void)
     TEST_ASSERT_EQUAL(1, set_enabled_call_count);
 }
 
+void test_fvp_snapshot_failure_still_sends_notification(void)
+{
+    bool processed = false;
+    struct fwk_event event = {
+        .id = mod_fmu_notification_id_fault,
+        .source_id = fwk_module_id_fmu,
+    };
+    struct mod_fmu_fault_notification_params *params =
+        (struct mod_fmu_fault_notification_params *)event.params;
+
+    params->signal_type = MOD_FMU_OUTPUT_FHI;
+    params->fault.device_idx = SCP_FMU_ROOT;
+    params->fault.node_idx = 33;
+    params->fault.sm_idx = 17;
+    ctx.ras_api = &test_ras_api;
+    snapshot_status = FWK_E_STATE;
+    snapshot_busy = true;
+    fault_pending[SCP_FMU_ROOT] = true;
+    fault_node[SCP_FMU_ROOT] = 33;
+    fwk_notification_notify_ExpectAndReturn(&event, NULL, FWK_SUCCESS);
+    fwk_notification_notify_IgnoreArg_count();
+
+    TEST_ASSERT_EQUAL(
+        FWK_SUCCESS, process_next_fault(MOD_FMU_OUTPUT_FHI, &processed));
+    TEST_ASSERT_TRUE(processed);
+    TEST_ASSERT_EQUAL(1, snapshot_call_count);
+}
+
 int fmu_test_main(void)
 {
     UNITY_BEGIN();
@@ -592,6 +742,15 @@ int fmu_test_main(void)
     RUN_TEST(test_fmu_start_propagates_prepare_failure);
     RUN_TEST(test_fmu_wait_for_transaction);
     RUN_TEST(test_fmu_isr);
+    RUN_TEST(test_fmu_snapshot_success_sends_notification);
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+    RUN_TEST(test_fmu_snapshot_error_skips_notification);
+    RUN_TEST(test_fmu_snapshot_busy_skips_notification);
+    RUN_TEST(test_fmu_isr_returns_when_snapshot_is_busy);
+    RUN_TEST(test_fmu_isr_returns_when_snapshot_fails);
+#else
+    RUN_TEST(test_fvp_snapshot_failure_still_sends_notification);
+#endif
     RUN_TEST(test_fmu_control_set_enabled);
 #if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
     RUN_TEST(test_fmu_control_preserves_platform_mask);
