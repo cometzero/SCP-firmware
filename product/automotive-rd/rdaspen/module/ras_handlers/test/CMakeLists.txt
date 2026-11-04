@@ -121,3 +121,18 @@ include(${SCP_ROOT}/unit_test/module_common.cmake)
 
 target_compile_definitions(${UNIT_TEST_TARGET} PRIVATE
     "FWK_MODULE_IDX_FMU=1")
+
+# R82AE startup ordering and snapshot preservation.
+set(TEST_SRC r82ae/r82ae_ras_handler)
+set(TEST_FILE r82ae_ras_handler)
+set(UNIT_TEST_TARGET r82ae_ras_handler_unit_test)
+
+list(APPEND MOCK_REPLACEMENTS fwk_module)
+list(APPEND MOCK_REPLACEMENTS fwk_core)
+list(APPEND MOCK_REPLACEMENTS fwk_interrupt)
+
+include(${SCP_ROOT}/unit_test/module_common.cmake)
+
+target_compile_definitions(${UNIT_TEST_TARGET} PRIVATE
+    "FWK_MODULE_IDX_FMU=1"
+    "RD_ASPEN_VARIANT_CFG1=0")

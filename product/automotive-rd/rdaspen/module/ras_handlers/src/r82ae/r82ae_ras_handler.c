@@ -216,12 +216,25 @@ int32_t r82ae_ras_start(const mod_ras_handle handle)
         return FWK_SUCCESS;
     }
 
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+    /*
+     * Enabling reporting can immediately interrupt us with an existing fault.
+     * Make the context ready first, and preserve any snapshot captured before
+     * enable_record_reporting() returns.
+     */
+    if (r82ae_context_get_state(ctx) == R82AE_RAS_STATE_UNINITIALIZED) {
+        r82ae_context_set_state(ctx, R82AE_RAS_STATE_IDLE);
+    }
+#endif
+
     status = enable_record_reporting(ctx);
     if (status != FWK_SUCCESS) {
         return status;
     }
 
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_FVP)
     r82ae_context_set_state(ctx, R82AE_RAS_STATE_IDLE);
+#endif
     ctx->started = true;
 
     return FWK_SUCCESS;
