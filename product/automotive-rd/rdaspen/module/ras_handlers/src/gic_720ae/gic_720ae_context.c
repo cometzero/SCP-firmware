@@ -24,7 +24,6 @@
 #define GIC_720AE_CONTEXT_COUNT        0x02
 #define GICD_INTIDS_PER_ERR_STATUS_REG 0x20U
 #define GICD_INTIDS_PER_CONFIG_REG     0x10U
-#define GICD_SPI_ID_MAX                960U
 
 #define GICT_SPI_ERROR_RECORD_ID 0x02U
 #define GICT_SGI_ERROR_RECORD_ID 0x04U
@@ -414,7 +413,11 @@ static void get_gicd_spi_error_location(
 {
     uint32_t intid;
 
-    if (spi_id <= GICD_SPI_ID_MAX) {
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+    if (spi_id < GICD_NORMAL_SPI_COUNT) {
+#else
+    if (spi_id <= GICD_NORMAL_SPI_COUNT) {
+#endif
         intid = GICD_SPI_BASE_INTID + spi_id;
         *is_extended = false;
         *reg_index = (intid / GICD_INTIDS_PER_ERR_STATUS_REG) + 0x01U;
@@ -613,12 +616,19 @@ static void save_spi_error_interrupt_state(
     uint32_t nsacr_idx0;
     uint32_t nsacr_idx1;
     uint32_t start_id;
+    uint32_t int_reg_idx;
 
     clean_state->valid = false;
 
     if (!is_extended) {
         start_id = GICD_SPI_BASE_INTID +
             (err_reg_idx * GICD_INTIDS_PER_ERR_STATUS_REG);
+        /* Standard SPI banks follow the SGI/PPI register bank. */
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+        int_reg_idx = start_id / GICD_INTIDS_PER_ERR_STATUS_REG;
+#else
+        int_reg_idx = err_reg_idx;
+#endif
         cfg_idx0 = start_id / GICD_INTIDS_PER_CONFIG_REG;
         cfg_idx1 = cfg_idx0 + 0x01;
         nsacr_idx0 = start_id / GICD_INTIDS_PER_CONFIG_REG;
@@ -631,9 +641,9 @@ static void save_spi_error_interrupt_state(
         clean_state->cfg_idx1 = cfg_idx1;
         clean_state->nsacr_idx0 = nsacr_idx0;
         clean_state->nsacr_idx1 = nsacr_idx1;
-        clean_state->group = gicd_regs->IGROUPR[err_reg_idx];
-        clean_state->grpmod = gicd_regs->IGRPMODR[err_reg_idx];
-        clean_state->enable_bits = gicd_regs->ISENABLER[err_reg_idx];
+        clean_state->group = gicd_regs->IGROUPR[int_reg_idx];
+        clean_state->grpmod = gicd_regs->IGRPMODR[int_reg_idx];
+        clean_state->enable_bits = gicd_regs->ISENABLER[int_reg_idx];
         clean_state->icfgr0 = gicd_regs->ICFGR[clean_state->cfg_idx0];
         clean_state->icfgr1 = gicd_regs->ICFGR[clean_state->cfg_idx1];
         clean_state->nsacr0 = gicd_regs->NSACR[clean_state->nsacr_idx0];

@@ -94,10 +94,24 @@ list(APPEND MOCK_REPLACEMENTS fwk_module)
 
 include(${SCP_ROOT}/unit_test/module_common.cmake)
 
-# GICT record bounds.
+# GICT record bounds and SPI register-bank indexing.
 set(TEST_SRC gic_720ae/gic_720ae_context)
 set(TEST_FILE gic_720ae_context)
 set(UNIT_TEST_TARGET gic_720ae_context_unit_test)
+
+list(APPEND MOCK_REPLACEMENTS fwk_module)
+list(APPEND MOCK_REPLACEMENTS fwk_core)
+list(APPEND MOCK_REPLACEMENTS fwk_interrupt)
+
+include(${SCP_ROOT}/unit_test/module_common.cmake)
+
+target_compile_definitions(${UNIT_TEST_TARGET} PRIVATE
+    "FWK_MODULE_IDX_FMU=1")
+
+# SPI recovery keeps architectural interrupt banks separate from error banks.
+set(TEST_SRC gic_720ae/gic_720ae_spi_error_recovery)
+set(TEST_FILE gic_720ae_spi_error_recovery)
+set(UNIT_TEST_TARGET gic_720ae_spi_error_recovery_unit_test)
 
 list(APPEND MOCK_REPLACEMENTS fwk_module)
 list(APPEND MOCK_REPLACEMENTS fwk_core)

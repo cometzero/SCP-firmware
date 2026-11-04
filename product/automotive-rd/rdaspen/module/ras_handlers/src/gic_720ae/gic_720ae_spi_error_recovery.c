@@ -17,7 +17,6 @@
 
 #include <stdbool.h>
 
-#define GICD_SPI_ID_MAX      960U
 #define GICD_ESPI_BASE_INTID 4096U
 
 static void get_gicd_spi_error_location(
@@ -29,7 +28,7 @@ static void get_gicd_spi_error_location(
 static void disable_interrupts(
     struct gicd_regs *gicd_regs,
     bool is_extended,
-    uint32_t err_reg_idx,
+    uint32_t interrupt_reg_idx,
     uint32_t active_err_bits);
 
 static int32_t clear_error_bits(
@@ -43,13 +42,13 @@ static int32_t wait_for_gicd_write_completion(struct gicd_regs *gicd_regs);
 static void restore_interrupt_state(
     struct gicd_regs *gicd_regs,
     bool is_extended,
-    uint32_t err_reg_idx,
+    uint32_t interrupt_reg_idx,
     const struct gicd_interrupt_clean_state *clean_state);
 
 static void finalize_interrupt_recovery(
     struct gicd_regs *gicd_regs,
     bool is_extended,
-    uint32_t err_reg_idx,
+    uint32_t interrupt_reg_idx,
     uint32_t active_err_bits,
     const struct gicd_interrupt_clean_state *clean_state);
 
@@ -66,7 +65,9 @@ int32_t handle_gic_720ae_spi_error_recovery(const struct gic_context *gic_ctx)
     const struct gicd_interrupt_clean_state *clean_state;
     uint32_t active_err_bits;
     uint32_t bit_mask;
-    uint32_t reg_index;
+    uint32_t error_reg_index;
+    uint32_t clean_reg_index;
+    uint32_t interrupt_reg_index;
     uint32_t spi_id;
     uint32_t spi_id_num_bits;
     int32_t status;
@@ -89,9 +90,10 @@ int32_t handle_gic_720ae_spi_error_recovery(const struct gic_context *gic_ctx)
         (uint32_t)(gic_ctx->gict_regs_snapshot.err_regs[2].ERRXMISC0 & ((0x01 << spi_id_num_bits) - 0x01));
 
     /* step 2: decode the SPI into the matching ICERRR/ICERRR_E bank and bit. */
-    get_gicd_spi_error_location(spi_id, &is_extended, &reg_index, &bit_mask);
+    get_gicd_spi_error_location(
+        spi_id, &is_extended, &error_reg_index, &bit_mask);
 
-    if (reg_index >= GICD_NUM_ERR_STATUS) {
+    if (error_reg_index >= GICD_NUM_ERR_STATUS) {
         FWK_LOG_WARN(MOD_NAME
                      "handle_gic_720ae_spi_error_recovery reg_index is larger "
                      "then GICD_NUM_ERR_STATUS");
@@ -99,8 +101,8 @@ int32_t handle_gic_720ae_spi_error_recovery(const struct gic_context *gic_ctx)
     }
     /* step 3: read the captured interrupt error bits for the decoded bank. */
     active_err_bits = is_extended ?
-        gic_ctx->gicd_regs_snapshot.ICERRR_E[reg_index] :
-        gic_ctx->gicd_regs_snapshot.ICERRR[reg_index];
+        gic_ctx->gicd_regs_snapshot.ICERRR_E[error_reg_index] :
+        gic_ctx->gicd_regs_snapshot.ICERRR[error_reg_index];
 
     /* step 4: verify that the decoded SPI is present in the error snapshot. */
     if ((active_err_bits & bit_mask) == 0x00U) {
@@ -112,28 +114,41 @@ int32_t handle_gic_720ae_spi_error_recovery(const struct gic_context *gic_ctx)
             spi_id,
             gicd_get_spi_intid(spi_id),
             is_extended ? "ICERRR_E" : "ICERRR",
-            reg_index,
+            error_reg_index,
             bit_mask);
         return FWK_E_DATA;
     }
 
+    /*
+     * The error-status bank includes the model workaround below. Keep it
+     * separate from the zero-based clean-state index and interrupt bank.
+     */
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+    clean_reg_index =
+        (is_extended ? spi_id - GICD_NORMAL_SPI_COUNT : spi_id) / 32U;
+    interrupt_reg_index = clean_reg_index + (is_extended ? 0U : 1U);
+#else
+    clean_reg_index = error_reg_index;
+    interrupt_reg_index = error_reg_index;
+#endif
+
     /* step 5: select the saved clean state for the affected bank. */
-    clean_state = is_extended ? &clean_config->extended[reg_index] :
-                                &clean_config->normal[reg_index];
+    clean_state = is_extended ? &clean_config->extended[clean_reg_index] :
+                                &clean_config->normal[clean_reg_index];
     if (clean_state->valid == false) {
         FWK_LOG_WARN(
             MOD_NAME "SPI_ERROR clean state is invalid for %s%u.",
             is_extended ? "ICERRR_E" : "ICERRR",
-            reg_index);
+            error_reg_index);
         return FWK_E_PARAM;
     }
     /* step 6: disable the affected interrupt bits before clearing the error. */
     disable_interrupts(
-        gic_ctx->gicd_regs, is_extended, reg_index, active_err_bits);
+        gic_ctx->gicd_regs, is_extended, interrupt_reg_index, active_err_bits);
 
     /* step 7: clear the interrupt error bits reported by the snapshot. */
     status = clear_error_bits(
-        gic_ctx->gicd_regs, is_extended, reg_index, active_err_bits);
+        gic_ctx->gicd_regs, is_extended, error_reg_index, active_err_bits);
     if (status != FWK_SUCCESS) {
         FWK_LOG_WARN(MOD_NAME "clear_error_bits failed");
         return FWK_E_DATA;
@@ -141,13 +156,13 @@ int32_t handle_gic_720ae_spi_error_recovery(const struct gic_context *gic_ctx)
 
     /* step 8: restore the interrupt group, config, and access-control state. */
     restore_interrupt_state(
-        gic_ctx->gicd_regs, is_extended, reg_index, clean_state);
+        gic_ctx->gicd_regs, is_extended, interrupt_reg_index, clean_state);
 
     /* steps 9-11: clear pending/active state and restore interrupt enables. */
     finalize_interrupt_recovery(
         gic_ctx->gicd_regs,
         is_extended,
-        reg_index,
+        interrupt_reg_index,
         active_err_bits,
         clean_state);
 
@@ -195,11 +210,19 @@ static uint32_t gicd_get_spi_id_width(uintptr_t gicd_base)
 
 static uint32_t gicd_get_spi_intid(uint32_t spi_id)
 {
-    if (spi_id <= GICD_SPI_ID_MAX) {
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+    if (spi_id < GICD_NORMAL_SPI_COUNT) {
+#else
+    if (spi_id <= GICD_NORMAL_SPI_COUNT) {
+#endif
         return GICD_SPI_BASE_INTID + spi_id;
     }
 
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+    return GICD_ESPI_BASE_INTID + (spi_id - GICD_NORMAL_SPI_COUNT);
+#else
     return GICD_ESPI_BASE_INTID + spi_id;
+#endif
 }
 
 static void get_gicd_spi_error_location(
@@ -210,11 +233,15 @@ static void get_gicd_spi_error_location(
 {
     uint32_t intid;
 
-    if (spi_id <= GICD_SPI_ID_MAX) {
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+    if (spi_id < GICD_NORMAL_SPI_COUNT) {
+#else
+    if (spi_id <= GICD_NORMAL_SPI_COUNT) {
+#endif
         intid = gicd_get_spi_intid(spi_id);
         *is_extended = false;
         *reg_index = intid / 0x20;
-        *bit_mask = (1 << (intid % 0x20));
+        *bit_mask = (1U << (intid % 0x20));
         /*
          * Temporary FVP workaround:
          * The architectural decode maps SPI_ERRORMISC0 ID 2 to INTID 34, which
@@ -232,20 +259,20 @@ static void get_gicd_spi_error_location(
          * reported as GICD_ICERRR1E bit 2.
          */
         *reg_index = (spi_id / 0x20) - 29U;
-        *bit_mask = (1 << (spi_id % 0x20));
+        *bit_mask = (1U << (spi_id % 0x20));
     }
 }
 
 static void disable_interrupts(
     struct gicd_regs *gicd_regs,
     bool is_extended,
-    uint32_t err_reg_idx,
+    uint32_t interrupt_reg_idx,
     uint32_t active_err_bits)
 {
     if (!is_extended) {
-        gicd_regs->ICENABLER[err_reg_idx] = active_err_bits;
+        gicd_regs->ICENABLER[interrupt_reg_idx] = active_err_bits;
     } else {
-        gicd_regs->ICENABLER_E[err_reg_idx] = active_err_bits;
+        gicd_regs->ICENABLER_E[interrupt_reg_idx] = active_err_bits;
     }
 }
 
@@ -329,19 +356,19 @@ static int32_t wait_for_gicd_write_completion(struct gicd_regs *gicd_regs)
 static void restore_interrupt_state(
     struct gicd_regs *gicd_regs,
     bool is_extended,
-    uint32_t err_reg_idx,
+    uint32_t interrupt_reg_idx,
     const struct gicd_interrupt_clean_state *clean_state)
 {
     if (is_extended == false) {
-        gicd_regs->IGROUPR[err_reg_idx] = clean_state->group;
-        gicd_regs->IGRPMODR[err_reg_idx] = clean_state->grpmod;
+        gicd_regs->IGROUPR[interrupt_reg_idx] = clean_state->group;
+        gicd_regs->IGRPMODR[interrupt_reg_idx] = clean_state->grpmod;
         gicd_regs->ICFGR[clean_state->cfg_idx0] = clean_state->icfgr0;
         gicd_regs->ICFGR[clean_state->cfg_idx1] = clean_state->icfgr1;
         gicd_regs->NSACR[clean_state->nsacr_idx0] = clean_state->nsacr0;
         gicd_regs->NSACR[clean_state->nsacr_idx1] = clean_state->nsacr1;
     } else {
-        gicd_regs->IGROUPR_E[err_reg_idx] = clean_state->group;
-        gicd_regs->IGRPMODR_E[err_reg_idx] = clean_state->grpmod;
+        gicd_regs->IGROUPR_E[interrupt_reg_idx] = clean_state->group;
+        gicd_regs->IGRPMODR_E[interrupt_reg_idx] = clean_state->grpmod;
         gicd_regs->ICFGR_E[clean_state->cfg_idx0] = clean_state->icfgr0;
         gicd_regs->ICFGR_E[clean_state->cfg_idx1] = clean_state->icfgr1;
         gicd_regs->NSACR_E[clean_state->nsacr_idx0] = clean_state->nsacr0;
@@ -352,19 +379,19 @@ static void restore_interrupt_state(
 static void finalize_interrupt_recovery(
     struct gicd_regs *gicd_regs,
     bool is_extended,
-    uint32_t err_reg_idx,
+    uint32_t interrupt_reg_idx,
     uint32_t active_err_bits,
     const struct gicd_interrupt_clean_state *clean_state)
 {
     if (!is_extended) {
-        gicd_regs->ICPENDR[err_reg_idx] = active_err_bits;
-        gicd_regs->ICACTIVER[err_reg_idx] = active_err_bits;
-        gicd_regs->ISENABLER[err_reg_idx] =
+        gicd_regs->ICPENDR[interrupt_reg_idx] = active_err_bits;
+        gicd_regs->ICACTIVER[interrupt_reg_idx] = active_err_bits;
+        gicd_regs->ISENABLER[interrupt_reg_idx] =
             clean_state->enable_bits & active_err_bits;
     } else {
-        gicd_regs->ICPENDR_E[err_reg_idx] = active_err_bits;
-        gicd_regs->ICACTIVER_E[err_reg_idx] = active_err_bits;
-        gicd_regs->ISENABLER_E[err_reg_idx] =
+        gicd_regs->ICPENDR_E[interrupt_reg_idx] = active_err_bits;
+        gicd_regs->ICACTIVER_E[interrupt_reg_idx] = active_err_bits;
+        gicd_regs->ISENABLER_E[interrupt_reg_idx] =
             clean_state->enable_bits & active_err_bits;
     }
 }
