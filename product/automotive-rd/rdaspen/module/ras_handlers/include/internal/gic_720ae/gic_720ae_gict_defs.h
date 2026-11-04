@@ -30,6 +30,8 @@
     (((value) >> GICT_ERR_STATUS_IERR_SHIFT) & GICT_ERR_STATUS_IERR_MASK)
 
 #define NUM_OF_ERROR_RECORDS_MAX 0x40
+#define GICT_DEVID_OFFSET        0xFFC8U
+#define GICT_DEVID_NUM_MASK      0xFFFFU
 
 struct gict_err_record_regs {
     FWK_R uint64_t ERRXFR;

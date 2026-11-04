@@ -150,13 +150,32 @@ struct gic_context *gic_720ae_context_init(uintptr_t gic_base)
 
 int32_t gic_720ae_context_start(const struct gic_context *gic_ctx)
 {
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+    uint32_t devid;
+#endif
+    uint32_t record_count = NUM_OF_ERROR_RECORDS_MAX;
+
     if (gic_ctx == NULL) {
         FWK_LOG_WARN(MOD_NAME "gic_ctx is NULL");
         return FWK_E_PARAM;
     }
 
-    /* Initialize error record controls. */
-    for (uint32_t idx = 0; idx < NUM_OF_ERROR_RECORDS_MAX; ++idx) {
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+    /* DEVID.NUM is the last implemented record index plus one. */
+    devid =
+        *(const volatile uint32_t *)(gic_ctx->gict_base + GICT_DEVID_OFFSET);
+    record_count = devid & GICT_DEVID_NUM_MASK;
+    if ((record_count == 0U) || (record_count > NUM_OF_ERROR_RECORDS_MAX)) {
+        FWK_LOG_ERR(
+            MOD_NAME " GICT base=0x%lx invalid DEVID=0x%08x",
+            (unsigned long)gic_ctx->gict_base,
+            devid);
+        return FWK_E_DEVICE;
+    }
+
+    /* Accessing unimplemented records can itself generate a fault on RTL. */
+#endif
+    for (uint32_t idx = 0; idx < record_count; ++idx) {
         gic_ctx->gict_regs->err_regs[idx].ERRXCTLR =
             (GICT_ERR_CTLR_ED | GICT_ERR_CTLR_UI | GICT_ERR_CTLR_FI |
              GICT_ERR_CTLR_CFI);

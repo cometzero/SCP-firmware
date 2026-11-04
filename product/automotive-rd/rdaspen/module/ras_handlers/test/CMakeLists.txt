@@ -28,6 +28,13 @@ list(APPEND OTHER_MODULE_INC
 list(APPEND OTHER_MODULE_INC ${MODULE_INC}/cper)
 list(APPEND OTHER_MODULE_INC ${PRODUCT_ROOT}/automotive-rd/rdaspen/si0_ramfw/include)
 # Target 1: mod_ras_handlers unit test
+# Select RTL (1) or FVP (0) expectations for the variant-specific fixes.
+set(SCP_TEST_PLATFORM_VARIANT 1 CACHE STRING "Platform variant for RAS tests")
+add_compile_definitions(
+    PLATFORM_VARIANT=${SCP_TEST_PLATFORM_VARIANT}
+    RD_ASPEN_VARIANT_FVP=0
+    RD_ASPEN_VARIANT_RTL=1)
+
 set(TEST_SRC mod_ras_handlers)
 set(TEST_FILE mod_ras_handlers)
 set(UNIT_TEST_TARGET mod_ras_handlers)
@@ -86,3 +93,17 @@ list(APPEND MOCK_REPLACEMENTS fwk_id)
 list(APPEND MOCK_REPLACEMENTS fwk_module)
 
 include(${SCP_ROOT}/unit_test/module_common.cmake)
+
+# GICT record bounds.
+set(TEST_SRC gic_720ae/gic_720ae_context)
+set(TEST_FILE gic_720ae_context)
+set(UNIT_TEST_TARGET gic_720ae_context_unit_test)
+
+list(APPEND MOCK_REPLACEMENTS fwk_module)
+list(APPEND MOCK_REPLACEMENTS fwk_core)
+list(APPEND MOCK_REPLACEMENTS fwk_interrupt)
+
+include(${SCP_ROOT}/unit_test/module_common.cmake)
+
+target_compile_definitions(${UNIT_TEST_TARGET} PRIVATE
+    "FWK_MODULE_IDX_FMU=1")
