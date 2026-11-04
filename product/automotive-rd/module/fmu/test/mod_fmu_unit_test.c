@@ -31,11 +31,24 @@ static unsigned int prepare_hardware_call_count;
 static int prepare_hardware_status;
 static unsigned int set_enabled_call_count;
 static bool last_enabled_state;
+static unsigned int is_fault_masked_call_count;
+static int is_fault_masked_status;
+static bool policy_masked;
+static const struct mod_fmu_fault *last_policy_fault;
 
 static int prepare_hardware(void)
 {
     prepare_hardware_call_count++;
     return prepare_hardware_status;
+}
+
+static int is_fault_masked(const struct mod_fmu_fault *fault, bool *masked)
+{
+    is_fault_masked_call_count++;
+    last_policy_fault = fault;
+    *masked = policy_masked;
+
+    return is_fault_masked_status;
 }
 
 static int timer_wait(
@@ -136,6 +149,7 @@ static const struct fmu_control_driver system_control_driver = {
 
 const struct fmu_control_driver *const fmu_control_drivers[SCP_FMU_COUNT] = {
     [SCP_FMU_ROOT] = &system_control_driver,
+    [SCP_FMU_1] = &system_control_driver,
 };
 
 const size_t fmu_control_driver_count = FWK_ARRAY_SIZE(fmu_control_drivers);
@@ -159,10 +173,15 @@ void setUp(void)
     prepare_hardware_status = FWK_SUCCESS;
     set_enabled_call_count = 0;
     last_enabled_state = false;
+    is_fault_masked_call_count = 0;
+    is_fault_masked_status = FWK_SUCCESS;
+    policy_masked = false;
+    last_policy_fault = NULL;
     ((struct mod_fmu_config *)config_fmu.data)->interrupts = fmu_interrupts;
     ((struct mod_fmu_config *)config_fmu.data)->interrupt_count =
         FWK_ARRAY_SIZE(fmu_interrupts);
     ((struct mod_fmu_config *)config_fmu.data)->prepare_hardware = NULL;
+    ((struct mod_fmu_config *)config_fmu.data)->is_fault_masked = NULL;
     ctx.ras_api = NULL;
     ctx.timer_api = &test_timer_api;
 }
@@ -388,11 +407,128 @@ void test_fmu_control_set_enabled(void)
     int status;
 
     fwk_module_get_data_ExpectAndReturn(id, fmu_devices[SCP_FMU_ROOT].data);
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+    fwk_module_get_data_ExpectAndReturn(fwk_module_id_fmu, config_fmu.data);
+#endif
 
     status = mod_fmu_control_set_enabled(&fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     TEST_ASSERT_EQUAL(1, set_enabled_call_count);
     TEST_ASSERT_TRUE(last_enabled_state);
+}
+
+void test_fmu_control_preserves_platform_mask(void)
+{
+    const struct mod_fmu_fault fault = {
+        .device_idx = SCP_FMU_1,
+        .node_idx = 210,
+        .sm_idx = MOD_FMU_SM_ALL,
+    };
+    fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, SCP_FMU_1);
+    int status;
+
+    policy_masked = true;
+    ((struct mod_fmu_config *)config_fmu.data)->is_fault_masked =
+        is_fault_masked;
+    fwk_module_get_data_ExpectAndReturn(id, fmu_devices[SCP_FMU_1].data);
+    fwk_module_get_data_ExpectAndReturn(fwk_module_id_fmu, config_fmu.data);
+
+    status = mod_fmu_control_set_enabled(&fault, true);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(1, is_fault_masked_call_count);
+    TEST_ASSERT_EQUAL_PTR(&fault, last_policy_fault);
+    TEST_ASSERT_EQUAL(0, set_enabled_call_count);
+}
+
+void test_fmu_control_enables_unmasked_fault(void)
+{
+    const struct mod_fmu_fault fault = {
+        .device_idx = SCP_FMU_1,
+        .node_idx = 33,
+        .sm_idx = MOD_FMU_SM_ALL,
+    };
+    fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, SCP_FMU_1);
+    int status;
+
+    ((struct mod_fmu_config *)config_fmu.data)->is_fault_masked =
+        is_fault_masked;
+    fwk_module_get_data_ExpectAndReturn(id, fmu_devices[SCP_FMU_1].data);
+    fwk_module_get_data_ExpectAndReturn(fwk_module_id_fmu, config_fmu.data);
+
+    status = mod_fmu_control_set_enabled(&fault, true);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(1, is_fault_masked_call_count);
+    TEST_ASSERT_EQUAL_PTR(&fault, last_policy_fault);
+    TEST_ASSERT_EQUAL(1, set_enabled_call_count);
+    TEST_ASSERT_TRUE(last_enabled_state);
+}
+
+void test_fmu_control_disables_without_policy_query(void)
+{
+    const struct mod_fmu_fault fault = {
+        .device_idx = SCP_FMU_1,
+        .node_idx = 210,
+        .sm_idx = MOD_FMU_SM_ALL,
+    };
+    fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, SCP_FMU_1);
+    int status;
+
+    policy_masked = true;
+    is_fault_masked_status = FWK_E_DEVICE;
+    ((struct mod_fmu_config *)config_fmu.data)->is_fault_masked =
+        is_fault_masked;
+    fwk_module_get_data_ExpectAndReturn(id, fmu_devices[SCP_FMU_1].data);
+
+    status = mod_fmu_control_set_enabled(&fault, false);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(0, is_fault_masked_call_count);
+    TEST_ASSERT_EQUAL(1, set_enabled_call_count);
+    TEST_ASSERT_FALSE(last_enabled_state);
+}
+
+void test_fmu_control_propagates_policy_failure(void)
+{
+    const struct mod_fmu_fault fault = {
+        .device_idx = SCP_FMU_1,
+        .node_idx = 210,
+        .sm_idx = MOD_FMU_SM_ALL,
+    };
+    fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, SCP_FMU_1);
+    int status;
+
+    is_fault_masked_status = FWK_E_DEVICE;
+    ((struct mod_fmu_config *)config_fmu.data)->is_fault_masked =
+        is_fault_masked;
+    fwk_module_get_data_ExpectAndReturn(id, fmu_devices[SCP_FMU_1].data);
+    fwk_module_get_data_ExpectAndReturn(fwk_module_id_fmu, config_fmu.data);
+
+    status = mod_fmu_control_set_enabled(&fault, true);
+
+    TEST_ASSERT_EQUAL(FWK_E_DEVICE, status);
+    TEST_ASSERT_EQUAL(1, is_fault_masked_call_count);
+    TEST_ASSERT_EQUAL(0, set_enabled_call_count);
+}
+
+void test_fmu_control_enable_rejects_missing_module_config(void)
+{
+    const struct mod_fmu_fault fault = {
+        .device_idx = SCP_FMU_1,
+        .node_idx = 210,
+        .sm_idx = MOD_FMU_SM_ALL,
+    };
+    fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, SCP_FMU_1);
+    int status;
+
+    fwk_module_get_data_ExpectAndReturn(id, fmu_devices[SCP_FMU_1].data);
+    fwk_module_get_data_ExpectAndReturn(fwk_module_id_fmu, NULL);
+
+    status = mod_fmu_control_set_enabled(&fault, true);
+
+    TEST_ASSERT_EQUAL(FWK_E_DATA, status);
+    TEST_ASSERT_EQUAL(0, set_enabled_call_count);
 }
 
 void test_fmu_set_count_unsupported(void)
@@ -421,6 +557,25 @@ void test_fmu_set_threshold(void)
     TEST_ASSERT_EQUAL(25, count);
 }
 
+void test_fvp_enable_bypasses_platform_mask(void)
+{
+    const struct mod_fmu_fault fault = {
+        .device_idx = SCP_FMU_1,
+        .node_idx = 210,
+        .sm_idx = MOD_FMU_SM_ALL,
+    };
+    fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_FMU, SCP_FMU_1);
+
+    policy_masked = true;
+    ((struct mod_fmu_config *)config_fmu.data)->is_fault_masked =
+        is_fault_masked;
+    fwk_module_get_data_ExpectAndReturn(id, fmu_devices[SCP_FMU_1].data);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, mod_fmu_control_set_enabled(&fault, true));
+    TEST_ASSERT_EQUAL(0, is_fault_masked_call_count);
+    TEST_ASSERT_EQUAL(1, set_enabled_call_count);
+}
+
 int fmu_test_main(void)
 {
     UNITY_BEGIN();
@@ -438,6 +593,16 @@ int fmu_test_main(void)
     RUN_TEST(test_fmu_wait_for_transaction);
     RUN_TEST(test_fmu_isr);
     RUN_TEST(test_fmu_control_set_enabled);
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+    RUN_TEST(test_fmu_control_preserves_platform_mask);
+    RUN_TEST(test_fmu_control_enables_unmasked_fault);
+    RUN_TEST(test_fmu_control_disables_without_policy_query);
+    RUN_TEST(test_fmu_control_propagates_policy_failure);
+    RUN_TEST(test_fmu_control_enable_rejects_missing_module_config);
+#else
+    RUN_TEST(test_fvp_enable_bypasses_platform_mask);
+    RUN_TEST(test_fmu_control_disables_without_policy_query);
+#endif
     RUN_TEST(test_fmu_set_count_unsupported);
     RUN_TEST(test_fmu_set_threshold);
 

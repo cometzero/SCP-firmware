@@ -133,6 +133,10 @@ int32_t mod_fmu_control_set_enabled(
 {
     const struct fmu_control_driver *driver;
     const struct mod_fmu_dev_config *config;
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+    const struct mod_fmu_config *module_config;
+    bool masked = false;
+#endif
     int status;
 
     if (fault == NULL) {
@@ -144,9 +148,32 @@ int32_t mod_fmu_control_set_enabled(
         return status;
     }
 
-    return (driver->set_enabled == NULL) ?
-        FWK_E_SUPPORT :
-        driver->set_enabled(config, fault, enabled);
+    if (driver->set_enabled == NULL) {
+        return FWK_E_SUPPORT;
+    }
+
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+    if (enabled) {
+        module_config = fwk_module_get_data(FWK_ID_MODULE(FWK_MODULE_IDX_FMU));
+        if (module_config == NULL) {
+            return FWK_E_DATA;
+        }
+
+        if (module_config->is_fault_masked != NULL) {
+            status = module_config->is_fault_masked(fault, &masked);
+            if (status != FWK_SUCCESS) {
+                return status;
+            }
+            /* Preserve platform masks during consumer startup. */
+            if (masked) {
+                return FWK_SUCCESS;
+            }
+        }
+    }
+
+#endif
+
+    return driver->set_enabled(config, fault, enabled);
 }
 
 static int get_device_from_id(

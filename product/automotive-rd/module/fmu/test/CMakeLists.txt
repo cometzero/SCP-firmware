@@ -5,6 +5,13 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 
+# Select RTL (1) or FVP (0) expectations for the variant-specific fixes.
+set(SCP_TEST_PLATFORM_VARIANT 1 CACHE STRING "Platform variant for RAS tests")
+add_compile_definitions(
+    PLATFORM_VARIANT=${SCP_TEST_PLATFORM_VARIANT}
+    RD_ASPEN_VARIANT_FVP=0
+    RD_ASPEN_VARIANT_RTL=1)
+
 set(TEST_SRC mod_fmu)
 set(TEST_FILE mod_fmu)
 set(UNIT_TEST_TARGET mod_fmu_unit_test)

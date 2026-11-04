@@ -192,7 +192,11 @@ static int sbistc_start(fwk_id_t id)
             return status;
         }
     }
+#if (PLATFORM_VARIANT == RD_ASPEN_VARIANT_RTL)
+    FWK_LOG_INFO(MOD_NAME "SBISTC default fault-enable requests complete");
+#else
     FWK_LOG_INFO(MOD_NAME "All SBISTC faults enabled by default");
+#endif
 
 #ifdef BUILD_HAS_NOTIFICATION
     if (!fwk_id_is_type(id, FWK_ID_TYPE_MODULE)) {

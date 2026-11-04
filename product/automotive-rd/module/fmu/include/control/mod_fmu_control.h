@@ -40,13 +40,18 @@ int32_t mod_fmu_control_get_enabled(
 /*!
  * \brief Enable or disable reporting for a fault.
  *
+ * On RTL, requests to enable a fault masked by platform policy succeed
+ * without changing the hardware. Disabling reporting bypasses this policy.
+ *
  * \param fault Fault descriptor containing the FMU device, node, and safety
  *      mechanism indices.
  * \param enabled True to enable fault reporting, or false to disable it.
  *
  * \retval FWK_SUCCESS Fault reporting was configured successfully.
  * \retval FWK_E_PARAM The fault descriptor is invalid.
+ * \retval FWK_E_DATA The FMU module configuration is unavailable.
  * \retval FWK_E_SUPPORT The operation is not supported by the selected FMU.
+ * \return One of the standard framework error codes if the policy query fails.
  */
 int32_t mod_fmu_control_set_enabled(
     const struct mod_fmu_fault *fault,
