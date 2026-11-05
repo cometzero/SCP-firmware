@@ -51,8 +51,17 @@ static const struct fmu_record_range disabled_record_ranges[] = {
     { SI0_FMU4_BASE, SI0_FMU_4, 227, 1 },
 #if (RD_ASPEN_RTL_VARIANT == RD_ASPEN_RTL_VARIANT_FPGA)
     { SI0_FMU1_BASE, SI0_FMU_1, 4, 1 },
+    { SI0_FMU1_BASE, SI0_FMU_1, 19, 1 },
     { SI0_FMU1_BASE, SI0_FMU_1, 111, 3 },
+    { SI0_FMU3_BASE,
+      SI0_R82AE_CL0_COMPLEX_FHI_FMU,
+      SI0_R82AE_CL0_COMPLEX_FHI_NODE_IDX,
+      1 },
     { SI0_FMU3_BASE, SI0_R82AE_CL0_COMPLEX_ERI_FMU, 1, 1 },
+    { SI0_FMU3_BASE,
+      SI0_R82AE_CL0_COMPLEX_CRI_FMU,
+      SI0_R82AE_CL0_COMPLEX_CRI_NODE_IDX,
+      1 },
     { SI0_FMU4_BASE, SI0_FMU_4, 201, 2 },
 #else
     { SI0_FMU1_BASE, SI0_FMU_1, 142, 1 },
