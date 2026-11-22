@@ -259,6 +259,7 @@ static const struct fwk_element *ppu_v1_get_element_table(fwk_id_t module_id)
         pd_config->ppu.irq = FWK_INTERRUPT_NONE;
         pd_config->observer_id = FWK_ID_NONE;
         pd_config->observer_api = FWK_ID_NONE;
+        pd_config->cluster_dynamic_mode = true;
         pd_config->ppu.reg_base = cluster_utility_cluster_ppu_base(cluster_idx);
         pd_config->cluster_ae_reg_base = cluster_utility_ae_base(cluster_idx);
         /* L3 cache operating policy is ALL_SLICE_FULL_RAM_ON */

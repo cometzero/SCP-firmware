@@ -822,7 +822,11 @@ static void cluster_on(struct ppu_v1_pd_ctx *pd_ctx)
     ppu_v1_set_input_edge_sensitivity(
         ppu, PPU_V1_MODE_ON, PPU_V1_EDGE_SENSITIVITY_MASKED);
 
-    if (ppu_v1_ctx.is_cluster_ppu_dynamic_mode_configured) {
+    if (pd_ctx->config->cluster_dynamic_mode) {
+        ppu_v1_lock_off_disable(ppu);
+        ppu_v1_off_unlock(ppu);
+        ppu_v1_dynamic_enable(ppu, PPU_V1_MODE_OFF);
+    } else if (ppu_v1_ctx.is_cluster_ppu_dynamic_mode_configured) {
         ppu_v1_lock_off_enable(ppu);
         ppu_v1_dynamic_enable(ppu, PPU_V1_MODE_OFF);
     } else {
@@ -878,8 +882,9 @@ static int ppu_v1_cluster_pd_init(struct ppu_v1_pd_ctx *pd_ctx)
         ppu_v1_set_input_edge_sensitivity(
             ppu, PPU_V1_MODE_ON, PPU_V1_EDGE_SENSITIVITY_FALLING_EDGE);
 
-        if (ppu_v1_ctx.is_cluster_ppu_dynamic_mode_configured &&
-            pd_ctx->opmode_enabled && pd_ctx->opmode_dyn_policy_enabled) {
+        if (pd_ctx->config->cluster_dynamic_mode ||
+            (ppu_v1_ctx.is_cluster_ppu_dynamic_mode_configured &&
+             pd_ctx->opmode_enabled && pd_ctx->opmode_dyn_policy_enabled)) {
             /* Power dynamic mode (DYNAMIC_EN) for cluster when required. */
             ppu_v1_dynamic_enable(ppu, PPU_V1_MODE_OFF);
         }

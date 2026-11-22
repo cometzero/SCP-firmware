@@ -143,6 +143,9 @@ struct mod_ppu_v1_pd_config {
     /*! Return while hardware completes OFF, reporting only actual PWSR OFF. */
     bool cooperative_core_off;
 
+    /*! Allow this cluster to wake automatically when a child wakes. */
+    bool cluster_dynamic_mode;
+
     /*! PPU descriptor */
     struct mod_ppu_v1 ppu;
 
