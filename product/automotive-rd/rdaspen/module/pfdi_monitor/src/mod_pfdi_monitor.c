@@ -12,10 +12,12 @@
 #include <fwk_assert.h>
 #include <fwk_core.h>
 #include <fwk_id.h>
+#include <fwk_interrupt.h>
 #include <fwk_log.h>
 #include <fwk_mm.h>
 #include <fwk_module.h>
 #include <fwk_notification.h>
+#include <fwk_time.h>
 
 #define MOD_NAME "[PFDI_MONITOR] "
 
@@ -40,6 +42,11 @@ struct pfdi_monitor_core_context {
     const struct mod_timer_alarm_api *alarm_api;
     /*! Wait for boot flag */
     enum pfdi_monitor_core_state core_state;
+    /* Timestamp and first valid queued status for the current one-shot. */
+    fwk_timestamp_t alarm_started;
+    fwk_duration_ns_t alarm_period;
+    bool alarm_armed;
+    bool timely_status_queued;
     /*! PFDI core configuration data */
     const struct mod_pfdi_monitor_core_config *core_cfg;
 };
@@ -60,6 +67,22 @@ static fwk_id_t pd_transition_notification_id = FWK_ID_NOTIFICATION_INIT(
     FWK_MODULE_IDX_POWER_DOMAIN,
     MOD_PD_NOTIFICATION_IDX_POWER_STATE_TRANSITION);
 
+static int pfdi_queue_status(
+    struct pfdi_monitor_core_context *core, struct fwk_event *event, bool oor)
+{
+    unsigned int flags = fwk_interrupt_global_disable();
+    fwk_timestamp_t received = fwk_time_current();
+    int status = fwk_put_event(event);
+
+    if (status == FWK_SUCCESS && core->alarm_armed && event->params[0] == 0 &&
+        oor == (core->core_state == PFDI_MONITOR_STATE_WAIT_FOR_OOR) &&
+        received - core->alarm_started < core->alarm_period) {
+        core->timely_status_queued = true;
+    }
+    fwk_interrupt_global_enable(flags);
+    return status;
+}
+
 static int pfdi_monitor_oor_status(fwk_id_t id, uint32_t status)
 {
     int ret;
@@ -69,14 +92,14 @@ static int pfdi_monitor_oor_status(fwk_id_t id, uint32_t status)
         .target_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_PFDI_MONITOR, element_idx),
         .id = FWK_ID_EVENT_INIT(
             FWK_MODULE_IDX_PFDI_MONITOR, PFDI_MONITOR_EVENT_IDX_OOR_STATUS),
-        .params = { status },
+        .params = { status != 0 },
     };
 
     if (element_idx >= ctx.core_count) {
         return FWK_E_PARAM;
     }
 
-    ret = fwk_put_event(&event);
+    ret = pfdi_queue_status(&ctx.core_ctx_table[element_idx], &event, true);
     if (ret != FWK_SUCCESS) {
         /**
          * @brief Discards invalid PFDI events instead of returning an error.
@@ -103,14 +126,14 @@ static int pfdi_monitor_onl_status(fwk_id_t id, uint32_t status)
         .target_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_PFDI_MONITOR, element_idx),
         .id = FWK_ID_EVENT_INIT(
             FWK_MODULE_IDX_PFDI_MONITOR, PFDI_MONITOR_EVENT_IDX_ONL_STATUS),
-        .params = { status },
+        .params = { status != 0 },
     };
 
     if (element_idx >= ctx.core_count) {
         return FWK_E_PARAM;
     }
 
-    ret = fwk_put_event(&event);
+    ret = pfdi_queue_status(&ctx.core_ctx_table[element_idx], &event, false);
     if (ret != FWK_SUCCESS) {
         /**
          * @note Do not return an error.
@@ -147,6 +170,17 @@ static void pfdi_monitor_timeout(uintptr_t id)
         fwk_trap();
     }
 
+    struct pfdi_monitor_core_context *core = &ctx.core_ctx_table[element_idx];
+
+    if (!core->alarm_armed) {
+        return;
+    }
+    core->alarm_armed = false;
+    if (core->timely_status_queued) {
+        /* The framework has still to dispatch the valid, timely report. */
+        return;
+    }
+
     status = fwk_put_event(&event);
 
     if (status != FWK_SUCCESS) {
@@ -162,6 +196,47 @@ static void pfdi_monitor_timeout(uintptr_t id)
             fwk_module_get_element_name(fwk_id_build_element_id(
                 fwk_module_id_pfdi_monitor, element_idx)));
     }
+}
+
+static int pfdi_arm(
+    struct pfdi_monitor_core_context *core, uint32_t period_us, unsigned int idx)
+{
+    unsigned int flags = fwk_interrupt_global_disable();
+    fwk_timestamp_t started = fwk_time_current();
+    int status = core->alarm_api->start(
+        core->core_cfg->alarm_id, period_us, MOD_TIMER_ALARM_TYPE_ONCE,
+        pfdi_monitor_timeout, idx);
+
+    if (status == FWK_SUCCESS) {
+        core->alarm_started = started;
+        core->alarm_period = FWK_US(period_us);
+        core->timely_status_queued = false;
+        core->alarm_armed = true;
+    }
+    fwk_interrupt_global_enable(flags);
+    return status;
+}
+
+static int pfdi_stop(
+    struct pfdi_monitor_core_context *core, unsigned int idx, bool got_status)
+{
+    int status;
+    unsigned int flags = fwk_interrupt_global_disable();
+
+    /*
+     * A late normal event can run before the timer ISR. Preserve the expired
+     * window before cancelling its alarm. An already queued fault stays queued.
+     */
+    if (got_status && core->alarm_armed && !core->timely_status_queued &&
+        fwk_time_current() - core->alarm_started >= core->alarm_period) {
+        pfdi_monitor_timeout(idx);
+    }
+    status = core->alarm_api->stop(core->core_cfg->alarm_id);
+    if (status == FWK_SUCCESS || status == FWK_E_STATE) {
+        core->alarm_armed = false;
+    }
+    fwk_interrupt_global_enable(flags);
+    return status;
 }
 
 static int pfdi_monitor_init(
@@ -239,12 +314,7 @@ static int pfdi_monitor_start(fwk_id_t id)
             fwk_module_get_element_name(id));
     }
 
-    status = core_ctx->alarm_api->start(
-        core_cfg->alarm_id,
-        core_cfg->oor_pfdi_period_us,
-        MOD_TIMER_ALARM_TYPE_ONCE,
-        pfdi_monitor_timeout,
-        (uintptr_t)fwk_id_get_element_idx(id));
+    status = pfdi_arm(core_ctx, core_cfg->oor_pfdi_period_us, element_idx);
 
     if (status != FWK_SUCCESS) {
         FWK_LOG_ERR(
@@ -353,7 +423,7 @@ static int pfdi_monitor_process_event(
         }
 
         /*! Stop the alarm */
-        status = core_ctx->alarm_api->stop(core_cfg->alarm_id);
+        status = pfdi_stop(core_ctx, element_idx, true);
         if ((status != FWK_SUCCESS) && (status != FWK_E_STATE)) {
             FWK_LOG_ERR(
                 MOD_NAME "Error! Failed to stop PFDI monitoring alarm for %s",
@@ -372,12 +442,7 @@ static int pfdi_monitor_process_event(
         }
 
         /*! Restart the alarm to wait for boot */
-        status = core_ctx->alarm_api->start(
-            core_cfg->alarm_id,
-            core_cfg->boot_timeout_us,
-            MOD_TIMER_ALARM_TYPE_ONCE,
-            pfdi_monitor_timeout,
-            (uintptr_t)element_idx);
+        status = pfdi_arm(core_ctx, core_cfg->boot_timeout_us, element_idx);
 
         if (status != FWK_SUCCESS) {
             FWK_LOG_ERR(
@@ -409,7 +474,7 @@ static int pfdi_monitor_process_event(
         }
 
         /*! Stop the alarm */
-        status = core_ctx->alarm_api->stop(core_cfg->alarm_id);
+        status = pfdi_stop(core_ctx, element_idx, true);
         if ((status != FWK_SUCCESS) && (status != FWK_E_STATE)) {
             FWK_LOG_ERR(
                 MOD_NAME "Error! Failed to stop PFDI monitoring alarm for %s",
@@ -428,12 +493,7 @@ static int pfdi_monitor_process_event(
         }
 
         /*! Restart the alarm to wait for Onl PFDI again */
-        status = core_ctx->alarm_api->start(
-            core_cfg->alarm_id,
-            core_cfg->onl_pfdi_period_us,
-            MOD_TIMER_ALARM_TYPE_ONCE,
-            pfdi_monitor_timeout,
-            (uintptr_t)element_idx);
+        status = pfdi_arm(core_ctx, core_cfg->onl_pfdi_period_us, element_idx);
         if (status != FWK_SUCCESS) {
             FWK_LOG_ERR(
                 MOD_NAME "Error! Failed to start PFDI monitoring alarm for %s",
@@ -504,7 +564,7 @@ static int pfdi_monitor_process_notificiation(
                 "%s has been turned off, switching off PFDI monitoring",
                 fwk_module_get_element_name(event->target_id));
             /* Stop the alarm */
-            status = core_ctx->alarm_api->stop(core_cfg->alarm_id);
+            status = pfdi_stop(core_ctx, element_idx, false);
             if ((status != FWK_SUCCESS) && (status != FWK_E_STATE)) {
                 FWK_LOG_ERR(
                     MOD_NAME
@@ -518,12 +578,7 @@ static int pfdi_monitor_process_notificiation(
             FWK_LOG_INFO(
                 MOD_NAME "%s has been turned on, switching on PFDI monitoring",
                 fwk_module_get_element_name(event->target_id));
-            status = core_ctx->alarm_api->start(
-                core_cfg->alarm_id,
-                core_cfg->boot_timeout_us,
-                MOD_TIMER_ALARM_TYPE_ONCE,
-                pfdi_monitor_timeout,
-                (uintptr_t)element_idx);
+            status = pfdi_arm(core_ctx, core_cfg->boot_timeout_us, element_idx);
             if (status != FWK_SUCCESS) {
                 FWK_LOG_ERR(
                     MOD_NAME

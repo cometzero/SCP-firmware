@@ -27,3 +27,15 @@ include(${SCP_ROOT}/unit_test/module_common.cmake)
 
 target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC
                            "BUILD_HAS_NOTIFICATION")
+
+add_executable(pfdi_deadline_unit_test pfdi_deadline_unit_test.c
+               ${SCP_ROOT}/framework/src/fwk_id.c)
+target_include_directories(pfdi_deadline_unit_test PRIVATE
+    ${SCP_ROOT}/arch/none/host/include
+    ${MODULE_INC} ${MODULE_UT_INC} ${FWK_INC_ROOT} ${OTHER_MODULE_INC})
+target_compile_definitions(pfdi_deadline_unit_test PRIVATE
+    BUILD_HAS_NOTIFICATION FWK_LOG_LEVEL=5)
+target_compile_options(pfdi_deadline_unit_test PRIVATE
+    -UNDEBUG -ffunction-sections -fdata-sections)
+target_link_options(pfdi_deadline_unit_test PRIVATE -Wl,--gc-sections)
+add_test(NAME pfdi_deadline_unit_test COMMAND pfdi_deadline_unit_test)
