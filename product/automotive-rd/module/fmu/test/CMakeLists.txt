@@ -43,6 +43,13 @@ include(${SCP_ROOT}/unit_test/module_common.cmake)
 set(TEST_SRC fmu_gic_mhu)
 set(TEST_FILE fmu_gic_mhu)
 set(UNIT_TEST_TARGET fmu_gic_mhu_unit_test)
+list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/timer/include)
+list(APPEND MOCK_REPLACEMENTS fwk_module fwk_core fwk_interrupt)
+include(${SCP_ROOT}/unit_test/module_common.cmake)
+
+set(TEST_SRC fmu_ni710ae)
+set(TEST_FILE fmu_ni710ae)
+set(UNIT_TEST_TARGET fmu_ni710ae_unit_test)
 
 set(MODULE_SRC ${PRODUCT_ROOT}/${TEST_MODULE}/src)
 set(MODULE_INC ${PRODUCT_ROOT}/${TEST_MODULE}/include)
