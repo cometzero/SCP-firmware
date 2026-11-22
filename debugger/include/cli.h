@@ -153,6 +153,14 @@ uint32_t cli_init(void);
  */
 uint32_t cli_start(void);
 
+bool is_cli_running(void);
+
+/* Start a cooperative session without waiting for UART input. */
+uint32_t cli_begin(void);
+
+/* Process at most 32 input characters and one command; never wait for input. */
+uint32_t cli_poll(void);
+
 /*
  * cli_bprintf
  *   Description

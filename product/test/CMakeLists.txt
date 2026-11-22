@@ -141,3 +141,5 @@ foreach(idx RANGE ${UNIT_PRODUCT_MAX})
         ${CMAKE_BINARY_DIR}/${TEST_MODULE})
 
 endforeach()
+
+add_subdirectory(${SCP_ROOT}/debugger/test ${CMAKE_BINARY_DIR}/debugger)

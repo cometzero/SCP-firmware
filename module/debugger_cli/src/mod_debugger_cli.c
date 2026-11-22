@@ -18,6 +18,7 @@
 
 enum debugger_cli_internal_event_idx {
     DEBUGGER_CLI_INTERNAL_EVENT_IDX_ENTER_DEBUGGER,
+    DEBUGGER_CLI_INTERNAL_EVENT_IDX_POLL,
     DEBUGGER_CLI_INTERNAL_EVENT_IDX_COUNT
 };
 
@@ -26,31 +27,30 @@ static const fwk_id_t debugger_cli_event_id_request =
         DEBUGGER_CLI_INTERNAL_EVENT_IDX_ENTER_DEBUGGER);
 
 static struct mod_timer_alarm_api *alarm_api;
+static volatile bool event_pending;
 
 static void alarm_callback(uintptr_t module_idx)
 {
-    int status;
     char ch = 0;
-    struct fwk_event *event;
+    struct fwk_event event = {
+        .source_id = FWK_ID_MODULE(module_idx),
+        .target_id = FWK_ID_MODULE(module_idx),
+        .id = debugger_cli_event_id_request,
+    };
+    int status;
 
-    /* Get the pending character (if any) from the UART without blocking */
-    status = fwk_io_getch(fwk_io_stdin, &ch);
-
-    if (status == FWK_SUCCESS) {
-        /* Ctrl-E has been pressed */
-        if (ch == 0x05) {
-            /* Send out an event to start the CLI not inside an ISR */
-            event = &((struct fwk_event){
-                .source_id = FWK_ID_MODULE(module_idx),
-                .target_id = FWK_ID_MODULE(module_idx),
-                .id = debugger_cli_event_id_request
-            });
-
-            status = fwk_put_event(event);
-
-            fwk_assert(status == FWK_SUCCESS);
-        }
+    if (event_pending)
+        return;
+    if (is_cli_running()) {
+        event.id = FWK_ID_EVENT(module_idx,
+                               DEBUGGER_CLI_INTERNAL_EVENT_IDX_POLL);
+    } else if (fwk_io_getch(fwk_io_stdin, &ch) != FWK_SUCCESS || ch != 0x05) {
+        return;
     }
+    status = fwk_put_event(&event);
+    if (status == FWK_SUCCESS)
+        event_pending = true;
+    fwk_assert(status == FWK_SUCCESS);
 }
 
 static int start_alarm(fwk_id_t id)
@@ -66,16 +66,6 @@ static int start_alarm(fwk_id_t id)
         fwk_id_get_module_idx(id));
 }
 
-static int stop_alarm(fwk_id_t id)
-{
-    const struct mod_debugger_cli_module_config *module_config;
-
-    /* Retrieve the module config as specified by the platform config.c file */
-    module_config = fwk_module_get_data(id);
-
-    /* Stop the UART polling alarm */
-    return alarm_api->stop(module_config->alarm_id);
-}
 
 static int debugger_cli_init(fwk_id_t module_id, unsigned int element_count,
     const void *data)
@@ -114,28 +104,20 @@ static int debugger_cli_process_event(const struct fwk_event *event,
                                       struct fwk_event *resp_event)
 {
     int status;
-    int start_alarm_status;
 
+    event_pending = false;
     switch (event->id.event.event_idx) {
     case DEBUGGER_CLI_INTERNAL_EVENT_IDX_ENTER_DEBUGGER:
-        /* Start the CLI, blocking the rest of the event queue */
         cli_print("[CLI_DEBUGGER_MODULE] Entering CLI\n");
-
-        status = stop_alarm(event->target_id);
-        if (status != FWK_SUCCESS) {
-            goto exit_cli;
-        }
-
-        status = cli_start();
-
-        /* start the alarm regardless of the cli's return status */
-        start_alarm_status = start_alarm(event->target_id);
-        if (status == FWK_SUCCESS) {
-            status = start_alarm_status;
-        }
-
-exit_cli:
-        cli_print("\n[CLI_DEBUGGER_MODULE] Exiting CLI\n");
+        status = cli_begin();
+        if (status != FWK_SUCCESS)
+            return status;
+        /* Print the prompt now, without blocking on an empty UART. */
+        return cli_poll();
+    case DEBUGGER_CLI_INTERNAL_EVENT_IDX_POLL:
+        status = cli_poll();
+        if (!is_cli_running())
+            cli_print("\n[CLI_DEBUGGER_MODULE] Exiting CLI\n");
         return status;
     default:
         return FWK_E_PARAM;

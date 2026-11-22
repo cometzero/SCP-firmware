@@ -26,6 +26,9 @@ static char cli_prompt_size = 0;
 
 /* Buffer to store a command as it is typed. */
 static char cli_input_buffer[CLI_CONFIG_COMMAND_BUF_SIZE] = { 0 };
+static bool command_pending;
+static bool debug_output;
+static uint32_t last_history_index;
 
 /* Array holding pointers to arguments after a command is parsed. */
 static char *cli_args[CLI_CONFIG_MAX_NUM_ARGUMENTS] = { 0 };
@@ -62,6 +65,11 @@ static struct fwk_slist cli_commands_list;
 
 /* This array holds the common command available for all platforms */
 extern cli_command_st cli_commands[];
+
+bool is_cli_running(void)
+{
+    return cli_state == CLI_RUNNING;
+}
 
 int cli_command_register(cli_command_st new_cmd)
 {
@@ -192,7 +200,8 @@ static uint32_t cli_get_command(
     char **history,
     uint32_t history_index,
     uint32_t history_size,
-    bool *exit);
+    bool *exit,
+    bool reset);
 
 /*
  * cli_backspace
@@ -659,85 +668,77 @@ uint32_t cli_getline(
 /* Private Function Definitions                                              */
 /*****************************************************************************/
 
-static void cli_main(void const *argument)
+uint32_t cli_begin(void)
 {
-    int32_t status;
-    uint32_t last_history_index = CLI_CONFIG_HISTORY_LENGTH - 1;
-    uint32_t command_length = 0;
-    bool cli_exit = false;
+    if (cli_state != CLI_READY)
+        return FWK_E_STATE;
 
-    /* Thread was started successfully, set state to CLI_RUNNING. */
     cli_state = CLI_RUNNING;
-
-    /* Initialize command history buffer pointers. */
+    command_pending = false;
+    debug_output = false;
+    last_history_index = (history_index + CLI_CONFIG_HISTORY_LENGTH - 1) %
+                         CLI_CONFIG_HISTORY_LENGTH;
     for (uint32_t i = 0; i < CLI_CONFIG_HISTORY_LENGTH; i++)
         cli_history[i] = &cli_history_buffer[i * CLI_CONFIG_COMMAND_BUF_SIZE];
+    return FWK_SUCCESS;
+}
 
-    /* Loop forever. */
-    while (1) {
-        /* Printing prompt text. */
+uint32_t cli_poll(void)
+{
+    uint32_t command_length = 0;
+    bool cli_exit = false;
+    int32_t status;
+
+    if (cli_state != CLI_RUNNING)
+        return FWK_E_STATE;
+    if (debug_output)
+        return cli_debug_output();
+    if (!command_pending) {
         cli_printf(NONE, cli_prompt);
-
-        /* Zero out input buffer. */
-        memset(cli_input_buffer, 0, CLI_CONFIG_COMMAND_BUF_SIZE);
-
-        /* Get command from terminal UART. */
-        status = cli_get_command(
-            cli_input_buffer,
-            CLI_CONFIG_COMMAND_BUF_SIZE - 1,
-            &command_length,
-            cli_history,
-            history_index,
-            CLI_CONFIG_HISTORY_LENGTH,
-            &cli_exit);
-        if (status != FWK_SUCCESS) {
-            cli_error_handler(status);
-            continue;
-        }
-
-        /* Ctrl+d was pressed to exit cli */
-        if (cli_exit) {
-            cli_state = CLI_READY;
-            return;
-        }
-
-        /* Make sure command string is not empty. */
-        if (cli_input_buffer[0] == 0)
-            continue;
-
-
-        /* Update history buffer if command is different than the last one. */
-        if (cli_strncmp(
-                cli_input_buffer,
-                cli_history[last_history_index],
-                CLI_CONFIG_COMMAND_BUF_SIZE) != 0) {
-            strncpy(
-                cli_history[history_index],
-                cli_input_buffer,
+        memset(cli_input_buffer, 0, sizeof(cli_input_buffer));
+    }
+    status = cli_get_command(
+        cli_input_buffer, CLI_CONFIG_COMMAND_BUF_SIZE - 1, &command_length,
+        cli_history, history_index, CLI_CONFIG_HISTORY_LENGTH, &cli_exit,
+        !command_pending);
+    command_pending = (status == FWK_PENDING);
+    if (command_pending)
+        return FWK_SUCCESS;
+    if (status != FWK_SUCCESS)
+        return status;
+    if (cli_exit) {
+        char c;
+        cli_state = CLI_READY;
+        /* Preserve diagnostics buffered while the prompt was active. */
+        while (fifo_get(&cli_print_fifo, &c) == FWK_SUCCESS)
+            fwk_io_putch(fwk_io_stdout, c);
+        overflow = false;
+        return FWK_SUCCESS;
+    }
+    if (cli_input_buffer[0] == 0 || command_length == 0)
+        return FWK_SUCCESS;
+    if (cli_strncmp(cli_input_buffer, cli_history[last_history_index],
+                    CLI_CONFIG_COMMAND_BUF_SIZE) != 0) {
+        strncpy(cli_history[history_index], cli_input_buffer,
                 CLI_CONFIG_COMMAND_BUF_SIZE);
-            history_index = (history_index + 1) % CLI_CONFIG_HISTORY_LENGTH;
-            last_history_index =
-                (last_history_index + 1) % CLI_CONFIG_HISTORY_LENGTH;
-        }
+        last_history_index = history_index;
+        history_index = (history_index + 1) % CLI_CONFIG_HISTORY_LENGTH;
+    }
+    status = cli_split(cli_args, CLI_CONFIG_MAX_NUM_ARGUMENTS,
+                       cli_input_buffer, command_length, " ");
+    if (status != FWK_SUCCESS || cli_args[0] == 0)
+        return status;
+    return cli_command_dispatch(cli_args);
+}
 
-        /* Splitting up command into individual argument strings. */
-        status = cli_split(
-            cli_args,
-            CLI_CONFIG_MAX_NUM_ARGUMENTS,
-            cli_input_buffer,
-            command_length,
-            " ");
-        if (status != FWK_SUCCESS) {
-            cli_error_handler(status);
-            continue;
-        }
+static void cli_main(void const *argument)
+{
+    uint32_t status = cli_begin();
 
-        /* If the user didn't type any valid arguments, don't process it. */
-        if (cli_args[0] == 0)
-            continue;
-
-        /* Dispatching command for processing. */
-        status = cli_command_dispatch(cli_args);
+    if (status != FWK_SUCCESS)
+        return;
+    while (is_cli_running()) {
+        status = cli_poll();
         if (status != FWK_SUCCESS)
             cli_error_handler(status);
     }
@@ -905,18 +906,20 @@ static uint32_t cli_get_command(
     uint32_t buffer_size,
     uint32_t *command_length,
     char **history,
-    uint32_t history_index,
+    uint32_t initial_history_index,
     uint32_t history_size,
-    bool *exit)
+    bool *exit,
+    bool reset)
 {
     int32_t status = FWK_SUCCESS;
-    uint32_t index = 0;
-    uint32_t cursor_index = cli_prompt_size;
+    static uint32_t index;
+    static uint32_t cursor_index;
     char c = 0;
     static char escape[8] = { 0 };
-    uint32_t escape_index = 0;
-    uint32_t history_oldest = history_index;
-    bool flag_escape_sequence = false;
+    static uint32_t escape_index;
+    static uint32_t history_oldest;
+    static uint32_t history_index;
+    static bool flag_escape_sequence;
 
     (void)escape;
 
@@ -925,7 +928,14 @@ static uint32_t cli_get_command(
         command_length == 0)
         return FWK_E_PARAM;
 
-    if (!automation_mode) {
+    if (reset) {
+        index = escape_index = 0;
+        cursor_index = cli_prompt_size;
+        history_oldest = history_index = initial_history_index;
+        flag_escape_sequence = false;
+    }
+
+    if (reset && !automation_mode) {
         /* Getting terminal window size. */
         /* Saving cursor position. */
         cli_print("\x1B[s");
@@ -937,11 +947,9 @@ static uint32_t cli_get_command(
         cli_print("\x1B[u");
     }
 
-    while (1) {
+    for (unsigned int count = 0; count < 32; count++) {
         /* Get character from UART. */
-        do {
-            status = fwk_io_getch(fwk_io_stdin, &c);
-        } while (status == FWK_PENDING);
+        status = fwk_io_getch(fwk_io_stdin, &c);
 
         if (status != FWK_SUCCESS)
             return status;
@@ -949,7 +957,9 @@ static uint32_t cli_get_command(
         /* If we received a Ctrl+C press, go to debug mode. */
         if (c == '\x03') {
             *command_length = 0;
-            return cli_debug_output();
+            debug_output = true;
+            cli_print("\nNow showing debug console output; Ctrl+C returns.\n");
+            return FWK_SUCCESS;
         }
 
         /* If we received a Ctrl+d press, exit cli. */
@@ -967,6 +977,11 @@ static uint32_t cli_get_command(
 
         /* Dealing with escape sequences. */
         if (flag_escape_sequence == true) {
+            if (escape_index >= sizeof(escape) - 1) {
+                flag_escape_sequence = false;
+                escape_index = 0;
+                continue;
+            }
             escape[escape_index] = c;
             escape[escape_index + 1] = 0;
             escape_index = escape_index + 1;
@@ -1058,15 +1073,14 @@ static uint32_t cli_get_command(
 
                 /* Handling cursor position response sequence. */
                 if (c == 'R') {
-                    uint32_t i = 0;
-                    for (i = 0; escape[i] != '['; i++)
-                        ;
-                    i++;
-                    cli_terminal_height = strtoul(&escape[i], NULL, 0);
-                    for (; escape[i] != ';'; i++)
-                        ;
-                    i++;
-                    cli_terminal_width = strtoul(&escape[i], NULL, 0);
+                    char *separator = strchr(escape, ';');
+                    if (escape[0] == '[' && separator != NULL) {
+                        uint32_t width = strtoul(separator + 1, NULL, 10);
+                        if (width != 0) {
+                            cli_terminal_height = strtoul(escape + 1, NULL, 10);
+                            cli_terminal_width = width;
+                        }
+                    }
                 }
             }
             continue;
@@ -1107,6 +1121,7 @@ static uint32_t cli_get_command(
         buffer[index] = 0;
         cursor_index = (cursor_index + 1) % cli_terminal_width;
     }
+    return FWK_PENDING;
 }
 
 static uint32_t cli_backspace(uint32_t *cursor, uint32_t width)
@@ -1289,34 +1304,21 @@ static uint32_t cli_command_dispatch(char **args)
 
 static uint32_t cli_debug_output(void)
 {
-    uint32_t fifo_status;
-    char c = 0;
+    char c;
 
-    cli_printf(
-        0,
-        "\nNow showing debug console output, to return to the command line, "
-        "press Ctrl+C.\n");
-    while (1) {
-        /* Looking for Ctrl+C press. */
-        if (fwk_io_getch(fwk_io_stdin, &c) == FWK_SUCCESS) {
-            if (c == '\x03') {
-                cli_printf(
-                    0,
-                    "\nNow showing command line, to return to debug output, "
-                    "press Ctrl+C.\n");
-                return FWK_SUCCESS;
-            }
-        }
-
-        /* Read from print FIFO. */
-        fifo_status = fifo_get(&cli_print_fifo, &c);
-        if (fifo_status == FWK_SUCCESS) {
-            overflow = false;
-            fwk_io_putch(fwk_io_stdout, c);
-        } else
-            /* If no characters are available, let other stuff run. */
-            cli_platform_delay_ms(0);
+    /* Both input and output work are bounded so framework events can run. */
+    if (fwk_io_getch(fwk_io_stdin, &c) == FWK_SUCCESS && c == '\x03') {
+        debug_output = false;
+        cli_print("\nNow showing command line.\n");
+        return FWK_SUCCESS;
     }
+    for (unsigned int count = 0; count < 32; count++) {
+        if (fifo_get(&cli_print_fifo, &c) != FWK_SUCCESS)
+            break;
+        overflow = false;
+        fwk_io_putch(fwk_io_stdout, c);
+    }
+    return FWK_SUCCESS;
 }
 
 static void cli_error_handler(uint32_t status)
