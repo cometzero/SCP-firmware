@@ -27,3 +27,18 @@ list(APPEND MOCK_REPLACEMENTS fwk_core)
 include(${SCP_ROOT}/unit_test/module_common.cmake)
 
 target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC "BUILD_HAS_MOD_POWER_DOMAIN")
+
+# Exercise the real notification barrier with real framework IDs.
+add_executable(scmi_warm_reset_order_unit_test warm_reset_order_unit_test.c
+    ${SCP_ROOT}/framework/src/fwk_id.c)
+target_include_directories(scmi_warm_reset_order_unit_test PRIVATE
+    ${MODULE_INC} ${MODULE_UT_INC} ${FWK_INC_ROOT} ${OTHER_MODULE_INC})
+target_compile_definitions(scmi_warm_reset_order_unit_test PRIVATE
+    BUILD_HAS_SCMI_NOTIFICATIONS BUILD_HAS_NOTIFICATION
+    BUILD_HAS_MOD_POWER_DOMAIN FWK_LOG_LEVEL=5)
+target_compile_options(scmi_warm_reset_order_unit_test PRIVATE
+    -ffunction-sections -fdata-sections)
+target_link_options(scmi_warm_reset_order_unit_test PRIVATE -Wl,--gc-sections)
+add_test(NAME scmi_warm_reset_order_unit_test
+    COMMAND scmi_warm_reset_order_unit_test)
+set_tests_properties(scmi_warm_reset_order_unit_test PROPERTIES TIMEOUT 5)

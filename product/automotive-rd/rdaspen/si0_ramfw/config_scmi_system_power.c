@@ -10,8 +10,11 @@
 
 #include "si0_cfgd_timer.h"
 
+#include <internal/scmi_system_power.h>
+
 #include <mod_scmi_system_power.h>
 #include <mod_system_power.h>
+#include <mod_si0_platform.h>
 
 #include <fwk_id.h>
 #include <fwk_log.h>
@@ -28,17 +31,29 @@ const struct fwk_module_config config_scmi_system_power = {
             SI0_SI0_TIMER_ALARM_ELEMENT_IDX,
             SI0_CFGD_SCMI_NOTIFICATION_ALARM_IDX),
         .graceful_timeout = 1000000, /* us */
+        .policy_completion_source_id =
+            FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SI0_PLATFORM),
+        .shutdown_ready_id = FWK_ID_NOTIFICATION_INIT(
+            FWK_MODULE_IDX_SI0_PLATFORM,
+            MOD_SI0_PLATFORM_NOTIFICATION_IDX_SHUTDOWN_READY),
+        .shutdown_ready_source_id =
+            FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SI0_PLATFORM),
+        .warm_reset_ready_id = FWK_ID_NOTIFICATION_INIT(
+            FWK_MODULE_IDX_SI0_PLATFORM,
+            MOD_SI0_PLATFORM_NOTIFICATION_IDX_WARM_RESET_READY),
+        .warm_reset_ready_source_id =
+            FWK_ID_MODULE_INIT(FWK_MODULE_IDX_SI0_PLATFORM),
 #endif
     }),
 };
 
 int scmi_sys_power_state_set_policy(
     enum mod_scmi_sys_power_policy_status *policy_status,
-    uint32_t *state,
+    const uint32_t *state,
     fwk_id_t service_id,
     bool graceful)
 {
-    if (graceful) {
+    if (graceful && (*state != SCMI_SYSTEM_STATE_WARM_RESET)) {
         *policy_status = MOD_SCMI_SYS_POWER_SKIP_MESSAGE_HANDLER;
     } else {
         *policy_status = MOD_SCMI_SYS_POWER_EXECUTE_MESSAGE_HANDLER;

@@ -28,6 +28,8 @@
 
 static const uint32_t version_packed = FWK_BUILD_VERSION;
 static const uint32_t feature_flags;
+/* An AP-only reset keeps this SCP instance running. */
+static const uint32_t cold_reset_syndrome = 0;
 
 static const struct mod_sds_region_desc sds_regions[SDS_REGION_COUNT] = {
     [SI0_CFGD_MOD_SDS_REGION_IDX_SECURE] = {
@@ -88,6 +90,7 @@ static struct fwk_element sds_element_table[MOD_SDS_ELEMENT_COUNT] = {
         .name = "Reset Syndrome",
         .data = &((struct mod_sds_structure_desc){
             .id = SDS_RESET_SYNDROME_STRUCT_ID,
+            .payload = &cold_reset_syndrome,
             .size = SI0_CFGD_MOD_SDS_RESET_SYNDROME_SIZE,
             .region_id = SI0_CFGD_MOD_SDS_REGION_IDX_SECURE,
             .finalize = true,

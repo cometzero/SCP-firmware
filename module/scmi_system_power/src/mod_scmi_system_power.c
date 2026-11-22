@@ -22,6 +22,7 @@
 #include <fwk_module.h>
 #include <fwk_module_idx.h>
 #include <fwk_status.h>
+#include <fwk_notification.h>
 
 #include <stddef.h>
 
@@ -35,6 +36,13 @@ struct mod_scmi_sys_power_ctx {
     bool start_graceful_process;
     struct mod_timer_alarm_api *alarm_api;
 #ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    bool policy_response_pending;
+    fwk_id_t policy_service_id;
+    bool shutdown_notification_pending;
+    fwk_id_t shutdown_service_id;
+    bool warm_notification_pending;
+    fwk_id_t warm_service_id;
+    bool warm_forceful;
     unsigned int agent_count;
     fwk_id_t *system_power_notifications;
 #endif
@@ -162,6 +170,62 @@ static void scmi_sys_power_state_notify(fwk_id_t service_id,
             &return_values, sizeof(return_values));
     }
 }
+
+static bool warm_reset_barrier_enabled(void)
+{
+    fwk_optional_id_t id = scmi_sys_power_ctx.config->warm_reset_ready_id;
+    return fwk_optional_id_is_defined(id) && !fwk_id_is_equal(id, FWK_ID_NONE);
+}
+
+static bool policy_barrier_enabled(void)
+{
+    fwk_optional_id_t id = scmi_sys_power_ctx.config->policy_completion_source_id;
+    return fwk_optional_id_is_defined(id) && !fwk_id_is_equal(id, FWK_ID_NONE);
+}
+
+static bool shutdown_barrier_enabled(void)
+{
+    fwk_optional_id_t id = scmi_sys_power_ctx.config->shutdown_ready_id;
+    return fwk_optional_id_is_defined(id) && !fwk_id_is_equal(id, FWK_ID_NONE);
+}
+
+static int scmi_sys_power_prepare_shutdown(fwk_id_t service_id)
+{
+    struct fwk_event event = {
+        .id = FWK_ID_NOTIFICATION(FWK_MODULE_IDX_SCMI_SYSTEM_POWER,
+            MOD_SCMI_SYS_POWER_NOTIFICATION_PRE_SHUTDOWN),
+        .source_id = FWK_ID_MODULE(FWK_MODULE_IDX_SCMI_SYSTEM_POWER),
+    };
+    unsigned int count = 0;
+    int status;
+
+    if (scmi_sys_power_ctx.shutdown_notification_pending ||
+        scmi_sys_power_ctx.warm_notification_pending)
+        return FWK_E_BUSY;
+    status = fwk_notification_notify(&event, &count);
+    if (status != FWK_SUCCESS)
+        return status;
+    if (count == 0)
+        return FWK_E_STATE;
+    scmi_sys_power_ctx.shutdown_notification_pending = true;
+    scmi_sys_power_ctx.shutdown_service_id = service_id;
+    return FWK_SUCCESS;
+}
+
+static void scmi_sys_power_notify_or_defer(
+    fwk_id_t service_id, uint32_t state, bool forceful)
+{
+    if (state == SCMI_SYSTEM_STATE_WARM_RESET &&
+        warm_reset_barrier_enabled()) {
+        scmi_sys_power_ctx.warm_notification_pending = true;
+        scmi_sys_power_ctx.warm_service_id = service_id;
+        scmi_sys_power_ctx.warm_forceful = forceful;
+    } else {
+        scmi_sys_power_state_notify(
+            service_id, state, forceful);
+    }
+}
+
 #endif
 
 static void graceful_timer_callback(uintptr_t mod_scmi_system_state)
@@ -378,6 +442,9 @@ static int scmi_sys_power_state_set_handler(fwk_id_t service_id,
 {
     int status = FWK_SUCCESS;
     int respond_status;
+#ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    bool defer_response = false;
+#endif
     const struct scmi_sys_power_state_set_a2p *parameters;
     struct scmi_sys_power_state_set_p2a return_values = {
         .status = (int32_t)SCMI_GENERIC_ERROR,
@@ -402,6 +469,16 @@ static int scmi_sys_power_state_set_handler(fwk_id_t service_id,
         goto exit;
     }
 
+#ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    /* Keep the accepted AP-OFF transaction intact until its completion. */
+    if (scmi_sys_power_ctx.policy_response_pending ||
+        scmi_sys_power_ctx.shutdown_notification_pending ||
+        scmi_sys_power_ctx.warm_notification_pending) {
+        return_values.status = (int32_t)SCMI_BUSY;
+        goto exit;
+    }
+#endif
+
     /*
      * Note that the mod_scmi_system_state value may be changed by the policy
      * handler.
@@ -419,6 +496,14 @@ static int scmi_sys_power_state_set_handler(fwk_id_t service_id,
 
     if (policy_status == MOD_SCMI_SYS_POWER_SKIP_MESSAGE_HANDLER) {
 #ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+        if (mod_scmi_system_state == SCMI_SYSTEM_STATE_SHUTDOWN &&
+            shutdown_barrier_enabled()) {
+            status = scmi_sys_power_prepare_shutdown(service_id);
+            return_values.status = status == FWK_SUCCESS ? SCMI_SUCCESS :
+                                                           SCMI_GENERIC_ERROR;
+            defer_response = status == FWK_SUCCESS && policy_barrier_enabled();
+            goto exit;
+        }
         scmi_sys_power_state_notify(service_id, mod_scmi_system_state, false);
 #endif
         if (mod_scmi_system_state != SCMI_SYSTEM_STATE_SHUTDOWN) {
@@ -479,15 +564,25 @@ static int scmi_sys_power_state_set_handler(fwk_id_t service_id,
          */
         if (((parameters->flags & STATE_SET_FLAGS_GRACEFUL_REQUEST) == 0U) ||
             (mod_scmi_system_state != SCMI_SYSTEM_STATE_SHUTDOWN)) {
-            scmi_sys_power_state_notify(
-                service_id,
-                mod_scmi_system_state,
-                (parameters->flags & STATE_SET_FLAGS_GRACEFUL_REQUEST) != 0);
+            bool forceful =
+                (parameters->flags & STATE_SET_FLAGS_GRACEFUL_REQUEST) != 0;
+
+            scmi_sys_power_notify_or_defer(
+                service_id, mod_scmi_system_state, forceful);
+            defer_response = mod_scmi_system_state == SCMI_SYSTEM_STATE_WARM_RESET &&
+                warm_reset_barrier_enabled() && policy_barrier_enabled();
         }
     }
 #endif
 
 exit:
+#ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    if (defer_response) {
+        scmi_sys_power_ctx.policy_response_pending = true;
+        scmi_sys_power_ctx.policy_service_id = service_id;
+        return FWK_SUCCESS;
+    }
+#endif
     respond_status = scmi_sys_power_ctx.scmi_api->respond(
         service_id,
         &return_values,
@@ -629,7 +724,7 @@ exit:
  */
 FWK_WEAK int scmi_sys_power_state_set_policy(
     enum mod_scmi_sys_power_policy_status *policy_status,
-    uint32_t *state,
+    const uint32_t *state,
     fwk_id_t service_id,
     bool graceful)
 {
@@ -788,9 +883,99 @@ static int scmi_sys_power_bind(fwk_id_t id, unsigned int round)
     return FWK_SUCCESS;
 }
 
+#ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+static int scmi_sys_power_start(fwk_id_t id)
+{
+    int status;
+
+    if (warm_reset_barrier_enabled()) {
+        status = fwk_notification_subscribe(
+            scmi_sys_power_ctx.config->warm_reset_ready_id,
+            scmi_sys_power_ctx.config->warm_reset_ready_source_id, id);
+        if (status != FWK_SUCCESS)
+            return status;
+    }
+    if (shutdown_barrier_enabled())
+        return fwk_notification_subscribe(
+            scmi_sys_power_ctx.config->shutdown_ready_id,
+            scmi_sys_power_ctx.config->shutdown_ready_source_id, id);
+    return FWK_SUCCESS;
+}
+
+static int scmi_sys_power_process_notification(
+    const struct fwk_event *event, struct fwk_event *response)
+{
+    /* Actual OFF cannot release RSE ahead of the AP policy response. */
+    if (scmi_sys_power_ctx.policy_response_pending)
+        return FWK_E_STATE;
+    if (shutdown_barrier_enabled() && fwk_id_is_equal(
+            event->id, scmi_sys_power_ctx.config->shutdown_ready_id)) {
+        if (!fwk_id_is_equal(event->source_id,
+                scmi_sys_power_ctx.config->shutdown_ready_source_id))
+            return FWK_E_PARAM;
+        if (scmi_sys_power_ctx.shutdown_notification_pending) {
+            scmi_sys_power_ctx.shutdown_notification_pending = false;
+            scmi_sys_power_state_notify(scmi_sys_power_ctx.shutdown_service_id,
+                                       SCMI_SYSTEM_STATE_SHUTDOWN, false);
+        }
+        return FWK_SUCCESS;
+    }
+    if (!fwk_id_is_equal(
+            event->id, scmi_sys_power_ctx.config->warm_reset_ready_id) ||
+        !fwk_id_is_equal(
+            event->source_id,
+            scmi_sys_power_ctx.config->warm_reset_ready_source_id))
+        return FWK_E_PARAM;
+
+    if (scmi_sys_power_ctx.warm_notification_pending) {
+        scmi_sys_power_ctx.warm_notification_pending = false;
+        scmi_sys_power_state_notify(
+            scmi_sys_power_ctx.warm_service_id, SCMI_SYSTEM_STATE_WARM_RESET,
+            scmi_sys_power_ctx.warm_forceful);
+    }
+    return FWK_SUCCESS;
+}
+#endif
+
+#ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+static int scmi_sys_power_complete_policy(int policy_status)
+{
+    int status;
+    int32_t result = policy_status == FWK_SUCCESS ? SCMI_SUCCESS : SCMI_GENERIC_ERROR;
+
+    if (!scmi_sys_power_ctx.policy_response_pending)
+        return FWK_E_STATE;
+    status = scmi_sys_power_ctx.scmi_api->respond(
+        scmi_sys_power_ctx.policy_service_id, &result, sizeof(result));
+    if (policy_status != FWK_SUCCESS || status != FWK_SUCCESS) {
+        scmi_sys_power_ctx.warm_notification_pending = false;
+        scmi_sys_power_ctx.shutdown_notification_pending = false;
+    }
+    if (status == FWK_SUCCESS)
+        scmi_sys_power_ctx.policy_response_pending = false;
+    return status;
+}
+
+static const struct mod_scmi_sys_power_policy_api policy_api = {
+    .complete = scmi_sys_power_complete_policy,
+};
+#endif
+
 static int scmi_sys_power_process_bind_request(fwk_id_t source_id,
     fwk_id_t _target_id, fwk_id_t api_id, const void **api)
 {
+#ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    if (fwk_id_get_api_idx(api_id) == MOD_SCMI_SYS_POWER_API_IDX_POLICY) {
+        if (!policy_barrier_enabled() ||
+            !fwk_id_is_equal(source_id,
+                scmi_sys_power_ctx.config->policy_completion_source_id))
+            return FWK_E_ACCESS;
+        *api = &policy_api;
+        return FWK_SUCCESS;
+    }
+#endif
+    if (fwk_id_get_api_idx(api_id) != MOD_SCMI_SYS_POWER_API_IDX_PROTOCOL)
+        return FWK_E_PARAM;
     if (!fwk_id_is_equal(source_id, FWK_ID_MODULE(FWK_MODULE_IDX_SCMI))) {
         return FWK_E_ACCESS;
     }
@@ -801,9 +986,14 @@ static int scmi_sys_power_process_bind_request(fwk_id_t source_id,
 }
 
 const struct fwk_module module_scmi_system_power = {
-    .api_count = 1,
+    .api_count = MOD_SCMI_SYS_POWER_API_COUNT,
     .type = FWK_MODULE_TYPE_PROTOCOL,
     .init = scmi_sys_power_init,
     .bind = scmi_sys_power_bind,
+#ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    .notification_count = MOD_SCMI_SYS_POWER_NOTIFICATION_COUNT,
+    .start = scmi_sys_power_start,
+    .process_notification = scmi_sys_power_process_notification,
+#endif
     .process_bind_request = scmi_sys_power_process_bind_request,
 };

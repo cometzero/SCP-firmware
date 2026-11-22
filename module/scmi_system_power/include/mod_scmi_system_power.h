@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2015-2024, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2015-2025, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -36,8 +36,26 @@ enum mod_scmi_system_view {
 };
 
 /*!
- * \brief SCMI System Power Management Protocol configuration data.
+ * \brief Internal platform shutdown notifications.
  */
+enum mod_scmi_sys_power_notification_idx {
+    MOD_SCMI_SYS_POWER_NOTIFICATION_PRE_SHUTDOWN,
+    MOD_SCMI_SYS_POWER_NOTIFICATION_COUNT,
+};
+
+/*! Interfaces exposed by SCMI System Power Management. */
+enum mod_scmi_sys_power_api_idx {
+    MOD_SCMI_SYS_POWER_API_IDX_PROTOCOL,
+    MOD_SCMI_SYS_POWER_API_IDX_POLICY,
+    MOD_SCMI_SYS_POWER_API_COUNT,
+};
+
+struct mod_scmi_sys_power_policy_api {
+    /*! Complete the pending AP reply; returns the actual transport result. */
+    int (*complete)(int policy_status);
+};
+
+/*! SCMI System Power Management Protocol configuration data. */
 struct mod_scmi_system_power_config {
     /*! System view */
     enum mod_scmi_system_view system_view;
@@ -73,6 +91,20 @@ struct mod_scmi_system_power_config {
      * Timeout period to wait for graceful response (microseconds)
      */
     uint32_t graceful_timeout;
+
+    /*! Optional platform notification emitted after AP cores are quiescent.
+     * Warm-reset SCMI notifications are deferred until this event, because
+     * their recipient may replace the firmware still executing on those cores.
+     */
+    fwk_optional_id_t warm_reset_ready_id;
+    fwk_id_t warm_reset_ready_source_id;
+
+    /*! Optional AP-OFF completion barrier before graceful shutdown notify. */
+    fwk_optional_id_t shutdown_ready_id;
+    fwk_id_t shutdown_ready_source_id;
+
+    /*! Optional policy-installation barrier before replying to the AP. */
+    fwk_optional_id_t policy_completion_source_id;
 };
 
 /*!
@@ -135,7 +167,7 @@ enum mod_scmi_sys_power_policy_status {
  */
 int scmi_sys_power_state_set_policy(
     enum mod_scmi_sys_power_policy_status *policy_status,
-    uint32_t *state,
+    const uint32_t *state,
     fwk_id_t service_id,
     bool graceful);
 

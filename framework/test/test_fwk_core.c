@@ -526,8 +526,63 @@ static void test___fwk_put_notification(void)
     assert(result_event->is_notification == true);
 }
 
+/* A platform progress check must let ISR work reach the normal queue. */
+static unsigned int poll_count, heartbeat_at_poll;
+static bool immediate_poll;
+
+static int cooperative_poll_event(const struct fwk_event *event,
+                                  struct fwk_event *response)
+{
+    if (fwk_id_get_event_idx(event->id) == 0) {
+        poll_count++;
+        if (immediate_poll && poll_count < 3) {
+            struct fwk_event next = *event;
+            assert(fwk_put_event(&next) == FWK_SUCCESS);
+        }
+    } else {
+        heartbeat_at_poll = poll_count;
+    }
+    return FWK_SUCCESS;
+}
+
+static void test_cooperative_poll_allows_isr_progress(void)
+{
+    struct fwk_event poll = {
+        .id = FWK_ID_EVENT(2, 0), .target_id = FWK_ID_MODULE(2),
+        .source_id = FWK_ID_MODULE(2),
+    };
+    struct fwk_event heartbeat = {
+        .id = FWK_ID_EVENT(2, 1), .target_id = FWK_ID_MODULE(2),
+        .source_id = FWK_ID_MODULE(2),
+    };
+
+    assert(__fwk_init(4) == FWK_SUCCESS);
+    fake_module_desc.process_event = cooperative_poll_event;
+    for (unsigned int mode = 0; mode < 2; mode++) {
+        immediate_poll = mode == 0;
+        poll_count = heartbeat_at_poll = 0;
+        interrupt_get_current_return_val = false;
+        assert(fwk_put_event(&poll) == FWK_SUCCESS);
+        interrupt_get_current_return_val = true;
+        assert(fwk_put_event(&heartbeat) == FWK_SUCCESS);
+        interrupt_get_current_return_val = false;
+        fwk_process_event_queue();
+        /* Self-requeue starves ISR until all three polls finish. */
+        assert(heartbeat_at_poll == (immediate_poll ? 3 : 1));
+        if (!immediate_poll) {
+            /* A later one-shot alarm can safely enqueue the next poll. */
+            interrupt_get_current_return_val = true;
+            assert(fwk_put_event(&poll) == FWK_SUCCESS);
+            interrupt_get_current_return_val = false;
+            fwk_process_event_queue();
+            assert(poll_count == 2 && heartbeat_at_poll == 1);
+        }
+    }
+}
+
 static const struct fwk_test_case_desc test_case_table[] = {
     FWK_TEST_CASE(test___fwk_init),
+    FWK_TEST_CASE(test_cooperative_poll_allows_isr_progress),
     FWK_TEST_CASE(test___fwk_run_main_loop),
     FWK_TEST_CASE(test_fwk_put_event),
     FWK_TEST_CASE(test_fwk_put_event_light),
