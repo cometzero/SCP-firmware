@@ -614,6 +614,88 @@ static int mhu3_fake_init(void)
     return 0;
 }
 
+static struct mhu3_mbx_reg *demux_mbx;
+static struct mhu3_mbx_mdbcw_reg *demux_window;
+static uint32_t demux_calls;
+static const unsigned int demux_flags[] = { 0, 1, 3 };
+
+static int demux_signal(fwk_id_t id)
+{
+    unsigned int service = fwk_id_get_element_idx(id);
+    uint32_t bit = 1U << demux_flags[service];
+    uint32_t *raw = (uint32_t *)&demux_window->MDBCW_ST;
+    uint32_t *masked = (uint32_t *)&demux_window->MDBCW_ST_MSK;
+    uint32_t *aggregate = (uint32_t *)&demux_mbx->MBX_DBCH_INT_ST[0];
+
+    TEST_ASSERT_EQUAL_HEX32(bit, demux_window->MDBCW_CLR);
+    TEST_ASSERT_BITS_HIGH(bit, *masked);
+    TEST_ASSERT_BITS_LOW(1U << service, demux_calls);
+    demux_calls |= 1U << service;
+    /* Model the W1C side effect before the next logical service is scanned. */
+    *raw &= ~bit;
+    *masked &= ~bit;
+    *aggregate = *masked != 0;
+    demux_window->MDBCW_CLR = 0x80000000;
+    return FWK_SUCCESS;
+}
+
+void test_mhu3_shared_channel_flag_demux(void)
+{
+    struct mod_mhu3_ctx saved = mhu3_ctx;
+    struct mod_mhu3_channel_config channels[] = {
+        MOD_MHU3_INIT_DBCH(0, 0, 0, 0),
+        MOD_MHU3_INIT_DBCH(0, 1, 0, 1),
+        MOD_MHU3_INIT_DBCH(0, 3, 0, 3),
+    };
+    const struct mod_transport_driver_input_api transport = {
+        .signal_message = demux_signal,
+    };
+    struct mhu3_channel_ctx services[3] = { 0 };
+    struct mod_mhu3_device_config config = { .irq = 42, .channels = channels };
+    struct mhu3_device_ctx device = {
+        .config = &config, .channel_ctx_table = services, .channels_count = 3,
+    };
+    const struct {
+        uint32_t raw, masked, calls, remaining;
+    } cases[] = {
+        { 8, 8, 4, 0 },       /* Warm flag must not notify SCMI services. */
+        { 3, 3, 3, 0 },       /* Two valid messages share the same DBCH. */
+        { 11, 11, 7, 0 },     /* All three services pending together. */
+        { 9, 8, 4, 1 },       /* A masked flag is retained, not delivered. */
+        { 16, 16, 0, 16 },    /* Unconfigured flag is not acknowledged. */
+        { 0, 0, 0, 0 },       /* No interrupt pending. */
+    };
+    unsigned int irq = config.irq;
+    uint8_t *registers = calloc(1, MHU3_MBX_MDBCW_PAGE_OFFSET +
+                                  sizeof(*demux_window));
+    TEST_ASSERT_NOT_NULL(registers);
+    demux_mbx = (struct mhu3_mbx_reg *)registers;
+    demux_window = (struct mhu3_mbx_mdbcw_reg *)(registers +
+                                                MHU3_MBX_MDBCW_PAGE_OFFSET);
+    config.in = (uintptr_t)registers;
+    for (unsigned int i = 0; i < 3; i++) {
+        services[i].transport_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_TRANSPORT, i);
+        services[i].transport_id_bound = true;
+        services[i].transport_api = &transport;
+    }
+    mhu3_ctx.device_ctx_table = &device;
+    mhu3_ctx.device_count = 1;
+    for (unsigned int i = 0; i < FWK_ARRAY_SIZE(cases); i++) {
+        *(uint32_t *)&demux_window->MDBCW_ST = cases[i].raw;
+        *(uint32_t *)&demux_window->MDBCW_ST_MSK = cases[i].masked;
+        *(uint32_t *)&demux_mbx->MBX_DBCH_INT_ST[0] = cases[i].masked != 0;
+        demux_window->MDBCW_CLR = 0x80000000;
+        demux_calls = 0;
+        fwk_interrupt_get_current_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+        fwk_interrupt_get_current_ReturnThruPtr_interrupt(&irq);
+        mhu3_isr();
+        TEST_ASSERT_EQUAL_HEX32(cases[i].calls, demux_calls);
+        TEST_ASSERT_EQUAL_HEX32(cases[i].remaining, demux_window->MDBCW_ST);
+    }
+    mhu3_ctx = saved;
+    free(registers);
+}
+
 int mhu3_test_main(void)
 {
     int status;
@@ -624,6 +706,7 @@ int mhu3_test_main(void)
     }
 
     UNITY_BEGIN();
+    RUN_TEST(test_mhu3_shared_channel_flag_demux);
     RUN_TEST(test_mhu3_raise_interrupt_wrong_channel_type);
     RUN_TEST(test_mhu3_raise_interrupt_valid_case);
     RUN_TEST(test_is_channel_free_busy_case);

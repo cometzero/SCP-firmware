@@ -144,10 +144,10 @@ static void mhu3_isr(void)
             if (((1u << channel->dbch.mbx_channel) &
                  mbx_reg->MBX_DBCH_INT_ST[0]) != 0u) {
                 /* Check if the corresponding flag is set */
-                if ((mdbcw_reg[channel->dbch.mbx_channel].MDBCW_ST &
+                if ((mdbcw_reg[channel->dbch.mbx_channel].MDBCW_ST_MSK &
                      (1UL << channel->dbch.mbx_flag_pos)) != 0u) {
                     /* Clear Doorbell flag */
-                    mdbcw_reg[channel->dbch.mbx_channel].MDBCW_CLR |=
+                    mdbcw_reg[channel->dbch.mbx_channel].MDBCW_CLR =
                         (1UL << channel->dbch.mbx_flag_pos);
                     if (channel_ctx->transport_id_bound) {
                         channel_ctx->transport_api->signal_message(
