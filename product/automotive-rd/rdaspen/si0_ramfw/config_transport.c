@@ -190,6 +190,50 @@ static const struct fwk_element element_table[]  = {
     [SI0_CFGD_MOD_TRANSPORT_EIDX_PFDI_MONITOR_SI_CLUSTER1_CORE_2] = TRANSPORT_PFDI_MONITOR_SI_CL1(2),
     [SI0_CFGD_MOD_TRANSPORT_EIDX_PFDI_MONITOR_SI_CLUSTER1_CORE_3] = TRANSPORT_PFDI_MONITOR_SI_CL1(3),
 #endif /* RD_ASPEN_VARIANT_CFG1 */
+    [SI0_CFGD_MOD_TRANSPORT_IDX_OSPM_A2P] = {
+        .name = "OSPM_A2P",
+        .data = &((
+            struct mod_transport_channel_config) {
+                .transport_type = MOD_TRANSPORT_CHANNEL_TRANSPORT_TYPE_OUT_BAND,
+                .policies = MOD_TRANSPORT_POLICY_INIT_MAILBOX,
+                .channel_type = MOD_TRANSPORT_CHANNEL_TYPE_COMPLETER,
+                .out_band_mailbox_address =
+                    (uintptr_t) SI0_AP_SCMI_PAYLOAD_NS_A2P_BASE,
+                .out_band_mailbox_size = SI0_SCMI_PAYLOAD_SIZE,
+                .driver_id =
+                    FWK_ID_SUB_ELEMENT_INIT(
+                        FWK_MODULE_IDX_MHU3,
+                        SI0_CFGD_MOD_MHU3_EIDX_SI0_AP_NS,
+                        1),
+                .driver_api_id =
+                    FWK_ID_API_INIT(
+                        FWK_MODULE_IDX_MHU3,
+                        MOD_MHU3_API_IDX_TRANSPORT_DRIVER),
+        }),
+    },
+#ifdef BUILD_HAS_SCMI_NOTIFICATIONS
+    [SI0_CFGD_MOD_TRANSPORT_IDX_OSPM_P2A] = {
+        .name = "OSPM_P2A",
+        .data = &((
+            struct mod_transport_channel_config) {
+                .transport_type = MOD_TRANSPORT_CHANNEL_TRANSPORT_TYPE_OUT_BAND,
+                .policies = MOD_TRANSPORT_POLICY_INIT_MAILBOX,
+                .channel_type = MOD_TRANSPORT_CHANNEL_TYPE_REQUESTER,
+                .out_band_mailbox_address =
+                    (uintptr_t) SI0_AP_SCMI_PAYLOAD_NS_P2A_BASE,
+                .out_band_mailbox_size = SI0_SCMI_PAYLOAD_SIZE,
+                .driver_id =
+                    FWK_ID_SUB_ELEMENT_INIT(
+                        FWK_MODULE_IDX_MHU3,
+                        SI0_CFGD_MOD_MHU3_EIDX_SI0_AP_NS,
+                        2),
+                .driver_api_id =
+                    FWK_ID_API_INIT(
+                        FWK_MODULE_IDX_MHU3,
+                        MOD_MHU3_API_IDX_TRANSPORT_DRIVER),
+        }),
+    },
+#endif
     [SI0_CFGD_MOD_TRANSPORT_EIDX_COUNT] = { 0 },
 };
 
