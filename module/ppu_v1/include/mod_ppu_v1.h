@@ -254,6 +254,8 @@ struct ppu_v1_policy_status {
 struct ppu_v1_policy_status_api {
     /*! SUCCESS means static OFF is installed, not that the core is OFF. */
     int (*get)(fwk_id_t pd_id, struct ppu_v1_policy_status *status);
+    /*! Report completed late core OFF transitions before a new system request. */
+    int (*reconcile_core_off)(void);
 };
 
 /*! PPU_V1 module ISR API. */

@@ -95,6 +95,13 @@ int main(void)
     assert(poll(9999) == FWK_SUCCESS && reports == 0);
     assert(poll(10000) == FWK_E_TIMEOUT && reports == 0);
     assert(!pd[0].off_pending && regs[0].PWSR == PPU_V1_MODE_ON);
+    assert(reconcile_core_off() == FWK_SUCCESS && reports == 0);
+    state(0, PPU_V1_PWSR_PWR_DYN_STATUS | PPU_V1_MODE_OFF);
+    assert(reconcile_core_off() == FWK_SUCCESS && reports == 0);
+    state(0, PPU_V1_MODE_OFF);
+    assert(reconcile_core_off() == FWK_SUCCESS && reports == 1);
+    assert(reconcile_core_off() == FWK_SUCCESS && reports == 1);
+    assert(!pd[0].off_report_overdue && pd[0].off_status == FWK_SUCCESS);
     setup();
     assert(request_core_off(&pd[0]) == FWK_SUCCESS);
     assert(request_core_off(&pd[1]) == FWK_SUCCESS && alarms == 1);

@@ -68,6 +68,7 @@ struct ppu_v1_pd_ctx {
     struct mod_timer_alarm_api *alarm_api;
 
     bool off_pending;
+    bool off_report_overdue;
     int off_status;
     uint64_t off_started;
     uint64_t off_deadline_ticks;
@@ -426,6 +427,7 @@ static bool core_is_off(struct ppu_v1_pd_ctx *pd)
 static int complete_core_off(struct ppu_v1_pd_ctx *pd)
 {
     pd->off_pending = false;
+    pd->off_report_overdue = false;
     pd->off_status = FWK_SUCCESS;
     ppu_v1_lock_off_disable(&pd->ppu);
     ppu_v1_off_unlock(&pd->ppu);
@@ -443,6 +445,30 @@ static void core_off_alarm(uintptr_t unused)
     int status = fwk_put_event(&event);
     if (status != FWK_SUCCESS)
         FWK_LOG_ERR("[PPU_V1] Failed to queue core OFF check: %d", status);
+}
+
+static int reconcile_core_off(void)
+{
+    for (size_t i = 0; i < ppu_v1_ctx.pd_ctx_table_size; i++) {
+        struct ppu_v1_pd_ctx *pd = &ppu_v1_ctx.pd_ctx_table[i];
+        if (!pd->off_report_overdue)
+            continue;
+
+        /* A core can reach WFI after its original OFF request timed out. */
+        if ((pd->ppu.ppu_reg->PWPR &
+                (PPU_V1_PWPR_POLICY | PPU_V1_PWPR_DYNAMIC_EN)) ||
+            !core_is_off(pd))
+            continue;
+
+        int status = complete_core_off(pd);
+        if (status != FWK_SUCCESS) {
+            /* The power-domain module still needs the transition report. */
+            pd->off_report_overdue = true;
+            pd->off_status = FWK_E_TIMEOUT;
+            return status;
+        }
+    }
+    return FWK_SUCCESS;
 }
 
 static int schedule_core_off_check(void)
@@ -510,6 +536,7 @@ static int ppu_v1_process_event(
         } else if (now - pd->off_started >= pd->off_deadline_ticks) {
             pd->off_pending = false;
             pd->off_status = FWK_E_TIMEOUT;
+            pd->off_report_overdue = true;
             FWK_LOG_ERR("[PPU_V1] Core %u OFF timed out", (unsigned int)i);
             FWK_LOG_ERR(
                 "[PPU_V1] PWPR=%x PWSR=%x DISR=%x ISR=%x",
@@ -543,6 +570,8 @@ static int ppu_v1_core_pd_set_state(fwk_id_t core_pd_id, unsigned int state)
 
     if (pd_ctx->off_pending && state != MOD_PD_STATE_OFF)
         return FWK_E_BUSY;
+    if (!pd_ctx->off_pending)
+        pd_ctx->off_report_overdue = false;
 
     switch (state) {
     case MOD_PD_STATE_OFF:
@@ -1104,6 +1133,9 @@ static int ppu_policy_status_get(
 
 static const struct ppu_v1_policy_status_api policy_status_api = {
     .get = ppu_policy_status_get,
+#if defined(BUILD_HAS_MOD_POWER_DOMAIN) && defined(BUILD_HAS_MOD_TIMER)
+    .reconcile_core_off = reconcile_core_off,
+#endif
 };
 
 static const struct ppu_v1_isr_api isr_api = {
