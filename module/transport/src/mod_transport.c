@@ -834,27 +834,32 @@ static int transport_mailbox_init(struct transport_channel_ctx *channel_ctx)
     if ((channel_ctx->config->policies & MOD_TRANSPORT_POLICY_INIT_MAILBOX) !=
         (uint32_t)0) {
         unsigned int notifications_sent;
-
-        /* Only the completer channel should initialize the shared mailbox */
-        if (channel_ctx->config->channel_type ==
-            MOD_TRANSPORT_CHANNEL_TYPE_COMPLETER) {
-            /* Initialize mailbox such that the requester has ownership */
-            *((struct mod_transport_buffer *)
-                  channel_ctx->config->out_band_mailbox_address) =
-                (struct mod_transport_buffer){
-                    .status = (1U << MOD_TRANSPORT_MAILBOX_STATUS_FREE_POS)
-                };
-        }
-        /* Notify that this mailbox is initialized */
-        struct fwk_event transport_channel_initialized_notification = {
+        struct mod_transport_buffer *mailbox = NULL;
+        struct fwk_event notification = {
             .id = mod_transport_notification_id_initialized,
             .source_id = channel_ctx->id,
         };
 
-        channel_ctx->out_band_mailbox_ready = true;
+        if (channel_ctx->config->channel_type ==
+            MOD_TRANSPORT_CHANNEL_TYPE_COMPLETER) {
+            mailbox = (struct mod_transport_buffer *)
+                          channel_ctx->config->out_band_mailbox_address;
+            *mailbox = (struct mod_transport_buffer){ 0 };
+        }
 
-        status = fwk_notification_notify(
-            &transport_channel_initialized_notification, &notifications_sent);
+        channel_ctx->out_band_mailbox_ready = true;
+        status = fwk_notification_notify(&notification, &notifications_sent);
+        if (status != FWK_SUCCESS) {
+            channel_ctx->out_band_mailbox_ready = false;
+        } else if (mailbox != NULL) {
+            /*
+             * Once FREE is visible, a requester may immediately ring the
+             * doorbell and overwrite the header. Accept its interrupt before
+             * transferring ownership and finish all header writes first.
+             */
+            __sync_synchronize();
+            mailbox->status = MOD_TRANSPORT_MAILBOX_STATUS_FREE_MASK;
+        }
     }
     return status;
 }

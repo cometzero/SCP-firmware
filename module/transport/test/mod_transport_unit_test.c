@@ -15,6 +15,7 @@
 
 #    include <Mockfwk_id.h>
 #    include <Mockfwk_module.h>
+#    include <Mockfwk_notification.h>
 #endif
 
 #include <internal/transport.h>
@@ -644,6 +645,44 @@ void test_transport_transmit_valid_param_ob(void)
     }
 }
 
+#ifndef TEST_ON_TARGET
+static struct mod_transport_buffer init_mailbox;
+static int notify_result;
+
+static int check_mailbox_ownership(
+    struct fwk_event *event, unsigned int *count, int call)
+{
+    TEST_ASSERT_EQUAL_UINT32(0, init_mailbox.status);
+    TEST_ASSERT_EQUAL_UINT32(0, init_mailbox.length);
+    *count = 0;
+    return notify_result;
+}
+
+static void test_transport_publish_completer_mailbox(void)
+{
+    struct mod_transport_channel_config config = {
+        .channel_type = MOD_TRANSPORT_CHANNEL_TYPE_COMPLETER,
+        .policies = MOD_TRANSPORT_POLICY_INIT_MAILBOX,
+        .out_band_mailbox_address = (uintptr_t)&init_mailbox,
+    };
+    struct transport_channel_ctx channel = { .config = &config };
+
+    fwk_notification_notify_Stub(check_mailbox_ownership);
+    init_mailbox.status = MOD_TRANSPORT_MAILBOX_STATUS_FREE_MASK;
+    init_mailbox.length = 16;
+    notify_result = FWK_E_NOMEM;
+    TEST_ASSERT_EQUAL(FWK_E_NOMEM, transport_mailbox_init(&channel));
+    TEST_ASSERT_FALSE(channel.out_band_mailbox_ready);
+    TEST_ASSERT_EQUAL_UINT32(0, init_mailbox.status);
+
+    notify_result = FWK_SUCCESS;
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, transport_mailbox_init(&channel));
+    TEST_ASSERT_TRUE(channel.out_band_mailbox_ready);
+    TEST_ASSERT_EQUAL_UINT32(
+        MOD_TRANSPORT_MAILBOX_STATUS_FREE_MASK, init_mailbox.status);
+}
+#endif
+
 int scmi_test_main(void)
 {
     UNITY_BEGIN();
@@ -673,6 +712,10 @@ int scmi_test_main(void)
     RUN_TEST(test_transport_transmit_invalid_param_null_payload_ob);
     RUN_TEST(test_transport_transmit_valid_param_ib);
     RUN_TEST(test_transport_transmit_valid_param_ob);
+
+#ifndef TEST_ON_TARGET
+    RUN_TEST(test_transport_publish_completer_mailbox);
+#endif
 
     return UNITY_END();
 }
