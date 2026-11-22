@@ -6,6 +6,7 @@
  */
 
 #include "unity.h"
+#include <string.h>
 
 #include <Mockfwk_id.h>
 #include <Mockfwk_module.h>
@@ -187,11 +188,86 @@ void pfdi_monitor_state_machine(void)
     }
 }
 
+static bool id_equal(fwk_id_t left, fwk_id_t right, int calls)
+{
+    return memcmp(&left, &right, sizeof(left)) == 0;
+}
+
+static void notify_power(struct fwk_event *event, unsigned int state)
+{
+    struct mod_pd_power_state_transition_notification_params *params =
+        (void *)event->params;
+    event->id = pd_transition_notification_id;
+    params->state = state;
+    TEST_ASSERT_EQUAL(FWK_SUCCESS,
+        pfdi_monitor_process_notificiation(event, NULL));
+}
+
+void pfdi_warm_reset_lifecycle(void)
+{
+    struct mod_pfdi_monitor_core_config config =
+        *(const struct mod_pfdi_monitor_core_config *)element_table[0].data;
+    struct pfdi_monitor_core_context core = {
+        .alarm_api = &alarm_api, .core_cfg = &config,
+        .core_state = PFDI_MONITOR_STATE_WAIT_FOR_ONL,
+    };
+    struct fwk_event event = {
+        .target_id = FWK_ID_ELEMENT(FWK_MODULE_IDX_PFDI_MONITOR, 0),
+    };
+    ctx.core_ctx_table = &core;
+    ctx.core_count = 1;
+    config.reset_on_warm_reset = true;
+    fwk_id_is_type_IgnoreAndReturn(false);
+    fwk_id_get_element_idx_IgnoreAndReturn(0);
+    fwk_id_is_equal_Stub(id_equal);
+    fwk_module_get_element_name_IgnoreAndReturn("Test");
+
+    /* Normal CPU_OFF/CPU_ON does not rerun the BL31 cold-entry OoR test. */
+    notify_power(&event, MOD_PD_STATE_OFF);
+    notify_power(&event, MOD_PD_STATE_ON);
+    TEST_ASSERT_EQUAL(PFDI_MONITOR_STATE_WAIT_FOR_ONL, core.core_state);
+
+    for (unsigned int cycle = 0; cycle < 2; cycle++) {
+        /* An unsolicited OoR remains an error. */
+        memset(event.params, 0, sizeof(event.params));
+        fwk_id_get_event_idx_IgnoreAndReturn(PFDI_MONITOR_EVENT_IDX_OOR_STATUS);
+        TEST_ASSERT_EQUAL(FWK_E_ACCESS, pfdi_monitor_process_event(&event, NULL));
+        event.id = pd_pre_warm_reset_notification_id;
+        TEST_ASSERT_EQUAL(FWK_SUCCESS,
+            pfdi_monitor_process_notificiation(&event, NULL));
+        TEST_ASSERT_EQUAL(PFDI_MONITOR_STATE_WAIT_FOR_ONL, core.core_state);
+        TEST_ASSERT_TRUE(core.reset_pending);
+        /* Heartbeats remain valid until the actual power transition. */
+        fwk_id_get_event_idx_IgnoreAndReturn(PFDI_MONITOR_EVENT_IDX_ONL_STATUS);
+        TEST_ASSERT_EQUAL(FWK_SUCCESS, pfdi_monitor_process_event(&event, NULL));
+        notify_power(&event, MOD_PD_STATE_OFF);
+        TEST_ASSERT_EQUAL(ALARM_STOPPED, alarm_state[0]);
+        notify_power(&event, MOD_PD_STATE_ON);
+        TEST_ASSERT_FALSE(core.reset_pending);
+        TEST_ASSERT_EQUAL(PFDI_MONITOR_STATE_WAIT_FOR_OOR, core.core_state);
+        memset(event.params, 0, sizeof(event.params));
+        /* The new epoch still rejects online status before OoR. */
+        TEST_ASSERT_EQUAL(FWK_E_ACCESS, pfdi_monitor_process_event(&event, NULL));
+        fwk_id_get_event_idx_IgnoreAndReturn(PFDI_MONITOR_EVENT_IDX_OOR_STATUS);
+        TEST_ASSERT_EQUAL(FWK_SUCCESS, pfdi_monitor_process_event(&event, NULL));
+        fwk_id_get_event_idx_IgnoreAndReturn(PFDI_MONITOR_EVENT_IDX_ONL_STATUS);
+        TEST_ASSERT_EQUAL(FWK_SUCCESS, pfdi_monitor_process_event(&event, NULL));
+        TEST_ASSERT_EQUAL(PFDI_MONITOR_STATE_WAIT_FOR_ONL, core.core_state);
+    }
+    /* SI cores are not reset by an AP-only warm reset. */
+    config.reset_on_warm_reset = false;
+    event.id = pd_pre_warm_reset_notification_id;
+    TEST_ASSERT_EQUAL(FWK_E_ACCESS,
+        pfdi_monitor_process_notificiation(&event, NULL));
+    TEST_ASSERT_EQUAL(PFDI_MONITOR_STATE_WAIT_FOR_ONL, core.core_state);
+}
+
 int pfdi_monitor_test_main(void)
 {
     UNITY_BEGIN();
 
     RUN_TEST(pfdi_monitor_state_machine);
+    RUN_TEST(pfdi_warm_reset_lifecycle);
 
     return UNITY_END();
 }

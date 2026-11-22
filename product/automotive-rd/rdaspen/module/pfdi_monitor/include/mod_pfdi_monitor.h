@@ -14,6 +14,7 @@
 #include <fwk_id.h>
 
 #include <stdint.h>
+#include <stdbool.h>
 
 /*!
  * \brief API indices
@@ -61,6 +62,8 @@ struct mod_pfdi_monitor_api {
  * \brief PFDI monitor core configuration data.
  */
 struct mod_pfdi_monitor_core_config {
+    /*! This core is reset by the platform AP warm-reset sequence. */
+    bool reset_on_warm_reset;
     /*! Alarm identifier */
     fwk_id_t alarm_id;
     /*! Power domain id to subscribe to for power state change notifications */

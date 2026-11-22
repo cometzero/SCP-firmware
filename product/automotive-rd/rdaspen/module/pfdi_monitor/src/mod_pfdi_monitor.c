@@ -42,6 +42,7 @@ struct pfdi_monitor_core_context {
     const struct mod_timer_alarm_api *alarm_api;
     /*! Wait for boot flag */
     enum pfdi_monitor_core_state core_state;
+    bool reset_pending;
     /* Timestamp and first valid queued status for the current one-shot. */
     fwk_timestamp_t alarm_started;
     fwk_duration_ns_t alarm_period;
@@ -62,6 +63,10 @@ struct pfdi_monitor_ctx {
 };
 
 static struct pfdi_monitor_ctx ctx;
+
+static const fwk_id_t pd_pre_warm_reset_notification_id =
+    FWK_ID_NOTIFICATION_INIT(FWK_MODULE_IDX_POWER_DOMAIN,
+                             MOD_PD_NOTIFICATION_IDX_PRE_WARM_RESET);
 
 static fwk_id_t pd_transition_notification_id = FWK_ID_NOTIFICATION_INIT(
     FWK_MODULE_IDX_POWER_DOMAIN,
@@ -314,6 +319,14 @@ static int pfdi_monitor_start(fwk_id_t id)
             fwk_module_get_element_name(id));
     }
 
+    if (core_cfg->reset_on_warm_reset) {
+        status = fwk_notification_subscribe(
+            pd_pre_warm_reset_notification_id,
+            FWK_ID_MODULE(FWK_MODULE_IDX_POWER_DOMAIN), id);
+        if (status != FWK_SUCCESS)
+            return status;
+    }
+
     status = pfdi_arm(core_ctx, core_cfg->oor_pfdi_period_us, element_idx);
 
     if (status != FWK_SUCCESS) {
@@ -540,6 +553,17 @@ static int pfdi_monitor_process_notificiation(
         return FWK_E_PARAM;
     }
 
+    if (fwk_id_is_equal(event->id, pd_pre_warm_reset_notification_id)) {
+        element_idx = fwk_id_get_element_idx(event->target_id);
+        if (element_idx >= ctx.core_count)
+            return FWK_E_PARAM;
+        core_ctx = &ctx.core_ctx_table[element_idx];
+        if (!core_ctx->core_cfg->reset_on_warm_reset)
+            return FWK_E_ACCESS;
+        core_ctx->reset_pending = true;
+        return FWK_SUCCESS;
+    }
+
     if (fwk_id_is_equal(event->id, pd_transition_notification_id)) {
         element_idx = fwk_id_get_element_idx(event->target_id);
 
@@ -575,6 +599,10 @@ static int pfdi_monitor_process_notificiation(
             }
             break;
         case (unsigned int)MOD_PD_STATE_ON:
+            if (core_ctx->reset_pending) {
+                core_ctx->core_state = PFDI_MONITOR_STATE_WAIT_FOR_OOR;
+                core_ctx->reset_pending = false;
+            }
             FWK_LOG_INFO(
                 MOD_NAME "%s has been turned on, switching on PFDI monitoring",
                 fwk_module_get_element_name(event->target_id));
