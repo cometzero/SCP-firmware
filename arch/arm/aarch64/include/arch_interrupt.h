@@ -18,9 +18,13 @@
  * \note inline is necessary as this call can be used in performance sensitive
  *     path
  */
-static inline void arch_interrupt_global_enable(unsigned int not_used)
+static inline void arch_interrupt_global_enable(unsigned int flags)
 {
-    __asm__ volatile("msr DAIFClr, %0" ::"i"(DAIF_FIQ) : "memory");
+    if (flags & DAIF_FIQ) {
+        __asm__ volatile("msr DAIFSet, %0" ::"i"(DAIF_FIQ) : "memory");
+    } else {
+        __asm__ volatile("msr DAIFClr, %0" ::"i"(DAIF_FIQ) : "memory");
+    }
 }
 
 /*!
@@ -29,11 +33,19 @@ static inline void arch_interrupt_global_enable(unsigned int not_used)
  * \note inline is necessary as this call can be used in performance sensitive
  *     path
  */
-static inline unsigned int arch_interrupt_global_disable()
+static inline unsigned int arch_interrupt_global_disable(void)
 {
-    __asm__ volatile("msr DAIFSet, %0" ::"i"(DAIF_FIQ) : "memory");
+    unsigned long flags;
 
-    return 0;
+    __asm__ volatile(
+        "mrs %0, DAIF\n"
+        "msr DAIFSet, %1"
+        : "=r"(flags)
+        : "i"(DAIF_FIQ)
+        : "memory");
+
+    /* DAIF.F is bit 6; return it in the DAIFSet/DAIFClr immediate format. */
+    return (flags >> 6) & DAIF_FIQ;
 }
 
 /*!
