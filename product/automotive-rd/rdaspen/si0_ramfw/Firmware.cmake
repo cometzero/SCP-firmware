@@ -28,8 +28,16 @@ if (NOT DEFINED SCP_PC_CONFIGURED_CORES_COUNT)
     set(SCP_PC_CONFIGURED_CORES_COUNT 4)
 endif()
 
+if (NOT DEFINED SCP_RD_ASPEN_VARIANT_CFG1)
+    set(SCP_RD_ASPEN_VARIANT_CFG1 0)
+endif()
+
 if (NOT DEFINED SCP_PFDI_ONLINE_TIMEOUT_US)
     set(SCP_PFDI_ONLINE_TIMEOUT_US 100000UL)
+endif()
+
+if (NOT DEFINED SCP_SICL1_PFDI_ONLINE_TIMEOUT_US)
+    set(SCP_SICL1_PFDI_ONLINE_TIMEOUT_US 100000UL)
 endif()
 
 list(PREPEND SCP_MODULE_PATHS
@@ -50,9 +58,11 @@ list(PREPEND SCP_MODULE_PATHS
 list(APPEND SCP_MODULES
     "armv8r-mpu"
     "pl011"
+    "ni-710ae"
+    "cmn-cyprus"
+    "ppu-v1"
     "gicx00-multiview"
     "gicx00"
-    "ni-710ae"
     "system-pll"
     "ros-clock"
     "clock"
@@ -63,10 +73,8 @@ list(APPEND SCP_MODULES
     "pcid"
     "mhu3"
     "transport"
-    "ppu-v1"
     "system-power"
     "power-domain"
-    "cmn-cyprus"
     "fmu"
     "sbistc"
     "apcontext"
