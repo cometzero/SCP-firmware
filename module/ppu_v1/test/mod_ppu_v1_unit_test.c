@@ -179,6 +179,7 @@ void test_ppu_v1_mod_init(void)
     ppu_v1_ctx.pd_ctx_table_size = 0;
     ppu_v1_ctx.max_num_cores_per_cluster = 0;
 
+    fwk_optional_id_is_defined_ExpectAnyArgsAndReturn(false);
     status = ppu_v1_mod_init(mod_id, PD_COUNT, &ppu_v1_config_data_ut);
     TEST_ASSERT_EQUAL(status, FWK_SUCCESS);
     TEST_ASSERT_EQUAL(ppu_v1_ctx.pd_ctx_table_size, PD_COUNT);

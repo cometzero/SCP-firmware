@@ -39,6 +39,11 @@ struct mod_scmi_pd_agent_config {
  * \brief SCMI Power domain module configuration.
  */
 struct mod_scmi_pd_config {
+    /*! Nonzero opts in to core OFF policy acceptance before SCMI reply. */
+    uint32_t core_off_policy_timeout_us;
+    fwk_id_t core_off_policy_timer_id;
+    fwk_id_t core_off_policy_alarm_id;
+
 #ifdef BUILD_HAS_MOD_DEBUG
     /*!
      * \brief Identifier of the debug power domain.

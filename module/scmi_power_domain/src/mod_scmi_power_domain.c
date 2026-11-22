@@ -38,6 +38,12 @@
 #    include <mod_debug.h>
 #endif
 
+#if defined(BUILD_HAS_MOD_PPU_V1) && defined(BUILD_HAS_MOD_TIMER)
+#    define SCMI_PD_CORE_OFF_POLICY
+#    include <mod_ppu_v1.h>
+#    include <mod_timer.h>
+#endif
+
 #define MOD_SCMI_PD_NOTIFICATION_COUNT 2
 
 struct scmi_pd_operations {
@@ -49,6 +55,10 @@ struct scmi_pd_operations {
 
     /* Track agent requesting the pd operation */
     unsigned int agent_id;
+#ifdef SCMI_PD_CORE_OFF_POLICY
+    bool policy_pending;
+    uint64_t policy_start;
+#endif
 };
 
 struct mod_scmi_pd_ctx {
@@ -61,7 +71,7 @@ struct mod_scmi_pd_ctx {
     /* Power domain module API */
     const struct mod_pd_restricted_api *pd_api;
 
-#ifdef BUILD_HAS_AGENT_LOGICAL_DOMAIN
+#if defined(BUILD_HAS_AGENT_LOGICAL_DOMAIN) || defined(SCMI_PD_CORE_OFF_POLICY)
     /* Module config */
     const struct mod_scmi_pd_config *config;
 #endif
@@ -78,6 +88,16 @@ struct mod_scmi_pd_ctx {
 
     /* Holds debug state change notification state */
     bool debug_pd_state_notification_enabled;
+#endif
+
+#ifdef SCMI_PD_CORE_OFF_POLICY
+    const struct ppu_v1_policy_status_api *policy_api;
+    const struct mod_timer_api *policy_timer_api;
+    const struct mod_timer_alarm_api *policy_alarm_api;
+    bool policy_alarm_running;
+    unsigned int policy_pending_count;
+    unsigned int policy_generation;
+    uint64_t policy_timeout;
 #endif
 
     /* Pointer to a table of scmi_pd operations */
@@ -132,6 +152,9 @@ enum scmi_pd_event_idx {
 
     /* Event used prior to send a get_enabled request to debug HAL. */
     SCMI_PD_EVENT_IDX_DEBUG_GET,
+#endif
+#ifdef SCMI_PD_CORE_OFF_POLICY
+    SCMI_PD_EVENT_IDX_CORE_OFF_POLICY,
 #endif
     SCMI_PD_EVENT_IDX_COUNT,
 };
@@ -252,6 +275,128 @@ static void ops_set_idle(fwk_id_t pd_id)
 
     scmi_pd_ctx.ops[pd_idx].service_id = FWK_ID_NONE;
 }
+
+#ifdef SCMI_PD_CORE_OFF_POLICY
+static bool core_off_policy_enabled(void)
+{
+    return scmi_pd_ctx.config != NULL &&
+        scmi_pd_ctx.config->core_off_policy_timeout_us != 0;
+}
+
+/* Timer callbacks run in interrupt context: only enqueue work here. */
+static void core_off_policy_alarm(uintptr_t generation)
+{
+    struct fwk_event event = {
+        .source_id = FWK_ID_MODULE(FWK_MODULE_IDX_SCMI_POWER_DOMAIN),
+        .target_id = FWK_ID_MODULE(FWK_MODULE_IDX_SCMI_POWER_DOMAIN),
+        .id = FWK_ID_EVENT(FWK_MODULE_IDX_SCMI_POWER_DOMAIN,
+            SCMI_PD_EVENT_IDX_CORE_OFF_POLICY),
+    };
+
+    memcpy(event.params, &generation, sizeof(generation));
+    /* Periodic alarm retries if the framework queue is temporarily full. */
+    (void)fwk_put_event(&event);
+}
+
+static int core_off_policy_finish(unsigned int domain, int32_t result)
+{
+    struct scmi_pd_operations *op = &scmi_pd_ctx.ops[domain];
+    fwk_id_t service = op->service_id;
+    int status;
+
+    op->policy_pending = false;
+    op->service_id = FWK_ID_NONE;
+    if (--scmi_pd_ctx.policy_pending_count == 0 &&
+        scmi_pd_ctx.policy_alarm_running) {
+        scmi_pd_ctx.policy_alarm_running = false;
+        status = scmi_pd_ctx.policy_alarm_api->stop(
+            scmi_pd_ctx.config->core_off_policy_alarm_id);
+        if (status != FWK_SUCCESS)
+            FWK_LOG_ERR("[SCMI-power] policy alarm stop: %d", status);
+    }
+    /* Release ownership before responding; failed responses are not retried. */
+    return scmi_pd_ctx.scmi_api->respond(service, &result, sizeof(result));
+}
+
+static int core_off_policy_poll(const struct fwk_event *event)
+{
+    struct ppu_v1_policy_status snapshot;
+    uintptr_t generation;
+    uint64_t now;
+    int clock_status, status, result = FWK_SUCCESS;
+    unsigned int i;
+
+    memcpy(&generation, event->params, sizeof(generation));
+    if (scmi_pd_ctx.policy_pending_count == 0 ||
+        generation != scmi_pd_ctx.policy_generation)
+        return FWK_SUCCESS;
+
+    clock_status = scmi_pd_ctx.policy_timer_api->get_counter(
+        scmi_pd_ctx.config->core_off_policy_timer_id, &now);
+    for (i = 0; i < scmi_pd_ctx.domain_count; i++) {
+        if (!scmi_pd_ctx.ops[i].policy_pending)
+            continue;
+        if (clock_status != FWK_SUCCESS) {
+            status = FWK_E_TIMEOUT;
+        } else {
+            status = scmi_pd_ctx.policy_api->get(
+                FWK_ID_ELEMENT(FWK_MODULE_IDX_POWER_DOMAIN, i), &snapshot);
+            /*
+             * Bound the unresolved wait, not framework event-service latency.
+             * An installed policy is safe to acknowledge even on a late poll;
+             * driver errors, including the actual-OFF timeout, remain errors.
+             */
+            if (status == FWK_PENDING &&
+                now - scmi_pd_ctx.ops[i].policy_start >=
+                    scmi_pd_ctx.policy_timeout)
+                status = FWK_E_TIMEOUT;
+        }
+        if (status == FWK_PENDING)
+            continue;
+        status = core_off_policy_finish(i,
+            status == FWK_SUCCESS ? SCMI_SUCCESS : SCMI_GENERIC_ERROR);
+        if (status != FWK_SUCCESS)
+            result = status;
+    }
+    return result;
+}
+
+static int core_off_policy_request(fwk_id_t pd_id, fwk_id_t service,
+    unsigned int agent, uint32_t power_state)
+{
+    struct scmi_pd_operations *op =
+        &scmi_pd_ctx.ops[fwk_id_get_element_idx(pd_id)];
+    int status;
+    int32_t error = SCMI_GENERIC_ERROR;
+
+    status = scmi_pd_ctx.policy_timer_api->get_counter(
+        scmi_pd_ctx.config->core_off_policy_timer_id, &op->policy_start);
+    if (status != FWK_SUCCESS)
+        return scmi_pd_ctx.scmi_api->respond(service, &error, sizeof(error));
+
+    ops_set_busy(pd_id, service);
+    ops_set_agent_id(pd_id, agent);
+    op->policy_pending = true;
+    scmi_pd_ctx.policy_pending_count++;
+    status = scmi_pd_ctx.pd_api->set_state(pd_id, false, power_state);
+    if (status != FWK_SUCCESS)
+        return core_off_policy_finish(fwk_id_get_element_idx(pd_id), error);
+
+    if (scmi_pd_ctx.policy_pending_count == 1) {
+        scmi_pd_ctx.policy_generation++;
+        /* start() may fail after partially enabling the alarm. */
+        scmi_pd_ctx.policy_alarm_running = true;
+        status = scmi_pd_ctx.policy_alarm_api->start(
+            scmi_pd_ctx.config->core_off_policy_alarm_id, 1000,
+            MOD_TIMER_ALARM_TYPE_PERIODIC, core_off_policy_alarm,
+            scmi_pd_ctx.policy_generation);
+        if (status != FWK_SUCCESS)
+            return core_off_policy_finish(fwk_id_get_element_idx(pd_id), error);
+    }
+    /* The first ISR event is serviced after queued PD framework work. */
+    return FWK_SUCCESS;
+}
+#endif
 
 #if defined(BUILD_HAS_MOD_DEBUG) && defined(BUILD_HAS_SCMI_NOTIFICATIONS)
 static unsigned int find_agent_scmi_pd_index(
@@ -663,6 +808,14 @@ static int scmi_pd_power_state_set_handler(
         /* Other pd types if any */
     }
 
+#ifdef SCMI_PD_CORE_OFF_POLICY
+    if (core_off_policy_enabled() && ops_is_busy(pd_id)) {
+        return_values.status = SCMI_BUSY;
+        return scmi_pd_ctx.scmi_api->respond(
+            service_id, &return_values, sizeof(return_values.status));
+    }
+#endif
+
     power_state = scmi_params->power_state;
     status = scmi_pd_power_state_set_policy(
         &policy_status, &power_state, agent_idx, pd_id);
@@ -678,6 +831,13 @@ static int scmi_pd_power_state_set_handler(
         return scmi_pd_ctx.scmi_api->respond(
             service_id, &return_values, sizeof(return_values));
     }
+
+#ifdef SCMI_PD_CORE_OFF_POLICY
+    if (core_off_policy_enabled() && pd_type == MOD_PD_TYPE_CORE &&
+        ((power_state >> MOD_PD_CS_LEVEL_0_STATE_SHIFT) &
+            MOD_PD_CS_STATE_MASK) == MOD_PD_STATE_OFF)
+        return core_off_policy_request(pd_id, service_id, agent_idx, power_state);
+#endif
 
     if (!is_sync) {
         /*
@@ -1133,7 +1293,8 @@ static int scmi_pd_init(fwk_id_t module_id, unsigned int element_count,
 {
     int status;
     size_t domain_count;
-#if defined(BUILD_HAS_MOD_DEBUG) || defined(BUILD_HAS_AGENT_LOGICAL_DOMAIN)
+#if defined(BUILD_HAS_MOD_DEBUG) || defined(BUILD_HAS_AGENT_LOGICAL_DOMAIN) || \
+    defined(SCMI_PD_CORE_OFF_POLICY)
     struct mod_scmi_pd_config *config = (struct mod_scmi_pd_config *)data;
 #endif
 
@@ -1188,7 +1349,7 @@ static int scmi_pd_init(fwk_id_t module_id, unsigned int element_count,
         scmi_pd_ctx.ops[i].service_id = FWK_ID_NONE;
     }
 
-#ifdef BUILD_HAS_AGENT_LOGICAL_DOMAIN
+#if defined(BUILD_HAS_AGENT_LOGICAL_DOMAIN) || defined(SCMI_PD_CORE_OFF_POLICY)
     scmi_pd_ctx.config = config;
 #endif
 
@@ -1261,6 +1422,32 @@ static int scmi_pd_bind(fwk_id_t id, unsigned int round)
         &scmi_pd_ctx.res_perms_api);
     if (status != FWK_SUCCESS) {
         return status;
+    }
+#endif
+
+#ifdef SCMI_PD_CORE_OFF_POLICY
+    if (core_off_policy_enabled()) {
+        status = fwk_module_bind(FWK_ID_MODULE(FWK_MODULE_IDX_PPU_V1),
+            FWK_ID_API(FWK_MODULE_IDX_PPU_V1, MOD_PPU_V1_API_IDX_POLICY_STATUS),
+            &scmi_pd_ctx.policy_api);
+        if (status != FWK_SUCCESS)
+            return status;
+        status = fwk_module_bind(scmi_pd_ctx.config->core_off_policy_timer_id,
+            FWK_ID_API(FWK_MODULE_IDX_TIMER, MOD_TIMER_API_IDX_TIMER),
+            &scmi_pd_ctx.policy_timer_api);
+        if (status != FWK_SUCCESS)
+            return status;
+        status = fwk_module_bind(scmi_pd_ctx.config->core_off_policy_alarm_id,
+            FWK_ID_API(FWK_MODULE_IDX_TIMER, MOD_TIMER_API_IDX_ALARM),
+            &scmi_pd_ctx.policy_alarm_api);
+        if (status != FWK_SUCCESS)
+            return status;
+        status = scmi_pd_ctx.policy_timer_api->time_to_timestamp(
+            scmi_pd_ctx.config->core_off_policy_timer_id,
+            scmi_pd_ctx.config->core_off_policy_timeout_us,
+            &scmi_pd_ctx.policy_timeout);
+        if (status != FWK_SUCCESS || scmi_pd_ctx.policy_timeout == 0)
+            return FWK_E_DATA;
     }
 #endif
 
@@ -1456,6 +1643,10 @@ static int process_response_event(const struct fwk_event *event)
 static int scmi_pd_process_event(const struct fwk_event *event,
                                  struct fwk_event *resp_event)
 {
+#ifdef SCMI_PD_CORE_OFF_POLICY
+    if (fwk_id_get_event_idx(event->id) == SCMI_PD_EVENT_IDX_CORE_OFF_POLICY)
+        return core_off_policy_poll(event);
+#endif
     if (event->is_response) {
         return process_response_event(event);
     } else {

@@ -24,3 +24,7 @@ endif()
 if("debug" IN_LIST SCP_MODULES)
     target_link_libraries(${SCP_MODULE_TARGET} PRIVATE module-debug)
 endif()
+
+if("ppu-v1" IN_LIST SCP_MODULES AND "timer" IN_LIST SCP_MODULES)
+    target_link_libraries(${SCP_MODULE_TARGET} PRIVATE module-ppu-v1 module-timer)
+endif()

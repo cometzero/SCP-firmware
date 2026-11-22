@@ -47,6 +47,8 @@ enum mod_ppu_v1_api_idx {
     /*! Operating mode control API */
     MOD_PPU_V1_API_IDX_OPMODE_CTRL,
     /*! Number of exposed interfaces */
+    /*! Snapshot a power domain's policy and status registers. */
+    MOD_PPU_V1_API_IDX_POLICY_STATUS,
     MOD_PPU_V1_API_IDX_COUNT,
 };
 
@@ -124,6 +126,11 @@ struct mod_ppu_v1_config {
 
     /*! Set to true if the PPU is configured to operate in dynamic mode. */
     bool is_cluster_ppu_dynamic_mode_configured;
+
+    /*! Optional timer/alarm for cooperative core-OFF completion. */
+    fwk_optional_id_t core_off_alarm_id;
+    fwk_id_t core_off_timer_id;
+    uint32_t core_off_timeout_us;
 };
 
 /*!
@@ -132,6 +139,9 @@ struct mod_ppu_v1_config {
 struct mod_ppu_v1_pd_config {
     /*! Power domain type */
     enum mod_pd_type pd_type;
+
+    /*! Return while hardware completes OFF, reporting only actual PWSR OFF. */
+    bool cooperative_core_off;
 
     /*! PPU descriptor */
     struct mod_ppu_v1 ppu;
@@ -230,9 +240,20 @@ struct mod_ppu_v1_power_state_observer_api {
     void (*post_ppu_on)(void *param);
 };
 
-/*!
- * \brief PPU_V1 module ISR API
- */
+/*! Read-only PPU register snapshot. */
+struct ppu_v1_policy_status {
+    uint32_t policy;
+    uint32_t status;
+    uint32_t device;
+    uint32_t interrupts;
+};
+
+struct ppu_v1_policy_status_api {
+    /*! SUCCESS means static OFF is installed, not that the core is OFF. */
+    int (*get)(fwk_id_t pd_id, struct ppu_v1_policy_status *status);
+};
+
+/*! PPU_V1 module ISR API. */
 struct ppu_v1_isr_api {
     /*!
      * \brief Handle a power domain PPU interrupt

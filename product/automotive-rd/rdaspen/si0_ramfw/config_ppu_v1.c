@@ -12,6 +12,7 @@
 #include "si0_cfgd_power_domain.h"
 #include "si0_mmap.h"
 #include "si_scr_info.h"
+#include "si0_cfgd_timer.h"
 
 #include <mod_power_domain.h>
 #include <mod_ppu_v1.h>
@@ -37,6 +38,10 @@
 
 /* Module configuration data */
 static struct mod_ppu_v1_config ppu_v1_config_data = {
+    .core_off_timer_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_TIMER, 0),
+    .core_off_alarm_id = FWK_ID_SUB_ELEMENT_INIT(
+        FWK_MODULE_IDX_TIMER, 0, SI0_CFGD_PPU_OFF_ALARM_IDX),
+    .core_off_timeout_us = 10000,
     .pd_notification_id = FWK_ID_NOTIFICATION_INIT(
         FWK_MODULE_IDX_POWER_DOMAIN,
         MOD_PD_NOTIFICATION_IDX_POWER_STATE_TRANSITION),
@@ -224,6 +229,7 @@ static const struct fwk_element *ppu_v1_get_element_table(fwk_id_t module_id)
             element->data = pd_config;
 
             pd_config->pd_type = MOD_PD_TYPE_CORE;
+            pd_config->cooperative_core_off = true;
             pd_config->ppu.reg_base =
                 cluster_utility_core_ppu_base(cluster_idx, core_idx);
             pd_config->ppu.irq = FWK_INTERRUPT_NONE;

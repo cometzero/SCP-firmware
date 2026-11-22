@@ -18,6 +18,7 @@
 #endif
 
 #include <fwk_assert.h>
+#include <fwk_core.h>
 #include <fwk_event.h>
 #include <fwk_id.h>
 #include <fwk_interrupt.h>
@@ -66,6 +67,11 @@ struct ppu_v1_pd_ctx {
     /* Alarm to be used for deeper locking states */
     struct mod_timer_alarm_api *alarm_api;
 
+    bool off_pending;
+    int off_status;
+    uint64_t off_started;
+    uint64_t off_deadline_ticks;
+
     /*Enable operating mode support. */
     bool opmode_enabled;
 
@@ -113,6 +119,10 @@ struct ppu_v1_ctx {
 
     /*! Maximum number of cores within a cluster */
     uint8_t max_num_cores_per_cluster;
+    const struct mod_ppu_v1_config *config;
+    const struct mod_timer_api *off_timer_api;
+    const struct mod_timer_alarm_api *off_alarm_api;
+    bool off_poll_armed;
 };
 
 static struct ppu_v1_ctx ppu_v1_ctx;
@@ -401,6 +411,126 @@ static int ppu_v1_core_pd_init(struct ppu_v1_pd_ctx *pd_ctx)
     return FWK_SUCCESS;
 }
 
+#if defined(BUILD_HAS_MOD_POWER_DOMAIN) && defined(BUILD_HAS_MOD_TIMER)
+/* Core OFF can require a PSCI caller to receive its SCMI reply before WFI.
+ * Never hold the framework inside a PWSR busy loop while that reply is queued.
+ */
+static bool core_is_off(struct ppu_v1_pd_ctx *pd)
+{
+    /* Match the synchronous driver's complete static-policy handshake. */
+    return (pd->ppu.ppu_reg->PWSR &
+            (PPU_V1_PWSR_PWR_STATUS | PPU_V1_PWSR_PWR_DYN_STATUS)) ==
+           PPU_V1_MODE_OFF;
+}
+
+static int complete_core_off(struct ppu_v1_pd_ctx *pd)
+{
+    pd->off_pending = false;
+    pd->off_status = FWK_SUCCESS;
+    ppu_v1_lock_off_disable(&pd->ppu);
+    ppu_v1_off_unlock(&pd->ppu);
+    return pd->pd_driver_input_api->report_power_state_transition(
+        pd->bound_id, MOD_PD_STATE_OFF);
+}
+
+static void core_off_alarm(uintptr_t unused)
+{
+    struct fwk_event event = {
+        .id = FWK_ID_EVENT(FWK_MODULE_IDX_PPU_V1, 0),
+        .source_id = FWK_ID_MODULE(FWK_MODULE_IDX_PPU_V1),
+        .target_id = FWK_ID_MODULE(FWK_MODULE_IDX_PPU_V1),
+    };
+    int status = fwk_put_event(&event);
+    if (status != FWK_SUCCESS)
+        FWK_LOG_ERR("[PPU_V1] Failed to queue core OFF check: %d", status);
+}
+
+static int schedule_core_off_check(void)
+{
+    int status;
+    if (ppu_v1_ctx.off_poll_armed)
+        return FWK_SUCCESS;
+    status = ppu_v1_ctx.off_alarm_api->start(
+        ppu_v1_ctx.config->core_off_alarm_id, 1000, MOD_TIMER_ALARM_TYPE_ONCE,
+        core_off_alarm, 0);
+    if (status == FWK_SUCCESS)
+        ppu_v1_ctx.off_poll_armed = true;
+    return status;
+}
+
+static int request_core_off(struct ppu_v1_pd_ctx *pd)
+{
+    int status;
+    if (pd->off_pending)
+        return FWK_SUCCESS; /* Do not extend the original deadline. */
+    status = ppu_v1_ctx.off_timer_api->get_counter(
+        ppu_v1_ctx.config->core_off_timer_id, &pd->off_started);
+    if (status != FWK_SUCCESS)
+        return status;
+    status = ppu_v1_ctx.off_timer_api->time_to_timestamp(
+        ppu_v1_ctx.config->core_off_timer_id,
+        ppu_v1_ctx.config->core_off_timeout_us, &pd->off_deadline_ticks);
+    if (status != FWK_SUCCESS)
+        return status;
+    status = ppu_v1_request_power_mode(&pd->ppu, PPU_V1_MODE_OFF);
+    if (status != FWK_SUCCESS)
+        return status;
+    if (core_is_off(pd))
+        return complete_core_off(pd);
+    pd->off_pending = true;
+    status = schedule_core_off_check();
+    if (status != FWK_SUCCESS)
+        pd->off_pending = false;
+    return status;
+}
+
+static int ppu_v1_process_event(
+    const struct fwk_event *event, struct fwk_event *response)
+{
+    uint64_t now;
+    bool pending = false;
+    int status, result = FWK_SUCCESS;
+    size_t i;
+    if (fwk_id_get_event_idx(event->id) != 0)
+        return FWK_E_PARAM;
+    ppu_v1_ctx.off_poll_armed = false;
+    status = ppu_v1_ctx.off_timer_api->get_counter(
+        ppu_v1_ctx.config->core_off_timer_id, &now);
+    if (status != FWK_SUCCESS)
+        return status;
+    for (i = 0; i < ppu_v1_ctx.pd_ctx_table_size; i++) {
+        struct ppu_v1_pd_ctx *pd = &ppu_v1_ctx.pd_ctx_table[i];
+        if (!pd->off_pending)
+            continue;
+        /* A delayed event must not reject an already completed transition. */
+        if (core_is_off(pd)) {
+            status = complete_core_off(pd);
+            if (status != FWK_SUCCESS)
+                result = status;
+        } else if (now - pd->off_started >= pd->off_deadline_ticks) {
+            pd->off_pending = false;
+            pd->off_status = FWK_E_TIMEOUT;
+            FWK_LOG_ERR("[PPU_V1] Core %u OFF timed out", (unsigned int)i);
+            FWK_LOG_ERR(
+                "[PPU_V1] PWPR=%x PWSR=%x DISR=%x ISR=%x",
+                pd->ppu.ppu_reg->PWPR,
+                pd->ppu.ppu_reg->PWSR,
+                pd->ppu.ppu_reg->DISR,
+                pd->ppu.ppu_reg->ISR);
+            result = FWK_E_TIMEOUT;
+        } else {
+            pending = true;
+        }
+    }
+    if (pending) {
+        status = schedule_core_off_check();
+        if (status != FWK_SUCCESS)
+            return status;
+    }
+    return result;
+}
+#endif
+
 #ifdef BUILD_HAS_MOD_POWER_DOMAIN
 static int ppu_v1_core_pd_set_state(fwk_id_t core_pd_id, unsigned int state)
 {
@@ -411,13 +541,26 @@ static int ppu_v1_core_pd_set_state(fwk_id_t core_pd_id, unsigned int state)
     pd_ctx = ppu_v1_ctx.pd_ctx_table + fwk_id_get_element_idx(core_pd_id);
     ppu = &pd_ctx->ppu;
 
+    if (pd_ctx->off_pending && state != MOD_PD_STATE_OFF)
+        return FWK_E_BUSY;
+
     switch (state) {
     case MOD_PD_STATE_OFF:
         ppu_v1_set_input_edge_sensitivity(ppu,
                                           PPU_V1_MODE_ON,
                                           PPU_V1_EDGE_SENSITIVITY_MASKED);
         ppu_v1_interrupt_mask(ppu, PPU_V1_IMR_DYN_POLICY_MIN_IRQ_MASK);
-        ppu_v1_set_power_mode(ppu, PPU_V1_MODE_OFF, pd_ctx->timer_ctx);
+#ifdef BUILD_HAS_MOD_TIMER
+        if (pd_ctx->config->cooperative_core_off) {
+            status = request_core_off(pd_ctx);
+            pd_ctx->off_status = status;
+            return status;
+        }
+#endif
+        status = ppu_v1_set_power_mode(
+            ppu, PPU_V1_MODE_OFF, pd_ctx->timer_ctx);
+        if (status != FWK_SUCCESS)
+            return status;
         ppu_v1_lock_off_disable(ppu);
         ppu_v1_off_unlock(ppu);
         status = pd_ctx->pd_driver_input_api->report_power_state_transition(
@@ -426,6 +569,7 @@ static int ppu_v1_core_pd_set_state(fwk_id_t core_pd_id, unsigned int state)
         break;
 
     case MOD_PD_STATE_ON:
+        pd_ctx->off_status = FWK_SUCCESS;
         ppu_v1_interrupt_unmask(ppu, PPU_V1_IMR_DYN_POLICY_MIN_IRQ_MASK);
 
         ppu_v1_set_input_edge_sensitivity(
@@ -925,6 +1069,38 @@ static void ppu_isr_api_interrupt_handler(fwk_id_t pd_id)
     ppu_interrupt_handler((uintptr_t)pd_ctx);
 }
 
+static int ppu_policy_status_get(
+    fwk_id_t pd_id, struct ppu_v1_policy_status *snapshot)
+{
+    size_t i;
+
+    if (snapshot == NULL)
+        return FWK_E_PARAM;
+    for (i = 0; i < ppu_v1_ctx.pd_ctx_table_size; i++) {
+        struct ppu_v1_pd_ctx *pd = &ppu_v1_ctx.pd_ctx_table[i];
+        if (!fwk_id_is_equal(pd->bound_id, pd_id))
+            continue;
+        snapshot->policy = pd->ppu.ppu_reg->PWPR;
+        snapshot->status = pd->ppu.ppu_reg->PWSR;
+        snapshot->device = pd->ppu.ppu_reg->DISR;
+        snapshot->interrupts = pd->ppu.ppu_reg->ISR;
+        if (pd->off_status != FWK_SUCCESS)
+            return pd->off_status;
+        if ((snapshot->policy &
+                (PPU_V1_PWPR_POLICY | PPU_V1_PWPR_DYNAMIC_EN)) != 0) {
+            /* A completed write reverted while OFF was pending: denied. */
+            return pd->off_pending ? FWK_E_DEVICE : FWK_PENDING;
+        }
+        return (snapshot->status & PPU_V1_PWSR_PWR_DYN_STATUS) ?
+            FWK_PENDING : FWK_SUCCESS;
+    }
+    return FWK_E_PARAM;
+}
+
+static const struct ppu_v1_policy_status_api policy_status_api = {
+    .get = ppu_policy_status_get,
+};
+
 static const struct ppu_v1_isr_api isr_api = {
     .ppu_interrupt_handler = ppu_isr_api_interrupt_handler,
 };
@@ -1083,6 +1259,11 @@ static int ppu_v1_mod_init(
 {
     const struct mod_ppu_v1_config *module_config =
         (const struct mod_ppu_v1_config *)config;
+
+    ppu_v1_ctx.config = module_config;
+    if (fwk_optional_id_is_defined(module_config->core_off_alarm_id) &&
+        module_config->core_off_timeout_us == 0)
+        return FWK_E_PARAM;
 
     ppu_v1_ctx.pd_ctx_table = fwk_mm_calloc(pd_count,
                                             sizeof(struct ppu_v1_pd_ctx));
@@ -1251,6 +1432,18 @@ static int ppu_v1_bind(fwk_id_t id, unsigned int round)
     }
 
     if (fwk_id_is_type(id, FWK_ID_TYPE_MODULE)) {
+#ifdef BUILD_HAS_MOD_TIMER
+        if (fwk_optional_id_is_defined(ppu_v1_ctx.config->core_off_alarm_id)) {
+            status = fwk_module_bind(
+                ppu_v1_ctx.config->core_off_timer_id, MOD_TIMER_API_ID_TIMER,
+                &ppu_v1_ctx.off_timer_api);
+            if (status != FWK_SUCCESS)
+                return status;
+            return fwk_module_bind(
+                ppu_v1_ctx.config->core_off_alarm_id, MOD_TIMER_API_ID_ALARM,
+                &ppu_v1_ctx.off_alarm_api);
+        }
+#endif
         return FWK_SUCCESS;
     }
 
@@ -1338,6 +1531,13 @@ static int ppu_v1_process_bind_request(fwk_id_t source_id,
 #endif
 
     api_idx = fwk_id_get_api_idx(api_id);
+
+    if (api_idx == MOD_PPU_V1_API_IDX_POLICY_STATUS) {
+        if (!fwk_id_is_type(target_id, FWK_ID_TYPE_MODULE))
+            return FWK_E_SUPPORT;
+        *api = &policy_status_api;
+        return FWK_SUCCESS;
+    }
 
     if (api_idx == MOD_PPU_V1_API_IDX_ISR) {
         if (!fwk_id_is_type(target_id, FWK_ID_TYPE_MODULE)) {
@@ -1520,6 +1720,10 @@ static int ppu_v1_process_notification(
 const struct fwk_module module_ppu_v1 = {
     .type = FWK_MODULE_TYPE_DRIVER,
     .api_count = MOD_PPU_V1_API_IDX_COUNT,
+#if defined(BUILD_HAS_MOD_POWER_DOMAIN) && defined(BUILD_HAS_MOD_TIMER)
+    .event_count = 1,
+    .process_event = ppu_v1_process_event,
+#endif
     .init = ppu_v1_mod_init,
     .element_init = ppu_v1_pd_init,
     .post_init = ppu_v1_post_init,

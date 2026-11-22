@@ -74,3 +74,16 @@ target_compile_definitions(${UNIT_TEST_TARGET}
 
 target_compile_definitions(${UNIT_TEST_TARGET}
         PUBLIC "BUILD_HAS_MOD_TIMER")
+
+add_executable(ppu_cooperative_off_unit_test cooperative_off_unit_test.c
+    ../src/ppu_v1.c ${SCP_ROOT}/framework/src/fwk_id.c)
+target_include_directories(ppu_cooperative_off_unit_test PRIVATE
+    ${SCP_ROOT}/arch/none/host/include
+    ${MODULE_INC} ${MODULE_UT_INC} ${FWK_INC_ROOT} ${OTHER_MODULE_INC})
+target_compile_definitions(ppu_cooperative_off_unit_test PRIVATE
+    BUILD_HAS_MOD_POWER_DOMAIN BUILD_HAS_MOD_TIMER FWK_LOG_LEVEL=5)
+target_compile_options(ppu_cooperative_off_unit_test PRIVATE
+    -ffunction-sections -fdata-sections)
+target_link_options(ppu_cooperative_off_unit_test PRIVATE -Wl,--gc-sections)
+add_test(NAME ppu_cooperative_off_unit_test COMMAND ppu_cooperative_off_unit_test)
+set_tests_properties(ppu_cooperative_off_unit_test PROPERTIES TIMEOUT 5)
