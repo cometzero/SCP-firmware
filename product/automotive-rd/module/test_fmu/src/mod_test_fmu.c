@@ -13,6 +13,8 @@
 
 #include <fwk_core.h>
 #include <fwk_id.h>
+#include <fwk_interrupt.h>
+#include <fwk_mmio.h>
 #include <fwk_log.h>
 #include <fwk_module.h>
 #include <fwk_notification.h>
@@ -45,6 +47,7 @@ static fwk_id_t cl3_ni710ae_fmu = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, 19);
 static fwk_id_t sys_ctl_ni710ae_fmu =
     FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, 20);
 static fwk_id_t smb_ni710ae_fmu = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, 21);
+static fwk_id_t ap_gic_fmu = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_FMU, 22);
 
 #define GIC_FMU_BLOCK_TYPE_WAKE 1
 #define MHU_FMU_BLOCK_TYPE_FMU  2
@@ -263,6 +266,120 @@ static int inject_fault_ni710ae(
         validate_fault(
             fmu_id, node_idx, NI710AE_NON_CRITICAL_UCR_SMID, true, event);
         return FWK_SUCCESS;
+    default:
+        fwk_unreachable();
+    }
+}
+
+/* GIC FMU and System FMU records use the same status stride. */
+#define AP_GIC_FMU_ERRSTATUS(n) (0x10 + 64 * (n))
+#define AP_GIC_FMU_VALID (UINT32_C(1) << 30)
+#define AP_GIC_FMU_CR_PARENT 78
+#define AP_GIC_FMU_NCR_PARENT 77
+
+static uint32_t ap_gic_fmu_status(fwk_id_t id, unsigned int record)
+{
+    const struct mod_fmu_dev_config *cfg = fwk_module_get_data(id);
+
+    return fwk_mmio_read_32(cfg->base + AP_GIC_FMU_ERRSTATUS(record));
+}
+
+static void ap_gic_fmu_assert_clear(void)
+{
+    unsigned int record;
+
+    for (record = 0; record < 12; record++) {
+        TEST_ASSERT_BITS_LOW(
+            AP_GIC_FMU_VALID, ap_gic_fmu_status(ap_gic_fmu, record));
+    }
+    TEST_ASSERT_BITS_LOW(
+        AP_GIC_FMU_VALID, ap_gic_fmu_status(fmu1, AP_GIC_FMU_CR_PARENT));
+    TEST_ASSERT_BITS_LOW(
+        AP_GIC_FMU_VALID, ap_gic_fmu_status(fmu1, AP_GIC_FMU_NCR_PARENT));
+    TEST_ASSERT_BITS_LOW(AP_GIC_FMU_VALID, ap_gic_fmu_status(root_fmu, 1));
+}
+
+static void ap_gic_fmu_inject(bool critical)
+{
+    struct mod_fmu_fault fault = {
+        .device_idx = fwk_id_get_element_idx(ap_gic_fmu),
+        .node_idx = GIC_FMU_BLOCK_TYPE_WAKE,
+        .sm_idx = 2,
+    };
+    const struct mod_fmu_config *cfg =
+        fwk_module_get_data(FWK_ID_MODULE(FWK_MODULE_IDX_FMU));
+    bool enabled;
+    uint32_t leaf_cr, leaf_ncr, parent_cr, parent_ncr;
+    int status, enable_status;
+
+    status = fmu_api->set_enabled(&fault, true);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    status = fmu_api->set_critical(&fault, critical);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+
+    /* The integration-test include path supplies stub global-mask helpers.
+     * Use the real interrupt controller API to hold the root non-critical SPI
+     * while taking the leaf/parent snapshot. Both AP outputs use this IRQ.
+     * Restore the SPI before any assertion, including injection failure. */
+    status = fwk_interrupt_is_enabled(cfg->irq_non_critical, &enabled);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_TRUE(enabled);
+    status = fwk_interrupt_disable(cfg->irq_non_critical);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    status = fmu_api->inject(&fault);
+    leaf_cr = ap_gic_fmu_status(ap_gic_fmu, 2 * fault.node_idx);
+    leaf_ncr = ap_gic_fmu_status(ap_gic_fmu, 2 * fault.node_idx + 1);
+    parent_cr = ap_gic_fmu_status(fmu1, AP_GIC_FMU_CR_PARENT);
+    parent_ncr = ap_gic_fmu_status(fmu1, AP_GIC_FMU_NCR_PARENT);
+    enable_status = fwk_interrupt_enable(cfg->irq_non_critical);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, enable_status);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_BITS(AP_GIC_FMU_VALID,
+        critical ? AP_GIC_FMU_VALID : 0, leaf_cr);
+    TEST_ASSERT_BITS(AP_GIC_FMU_VALID,
+        critical ? 0 : AP_GIC_FMU_VALID, leaf_ncr);
+    TEST_ASSERT_BITS(AP_GIC_FMU_VALID,
+        critical ? AP_GIC_FMU_VALID : 0, parent_cr);
+    TEST_ASSERT_BITS(AP_GIC_FMU_VALID,
+        critical ? 0 : AP_GIC_FMU_VALID, parent_ncr);
+}
+
+static int test_inject_ap_gic_fmu(
+    unsigned int step_idx,
+    const struct fwk_event *event)
+{
+    static bool root_upgrade;
+    int status;
+
+    fwk_assert(step_idx < STEP_COUNT);
+    switch (step_idx) {
+    case STEP_START:
+        /* The preceding upgrade testcase leaves root record 1 upgraded.
+         * Keep the normal AP interrupt route for this test, then restore it. */
+        status = fmu_api->get_upgrade_enabled(root_fmu, 1, &root_upgrade);
+        TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+        status = fmu_api->set_upgrade_enabled(root_fmu, 1, false);
+        TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+        ap_gic_fmu_assert_clear();
+        fmu_inject_flag = true;
+        ap_gic_fmu_inject(true);
+        return FWK_PENDING;
+    case STEP_INJECT_0:
+    case STEP_INJECT_1:
+    case STEP_INJECT_2:
+        /* Both AP leaf outputs enter non-critical System FMU1 records.
+         * Notification severity describes the root IRQ, not leaf SMCR. */
+        validate_fault(ap_gic_fmu, GIC_FMU_BLOCK_TYPE_WAKE, 2, false, event);
+        ap_gic_fmu_assert_clear();
+        if (step_idx == STEP_INJECT_2) {
+            status = fmu_api->set_upgrade_enabled(root_fmu, 1, root_upgrade);
+            TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+            return FWK_SUCCESS;
+        }
+        /* Critical -> non-critical -> critical proves both paths re-arm. */
+        ap_gic_fmu_inject(step_idx == STEP_INJECT_1);
+        return FWK_PENDING;
     default:
         fwk_unreachable();
     }
@@ -628,6 +745,7 @@ enum test_case {
     TEST_CASE_INJECT_SMB_NI710AE_FMU,
     TEST_CASE_SET_ENABLED,
     TEST_CASE_UPGRADE,
+    TEST_CASE_INJECT_AP_GIC_FMU,
     TEST_CASE_COUNT,
 };
 
@@ -638,6 +756,8 @@ static const char *test_name(unsigned int case_idx)
     switch (current_test) {
     case TEST_CASE_INJECT:
         return "test_inject";
+    case TEST_CASE_INJECT_AP_GIC_FMU:
+        return "test_inject_ap_gic_fmu";
     case TEST_CASE_INJECT_GIC_FMU:
         return "test_inject_gic_fmu";
     case TEST_CASE_INJECT_RSE_CL0_MHU_FMU:
@@ -691,6 +811,8 @@ static int run(
     switch (current_test) {
     case TEST_CASE_INJECT:
         return test_inject(step_idx, event);
+    case TEST_CASE_INJECT_AP_GIC_FMU:
+        return test_inject_ap_gic_fmu(step_idx, event);
     case TEST_CASE_INJECT_GIC_FMU:
         return test_inject_gic_fmu(step_idx, event);
     case TEST_CASE_INJECT_RSE_CL0_MHU_FMU:
