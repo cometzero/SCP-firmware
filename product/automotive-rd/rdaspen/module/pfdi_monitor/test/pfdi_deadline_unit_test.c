@@ -6,11 +6,13 @@
 #include <fwk_time.h>
 
 #include <assert.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include "../src/mod_pfdi_monitor.c"
 
 static fwk_timestamp_t now;
+static char last_log[256];
 static void (*expire)(uintptr_t);
 static uintptr_t alarm_id;
 static struct fwk_event events[8];
@@ -35,6 +37,10 @@ fwk_timestamp_t fwk_time_current(void)
 
 void fwk_log_printf(const char *level, const char *format, ...)
 {
+    va_list args;
+    va_start(args, format);
+    vsnprintf(last_log, sizeof(last_log), format, args);
+    va_end(args);
 }
 
 const char *fwk_module_get_element_name(fwk_id_t id)
@@ -106,6 +112,7 @@ int main(void)
     now = FWK_US(61000);
     expire(alarm_id);
     assert(timeouts() == 0);
+    assert(strstr(last_log, "Timely status queued at timeout for CPU0"));
     assert(pfdi_monitor_process_event(&events[0], NULL) == FWK_SUCCESS);
     now += FWK_US(60000);
     expire(alarm_id);
@@ -155,6 +162,9 @@ int main(void)
     pfdi_monitor_onl_status(id, 0);
     assert(pfdi_monitor_process_event(&events[0], NULL) == FWK_SUCCESS);
     assert(timeouts() == 1);
+    assert(pfdi_monitor_process_event(&events[1], NULL) == FWK_SUCCESS);
+    assert(strstr(last_log, "age_us=61000 period_us=60000 receipt_us=61000 flags=3"));
+
     /* Replay the AP monitor deadline and measured late receipt from QEMU. */
     config.onl_pfdi_period_us = 100000;
     id = setup(0);
@@ -165,6 +175,8 @@ int main(void)
     assert(timeouts() == 1);
     assert(pfdi_monitor_process_event(&events[1], NULL) == FWK_SUCCESS);
     assert(timeouts() == 1 && armed_period == 100000);
+    assert(pfdi_monitor_process_event(&events[0], NULL) == FWK_SUCCESS);
+    assert(strstr(last_log, "age_us=100308 period_us=100000 receipt_us=0 flags=0"));
 
     /* A valid OoR report also satisfies the out-of-reset window. */
     core.core_state = PFDI_MONITOR_STATE_WAIT_FOR_OOR;

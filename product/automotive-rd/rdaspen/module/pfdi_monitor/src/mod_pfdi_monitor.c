@@ -19,6 +19,8 @@
 #include <fwk_notification.h>
 #include <fwk_time.h>
 
+#include <string.h>
+
 #define MOD_NAME "[PFDI_MONITOR] "
 
 enum pfdi_monitor_event_idx {
@@ -34,6 +36,16 @@ enum pfdi_monitor_core_state {
     PFDI_MONITOR_STATE_WAIT_FOR_ONL,
 };
 
+struct pfdi_timeout_diag {
+    uint32_t age_us;
+    uint32_t period_us;
+    uint32_t receipt_us;
+    uint32_t flags;
+};
+
+static_assert(sizeof(struct pfdi_timeout_diag) <= FWK_EVENT_PARAMETERS_SIZE,
+              "PFDI diagnostics must fit in one timeout event");
+
 /*!
  * \brief Core context.
  */
@@ -47,7 +59,8 @@ struct pfdi_monitor_core_context {
     fwk_timestamp_t alarm_started;
     fwk_duration_ns_t alarm_period;
     bool alarm_armed;
-    bool timely_status_queued;
+    bool receipt_valid;
+    fwk_timestamp_t receipt_at;
     /*! PFDI core configuration data */
     const struct mod_pfdi_monitor_core_config *core_cfg;
 };
@@ -79,10 +92,11 @@ static int pfdi_queue_status(
     fwk_timestamp_t received = fwk_time_current();
     int status = fwk_put_event(event);
 
-    if (status == FWK_SUCCESS && core->alarm_armed && event->params[0] == 0 &&
-        oor == (core->core_state == PFDI_MONITOR_STATE_WAIT_FOR_OOR) &&
-        received - core->alarm_started < core->alarm_period) {
-        core->timely_status_queued = true;
+    if (status == FWK_SUCCESS && core->alarm_armed && !core->receipt_valid &&
+        event->params[0] == 0 &&
+        oor == (core->core_state == PFDI_MONITOR_STATE_WAIT_FOR_OOR)) {
+        core->receipt_at = received;
+        core->receipt_valid = true;
     }
     fwk_interrupt_global_enable(flags);
     return status;
@@ -160,6 +174,12 @@ static struct mod_pfdi_monitor_api pfdi_monitor_api = {
     .onl_status = pfdi_monitor_onl_status,
 };
 
+static bool pfdi_has_timely_receipt(const struct pfdi_monitor_core_context *core)
+{
+    return core->receipt_valid &&
+        core->receipt_at - core->alarm_started < core->alarm_period;
+}
+
 static void pfdi_monitor_timeout(uintptr_t id)
 {
     int status;
@@ -181,11 +201,23 @@ static void pfdi_monitor_timeout(uintptr_t id)
         return;
     }
     core->alarm_armed = false;
-    if (core->timely_status_queued) {
-        /* The framework has still to dispatch the valid, timely report. */
+    if (pfdi_has_timely_receipt(core)) {
+        FWK_LOG_INFO(
+            MOD_NAME "Timely status queued at timeout for %s",
+            fwk_module_get_element_name(event.target_id));
         return;
     }
 
+    /* The next alarm may start before the framework dispatches this event. */
+    struct pfdi_timeout_diag diag = {
+        .age_us = (fwk_time_current() - core->alarm_started) / FWK_US(1),
+        .period_us = core->alarm_period / FWK_US(1),
+        .receipt_us = core->receipt_valid ?
+            (core->receipt_at - core->alarm_started) / FWK_US(1) : 0,
+        /* Bits 0 and 1 indicate a valid receipt from this alarm window. */
+        .flags = core->receipt_valid ? 3U : 0U,
+    };
+    memcpy(event.params, &diag, sizeof(diag));
     status = fwk_put_event(&event);
 
     if (status != FWK_SUCCESS) {
@@ -215,7 +247,7 @@ static int pfdi_arm(
     if (status == FWK_SUCCESS) {
         core->alarm_started = started;
         core->alarm_period = FWK_US(period_us);
-        core->timely_status_queued = false;
+        core->receipt_valid = false;
         core->alarm_armed = true;
     }
     fwk_interrupt_global_enable(flags);
@@ -232,7 +264,7 @@ static int pfdi_stop(
      * A late normal event can run before the timer ISR. Preserve the expired
      * window before cancelling its alarm. An already queued fault stays queued.
      */
-    if (got_status && core->alarm_armed && !core->timely_status_queued &&
+    if (got_status && core->alarm_armed && !pfdi_has_timely_receipt(core) &&
         fwk_time_current() - core->alarm_started >= core->alarm_period) {
         pfdi_monitor_timeout(idx);
     }
@@ -524,12 +556,16 @@ static int pfdi_monitor_process_event(
 
         return FWK_SUCCESS;
 
-    case (unsigned int)PFDI_MONITOR_EVENT_IDX_TIMEOUT:
+    case (unsigned int)PFDI_MONITOR_EVENT_IDX_TIMEOUT: {
+        struct pfdi_timeout_diag diag;
+        memcpy(&diag, event->params, sizeof(diag));
         FWK_LOG_ERR(
-            MOD_NAME "Error! PFDI monitor timeout for %s",
-            fwk_module_get_element_name(event->target_id));
-
+            MOD_NAME "Error! PFDI monitor timeout for %s "
+            "(age_us=%u period_us=%u receipt_us=%u flags=%u)",
+            fwk_module_get_element_name(event->target_id), diag.age_us,
+            diag.period_us, diag.receipt_us, diag.flags);
         return FWK_SUCCESS;
+    }
 
     default:
         FWK_LOG_ERR(

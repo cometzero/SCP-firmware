@@ -34,7 +34,7 @@ target_include_directories(pfdi_deadline_unit_test PRIVATE
     ${SCP_ROOT}/arch/none/host/include
     ${MODULE_INC} ${MODULE_UT_INC} ${FWK_INC_ROOT} ${OTHER_MODULE_INC})
 target_compile_definitions(pfdi_deadline_unit_test PRIVATE
-    BUILD_HAS_NOTIFICATION FWK_LOG_LEVEL=5)
+    BUILD_HAS_NOTIFICATION FWK_LOG_LEVEL=FWK_LOG_LEVEL_INFO)
 target_compile_options(pfdi_deadline_unit_test PRIVATE
     -UNDEBUG -ffunction-sections -fdata-sections)
 target_link_options(pfdi_deadline_unit_test PRIVATE -Wl,--gc-sections)
