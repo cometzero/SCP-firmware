@@ -43,7 +43,8 @@ list(PREPEND SCP_MODULE_PATHS
      "${CMAKE_CURRENT_LIST_DIR}/../../module/sbistc"
      "${CMAKE_CURRENT_LIST_DIR}/../../module/test_sbistc"
      "${CMAKE_CURRENT_LIST_DIR}/../module/pfdi_monitor"
-     "${CMAKE_CURRENT_LIST_DIR}/../module/scmi_pfdi_monitor")
+     "${CMAKE_CURRENT_LIST_DIR}/../module/scmi_pfdi_monitor"
+     "${CMAKE_CURRENT_LIST_DIR}/../module/safety_island_platform")
 
 list(APPEND SCP_MODULES
     "armv8r-mpu"
@@ -74,6 +75,7 @@ list(APPEND SCP_MODULES
     "ssu"
     "cluster-control"
     "si0-platform"
+    "safety-island-platform"
 )
 
 if(SCP_ENABLE_DEBUGGER)
