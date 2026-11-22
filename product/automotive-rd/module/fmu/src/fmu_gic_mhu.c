@@ -19,6 +19,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define FMU_FIELD_ERRCTRL(n)   (0x008 + ((n) * 64))
 #define FMU_FIELD_ERRSTATUS(n) (0x010 + (n * 64))
 #define FMU_FIELD_ERRGSR       0xE00
 #define FMU_FIELD_SMEN         0xF00
@@ -27,6 +28,10 @@
 #define FMU_FIELD_STATUS       0xF1C
 #define FMU_FIELD_KEY          0xF20
 #define FMU_FIELD_ERRUPDATE    0xF28
+
+#define FMU_ERRCTRL_ED_MASK             FWK_BIT(0)
+#define FMU_ERRCTRL_UI_MASK             FWK_BIT(2)
+#define FMU_ERRCTRL_CI_MASK             FWK_BIT(13)
 
 #define FMU_ERRSTATUS_V_MASK            FWK_BIT(30)
 #define FMU_ERRSTATUS_BLKID_MASK        FWK_GEN_MASK_64(43, 32)
@@ -168,7 +173,7 @@ static void fault_ack(
     errgsr = fwk_mmio_read_64(config->base + FMU_FIELD_ERRGSR);
     record_id = fwk_math_log2(LSB_GET(errgsr));
     status = fwk_mmio_read_64(config->base + FMU_FIELD_ERRSTATUS(record_id));
-    status &= ~FMU_ERRSTATUS_V_MASK;
+    /* V and UE must both be written as one to acknowledge the record. */
     fmu_write_64(config->base, FMU_FIELD_ERRSTATUS(record_id), status);
     fmu_device_wait_busy(config);
 
@@ -238,7 +243,7 @@ static int set_enabled(
     const struct mod_fmu_fault *fault,
     bool enabled)
 {
-    uint32_t prot_id;
+    uint32_t prot_id, record, control;
 
     fwk_assert(config != NULL);
     fwk_assert(fault != NULL);
@@ -249,6 +254,14 @@ static int set_enabled(
 
     if (enabled) {
         prot_id |= FMU_SMEN_ENABLED;
+        /* Mechanism enable alone does not unmask the reset-disabled records. */
+        record = 2 * fault->node_idx;
+        control = fwk_mmio_read_32(config->base + FMU_FIELD_ERRCTRL(record));
+        fmu_write_32(config->base, FMU_FIELD_ERRCTRL(record),
+            control | FMU_ERRCTRL_ED_MASK | FMU_ERRCTRL_CI_MASK);
+        control = fwk_mmio_read_32(config->base + FMU_FIELD_ERRCTRL(record + 1));
+        fmu_write_32(config->base, FMU_FIELD_ERRCTRL(record + 1),
+            control | FMU_ERRCTRL_ED_MASK | FMU_ERRCTRL_UI_MASK);
     } else {
         prot_id &= ~FMU_SMEN_ENABLED;
     }

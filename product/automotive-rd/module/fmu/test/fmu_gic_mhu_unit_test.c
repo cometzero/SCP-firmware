@@ -94,6 +94,9 @@ void test_fmu_gic_next_fault_simple(void)
     TEST_ASSERT_EQUAL(1, fault.node_idx);
     TEST_ASSERT_EQUAL(2, fault.sm_idx);
     TEST_ASSERT_TRUE(fault_tracked);
+    /* The MMIO fixture retains the W1C value written by fault_ack(). */
+    TEST_ASSERT_BITS_HIGH(FMU_ERRSTATUS_V_MASK,
+        fwk_mmio_read_32(fmu_config.base + FMU_FIELD_ERRSTATUS(3)));
 }
 
 void test_fmu_gic_set_enabled(void)
@@ -106,12 +109,19 @@ void test_fmu_gic_set_enabled(void)
     };
     uint32_t val;
 
+    fwk_mmio_write_32(fmu_config.base + FMU_FIELD_ERRCTRL(4), 3);
+    fwk_mmio_write_32(fmu_config.base + FMU_FIELD_ERRCTRL(5), 3);
+
     /* Set value to true and read back */
     status = set_enabled(&fmu_config, &fault, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 
     val = fwk_mmio_read_32(fmu_config.base + FMU_FIELD_SMEN);
     TEST_ASSERT_EQUAL_HEX(0x20000101, val);
+    TEST_ASSERT_EQUAL_HEX(0x2003,
+        fwk_mmio_read_32(fmu_config.base + FMU_FIELD_ERRCTRL(4)));
+    TEST_ASSERT_EQUAL_HEX(7,
+        fwk_mmio_read_32(fmu_config.base + FMU_FIELD_ERRCTRL(5)));
 
     /* Set value to false and read back */
     status = set_enabled(&fmu_config, &fault, false);
@@ -119,6 +129,10 @@ void test_fmu_gic_set_enabled(void)
 
     val = fwk_mmio_read_32(fmu_config.base + FMU_FIELD_SMEN);
     TEST_ASSERT_EQUAL_HEX(0x20000100, val);
+    TEST_ASSERT_EQUAL_HEX(0x2003,
+        fwk_mmio_read_32(fmu_config.base + FMU_FIELD_ERRCTRL(4)));
+    TEST_ASSERT_EQUAL_HEX(7,
+        fwk_mmio_read_32(fmu_config.base + FMU_FIELD_ERRCTRL(5)));
 }
 
 void test_fmu_gic_set_critical(void)
