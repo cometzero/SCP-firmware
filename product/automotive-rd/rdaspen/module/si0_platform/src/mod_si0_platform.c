@@ -552,6 +552,20 @@ static int check_off_policies(void)
     return result;
 }
 
+static int set_ap_ufs_reset(bool asserted)
+{
+    volatile uint32_t *reg = si0_platform_ctx.config->ap_ufs_reset;
+
+    if (reg != NULL) {
+        *reg = asserted;
+        if ((*reg & 1U) != (uint32_t)asserted) {
+            FWK_LOG_ERR(MOD_NAME "AP UFS reset readback failed");
+            return FWK_E_DEVICE;
+        }
+    }
+    return FWK_SUCCESS;
+}
+
 static int si0_platform_process_event(
     const struct fwk_event *event,
     struct fwk_event *resp)
@@ -616,6 +630,11 @@ static int si0_platform_process_event(
                     .source_id = FWK_ID_MODULE(FWK_MODULE_IDX_SI0_PLATFORM),
                 };
 
+                if (!si0_platform_ctx.shutdown_only) {
+                    status = set_ap_ufs_reset(true);
+                    if (status != FWK_SUCCESS)
+                        return status;
+                }
                 status = fwk_notification_notify(&ready, &count);
                 if (status != FWK_SUCCESS)
                     return status;
@@ -651,6 +670,9 @@ static int si0_platform_process_event(
              * power on the first application core to complete the AP reboot
              * sequence.
              */
+            status = set_ap_ufs_reset(false);
+            if (status != FWK_SUCCESS)
+                return status;
             si0_platform_ctx.power_down_active = false;
             boot_primary_core();
         }

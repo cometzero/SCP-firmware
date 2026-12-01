@@ -31,6 +31,7 @@
 #define AP_VIRTIO_NET_IRQ       293
 #define AP_VIRTIO_RNG_IRQ       295
 #define AP_RTC_IRQ              300
+#define AP_QEMU_UFS_IRQ         316
 
 /* Safety Island Cluster redistributor to view mapping table */
 static const struct mod_gicx00_multiview_redistributor_map
@@ -116,6 +117,9 @@ static const struct mod_gicx00_multiview_spi_map ap_spi_map[] = {
     { AP_VIRTIO_NET_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
     { AP_VIRTIO_RNG_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
     { AP_RTC_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
+#ifdef SCP_ENABLE_QEMU_AP_UFS
+    { AP_QEMU_UFS_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
+#endif
     { AP_MHU3_AP2SI1_NS_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
     { AP_MHU3_SI12AP_NS_IRQ, MOD_GICX00_MULTIVIEW_VIEW_1 },
 };

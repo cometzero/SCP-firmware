@@ -383,6 +383,10 @@ void test_warm_reset_notification_waits_for_all_ap_off(void)
 {
     struct mod_pd_restricted_api api = { .get_state = test_get_state };
     struct fwk_event event = { 0 }, response = { 0 };
+    uint32_t ufs_reset = 0;
+
+    system_config.ap_ufs_reset = &ufs_reset;
+    si0_platform_ctx.config = &system_config;
     si0_platform_ctx.mod_pd_restricted_api = &api;
     si0_platform_ctx.warm_reset_ready_sent = false;
     si0_platform_ctx.warm_reset_check_cnt = 0;
@@ -398,16 +402,22 @@ void test_warm_reset_notification_waits_for_all_ap_off(void)
     TEST_ASSERT_EQUAL(FWK_SUCCESS,
         si0_platform_process_event(&event, &response));
     TEST_ASSERT_FALSE(si0_platform_ctx.warm_reset_ready_sent);
+    TEST_ASSERT_EQUAL_UINT32(0, ufs_reset);
 
     core2_on = false;
     fwk_notification_notify_ExpectAnyArgsAndReturn(FWK_SUCCESS);
     TEST_ASSERT_EQUAL(FWK_SUCCESS,
         si0_platform_process_event(&event, &response));
     TEST_ASSERT_TRUE(si0_platform_ctx.warm_reset_ready_sent);
+    TEST_ASSERT_EQUAL_UINT32(1, ufs_reset);
 
     /* Polling the completion handshake must not send the SCMI reset again. */
     TEST_ASSERT_EQUAL(FWK_SUCCESS,
         si0_platform_process_event(&event, &response));
+    TEST_ASSERT_EQUAL_UINT32(1, ufs_reset);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, set_ap_ufs_reset(false));
+    TEST_ASSERT_EQUAL_UINT32(0, ufs_reset);
+    system_config.ap_ufs_reset = NULL;
     handshake_status = FWK_SUCCESS;
 }
 

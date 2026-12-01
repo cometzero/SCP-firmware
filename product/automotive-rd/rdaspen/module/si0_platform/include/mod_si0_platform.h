@@ -136,6 +136,9 @@ struct mod_si0_platform_config {
 
     /*! Transport channel identifier */
     fwk_id_t transport_id;
+
+    /*! Optional AP UFS reset control. Bit 0 reads back after DMA has stopped. */
+    volatile uint32_t *ap_ufs_reset;
 };
 
 /*!

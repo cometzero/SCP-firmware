@@ -7,6 +7,11 @@
 
 add_executable(rdaspen-si0-bl2)
 
+option(SCP_ENABLE_QEMU_AP_UFS "Enable the QEMU AP UFS host" OFF)
+if(SCP_ENABLE_QEMU_AP_UFS)
+    target_compile_definitions(rdaspen-si0-bl2 PRIVATE SCP_ENABLE_QEMU_AP_UFS)
+endif()
+
 target_include_directories(rdaspen-si0-bl2 PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/include")

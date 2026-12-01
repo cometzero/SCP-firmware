@@ -80,7 +80,10 @@ static void set_state(unsigned int core, uint32_t value)
 { *(volatile uint32_t *)&registers[NCORE - 1 - core].PWSR = value; }
 static void setup(void)
 {
+    static const struct mod_si0_platform_config platform = { 0 };
+
     memset(&si0_platform_ctx, 0, sizeof(si0_platform_ctx));
+    si0_platform_ctx.config = &platform;
     memset(&scmi_sys_power_ctx, 0, sizeof(scmi_sys_power_ctx));
     memset(&ppu_v1_ctx, 0, sizeof(ppu_v1_ctx));
     memset(domains, 0, sizeof(domains)); memset(registers, 0, sizeof(registers));
