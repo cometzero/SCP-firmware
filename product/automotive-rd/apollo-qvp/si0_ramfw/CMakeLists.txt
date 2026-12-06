@@ -39,6 +39,8 @@ target_sources(apollo-qvp-si0-bl2 PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/config_timer.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/config_sds.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/config_apcontext.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../apollo-common/si0_ramfw/config_telemetry.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../apollo-common/si0_ramfw/config_scmi_telemetry.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/config_scmi.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/config_scmi_power_domain.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/config_scmi_system_power.c"
@@ -60,7 +62,10 @@ target_sources(apollo-qvp-si0-bl2 PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/config_amu_smcf_drv.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/config_sensor_smcf_drv.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/config_sensor.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/config_smcf_client.c")
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../apollo-common/si0_ramfw/config_smcf_service.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../apollo-common/si0_ramfw/config_telemetry_client.c")
+target_include_directories(apollo-qvp-si0-bl2 PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../module/telemetry_client/src")
 endif()
 
 if(SCP_ENABLE_SCMI_PERF_FAST_CHANNELS)

@@ -103,7 +103,8 @@ list(PREPEND SCP_MODULE_PATHS
      "${CMAKE_CURRENT_LIST_DIR}/../module/scmi_pfdi_monitor"
      "${CMAKE_CURRENT_LIST_DIR}/../module/safety_island_platform"
      "${CMAKE_CURRENT_LIST_DIR}/../module/platform_smcf"
-     "${CMAKE_CURRENT_LIST_DIR}/../module/smcf_client"
+     "${CMAKE_CURRENT_LIST_DIR}/../../module/smcf_service"
+     "${CMAKE_CURRENT_LIST_DIR}/../../module/telemetry_client"
      "${CMAKE_CURRENT_LIST_DIR}/../../module/test_smcf"
      "${CMAKE_CURRENT_LIST_DIR}/../module/clear_memory")
 
@@ -149,6 +150,8 @@ list(APPEND SCP_MODULES
     "ras-handlers"
     "safety-island-platform"
     "dvfs"
+    "telemetry"
+    "scmi-telemetry"
     "scmi-perf"
     "mock-psu"
     "psu"
@@ -180,7 +183,8 @@ list(APPEND SCP_MODULES
     "sensor-smcf-drv"
     "sensor"
     "platform-smcf"
-    "smcf-client"
+    "smcf-service"
+    "telemetry-client"
 )
 endif()
 
