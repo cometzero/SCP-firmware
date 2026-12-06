@@ -8,7 +8,11 @@
 #include <si0_smcf.h>
 
 #include <mod_integration_test.h>
-#include <mod_smcf_client.h>
+#ifdef BUILD_HAS_MOD_SMCF_SERVICE
+#    include <mod_smcf_service.h>
+#else
+#    include <mod_smcf_client.h>
+#endif
 
 #include <fwk_core.h>
 #include <fwk_id.h>
@@ -21,14 +25,18 @@
 
 #define MOD_NAME "[TEST_SMCF] "
 
-static struct mod_smcf_client_control_api *ctrl_api;
+#ifdef BUILD_HAS_MOD_SMCF_SERVICE
+static struct mod_smcf_service_debug_api *print_api;
+#else
+static struct mod_smcf_client_control_api *print_api;
+#endif
 
 static int run(
     unsigned int case_idx,
     unsigned int step_idx,
     const struct fwk_event *event)
 {
-    int status = ctrl_api->toggle_print();
+    int status = print_api->toggle_print();
     FWK_LOG_INFO(MOD_NAME "Set SMCF print to %s", status ? "on" : "off");
     return FWK_SUCCESS;
 }
@@ -89,9 +97,14 @@ static int test_smcf_bind(fwk_id_t id, unsigned int round)
     }
 
     status = fwk_module_bind(
+#ifdef BUILD_HAS_MOD_SMCF_SERVICE
+        FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_SERVICE),
+        FWK_ID_API(FWK_MODULE_IDX_SMCF_SERVICE, MOD_SMCF_SERVICE_API_IDX_DEBUG),
+#else
         FWK_ID_MODULE(FWK_MODULE_IDX_SMCF_CLIENT),
         FWK_ID_API(FWK_MODULE_IDX_SMCF_CLIENT, MOD_SMCF_CLIENT_API_IDX_CONTROL),
-        &ctrl_api);
+#endif
+        &print_api);
     if (status != FWK_SUCCESS) {
         fwk_unexpected();
         return status;
