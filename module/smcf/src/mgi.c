@@ -8,6 +8,12 @@
 #include "mgi.h"
 #include "mgi_validate_header.h"
 
+static uint32_t mgi_get_mask_for_width(uint32_t width)
+{
+    /* Avoid an undefined shift when every bit in a 32-bit register is valid. */
+    return (width >= 32U) ? UINT32_MAX : ((1U << width) - 1U);
+}
+
 /* Get the number of monitors supported by this MGI */
 uint32_t mgi_get_num_of_monitors(struct smcf_mgi_reg *smcf_mgi)
 {
@@ -144,7 +150,7 @@ int mgi_enable_program_mode_multi(
 
     num_monitors = mgi_get_num_of_monitors(smcf_mgi);
 
-    if (monitor_mask >= (1U << num_monitors)) {
+    if (monitor_mask > mgi_get_mask_for_width(num_monitors)) {
         return FWK_E_RANGE;
     }
 
@@ -173,7 +179,7 @@ int mgi_set_monitor_mode(
     uint32_t mode_registers_num = mgi_get_number_of_mode_registers(smcf_mgi);
     uint32_t mode_registers_bits =
         mgi_get_number_of_bits_in_mode_registers(smcf_mgi);
-    uint32_t mode_mask = (1U << mode_registers_bits) - 1;
+    uint32_t mode_mask = mgi_get_mask_for_width(mode_registers_bits);
 
     if (mode_idx > (mode_registers_num - 1)) {
         return FWK_E_RANGE;
@@ -282,7 +288,7 @@ uint32_t mgi_get_sample_delay_max(struct smcf_mgi_reg *smcf_mgi)
         ((smcf_mgi->FEAT1 & SMCF_MGI_FEAT1_SMP_DLY_LEN) >>
          SMCF_MGI_FEAT1_SMP_DLY_LEN_POS);
 
-    return (1U << sample_delay_num_of_bits) - 1;
+    return mgi_get_mask_for_width(sample_delay_num_of_bits);
 }
 
 /* Set sample delay in MGI_SMP_DLY */
