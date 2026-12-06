@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2025, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2025-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -32,13 +32,24 @@
  * \{
  */
 
-/*! Maximum number of telemetry sources allowed in HAL. */
-#define MOD_TELEMETRY_MAX_TELEMETRY_SOURCES 5
+/*! Size(Bytes) of the LINE with Timestamp. */
+#define MOD_TELEMETRY_DE_LINE_SIZE_TS (24)
+/*! Size(Bytes) of the LINE without Timestamp. */
+#define MOD_TELEMETRY_DE_LINE_SIZE_NON_TS (16)
+/*! Size(Bytes) of the LINE with Block Timestamp. */
+#define MOD_TELEMETRY_DE_BLOCK_LINE_SIZE (16)
+/*! Size(Bytes) of the Timestamp field in a line. */
+#define MOD_TELEMETRY_TS_N_BYTES (8)
+/*! Size(Bytes) of the Data field in a line. */
+#define MOD_TELEMETRY_DE_DATA_SIZE_PER_LINE (8)
 
 /*!
  * \brief Telemetry HAL Data event handle.
  */
 typedef struct {
+    /*! Flag to indicate if handle is valid. */
+    uint32_t valid : 8;
+
     /*! Source Index */
     uint32_t source_index : 8;
 
@@ -47,55 +58,62 @@ typedef struct {
 
     /*! Index of the DE within the group. */
     uint32_t de_offset_index : 8;
-
-    /*! Reserving it for future use.*/
-    uint32_t reserved : 8;
 } telemetry_de_handle_st;
 
 /*!
- * \brief Telemetry update interval format types.
+ * \brief Holds SHMTI Information.
  */
-enum mod_telemetry_update_interval_formats {
-    MOD_TELEMETRY_UPDATE_INTERVALS_DISCRETE,
-    MOD_TELEMETRY_UPDATE_INTERVALS_LINEAR
-};
-
-/*!
- * \brief Holds Telemetry module conmfig.
- */
-struct mod_telemetry_config {
-    /*! Number of available Telemetry Shared memory areas (SHMTI)  */
-    uint32_t shmti_count;
-    /*! Number of valid update intervals available. */
-    uint32_t num_intervals;
-    /*! Telemetry update interval type. */
-    enum mod_telemetry_update_interval_formats interval_format;
-    /*! List of available sampling rates. */
-    uint32_t *sampling_rates;
-};
-
-/*!
- * \brief Telemetry SHMTI description.
- */
-struct mod_telemetry_shmti_desc {
-    /*! SHMTI ID. */
+struct mod_telemetry_shmti_info {
+    /*! ID of this SHMTI region */
     uint32_t shmti_id;
-    /*! Start address of the SHMTI region (low part). */
-    uint32_t addr_lo;
-    /*! Start address of the SHMTI region (high part). */
-    uint32_t addr_hi;
+    /*! Start address of the SHMTI region. */
+    uintptr_t start_addr;
     /*! Length of the SHMTI region. */
     size_t length;
 };
 
 /*!
- * \brief Telemetry Data Event Line Type.
+ * \brief Telemetry update interval format types.
  */
-enum mod_telemetry_de_line_type {
-    mod_telemetry_de_line_type_ts,
-    mod_telemetry_de_line_type_non_ts,
-    mod_telemetry_de_line_type_block_ts,
-    mod_telemetry_de_line_type_count
+enum mod_telemetry_update_interval_formats {
+    /*! Sampling rates are represented as discrete values. */
+    MOD_TELEMETRY_UPDATE_INTERVALS_DISCRETE,
+    /*! Sampling rates are represented by minimum, maximum, and step values. */
+    MOD_TELEMETRY_UPDATE_INTERVALS_LINEAR,
+};
+
+/*!
+ * \brief Holds Telemetry module element config.
+ *
+ * Element of Telemetry module is a Telemetry source which is responsible for
+ * providing data for DEs and Event groups.
+ */
+struct mod_telemetry_source_config {
+    /*! Identifier of the API ID. */
+    fwk_id_t drv_api_id;
+
+    /*! Uses Block Timestamp. */
+    bool uses_blk_ts;
+};
+
+/*!
+ * \brief Holds Telemetry module config.
+ */
+struct mod_telemetry_config {
+    /*! Identifier for the Telemetry update data alarm. */
+    fwk_id_t alarm_id;
+    /*! Number of valid update intervals available. */
+    uint32_t num_intervals;
+    /*! Telemetry update interval type. */
+    enum mod_telemetry_update_interval_formats interval_format;
+    /*!
+     * Sampling rates represented according to \ref interval_format. Discrete
+     * format contains each supported rate. Linear format contains the minimum,
+     * maximum, and step rates, in that order.
+     */
+    uint32_t *sampling_rates;
+    /*! Maximum number of DEs that may be enabled concurrently. */
+    uint32_t max_enabled_de_count;
 };
 
 /*!
@@ -130,22 +148,29 @@ struct mod_telemetry_de_desc {
 struct mod_telemetry_de_status {
     /*! Data event ID. */
     uint32_t de_id;
-    /*! Timestamp mode for this DE. */
-    uint32_t de_ts_mode;
+    /*! Flag to indicate if timestamp is enabled. */
+    bool ts_enabled;
+    /*! SHMTI ID containing the Data Event. */
+    uint32_t shmti_id;
+    /*! Offset of the Data Event within the SHMTI. */
+    uint32_t shmti_de_offset;
+    /*! Offset of the block timestamp line within the SHMTI. */
+    uint32_t blk_ts_offset;
 };
 
 /*!
- * \brief Data Event (DE) descriptor and its runtime status.
- *
- * This structure holds a Data Event descriptor along with its status.
+ * \brief Stores DE's telemetry data.
  */
-struct mod_telemetry_de {
-    /*! Descriptor defining DE attributes. */
-    struct mod_telemetry_de_desc desc;
-    /*! Timestamp mode for this DE. */
-    uint32_t de_ts_mode;
+struct mod_telemetry_de_data {
+    /*! Number of QWORDS in data. */
+    size_t data_qword_count;
+    /*! Data associated with Event. */
+    uint64_t *data;
+    /*! Timestamp for the data. */
+    uint64_t timestamp;
+    /*! Whether the data contains a usable measurement. */
+    bool data_valid;
 };
-
 /*!
  * \brief Telemetry HAL API indices.
  */
@@ -172,10 +197,51 @@ struct mod_telemetry_driver_api {
      * \retval ::FWK_SUCCESS The operation was successful.
      * \return One of the standard framework error codes.
      */
-    int (*get_de_list)(uint32_t *num_de, struct mod_telemetry_de **de_list);
+    int (*get_de_list)(
+        uint32_t *num_de,
+        const struct mod_telemetry_de_desc **de_list);
 
     /*!
-     * \brief Disable a specific Data Event (DE).
+     * \brief Get the additionnal fast channel attributes for Data Events (DEs).
+     *
+     * \param[in] de_index Index of the DE in the source.
+     * \param[out] de_fch_attr Pointer to store the fast Channel attributes.
+     *
+     * \retval ::FWK_SUCCESS The operation was successful.
+     * \return One of the standard framework error codes.
+     */
+    int (*get_de_fch_attr)(
+        uint32_t de_index,
+        struct mod_telemetry_de_fch_attr *de_fch_attr);
+
+    /*!
+     * \brief Get the line timestamp clock rate for a Data Event (DE).
+     *
+     * \param[in] de_index Index of the DE in the source.
+     * \param[out] line_ts_rate Pointer to store the clock rate in kHz.
+     *
+     * \retval ::FWK_SUCCESS The operation was successful.
+     * \return One of the standard framework error codes.
+     */
+    int (*get_de_line_ts_rate)(uint32_t de_index, uint32_t *line_ts_rate);
+
+    /*!
+     * \brief Retrieve name of a specific Data Event (DE).
+     *
+     * \param[in] de_index Index of the DE in the source.
+     * \param[out] name Pointer to store the DE name.
+     * \param[in] name_size Size of the name buffer in bytes.
+     *
+     * \retval ::FWK_SUCCESS The operation was successful.
+     * \return One of the standard framework error codes.
+     */
+    int (*get_de_name)(uint32_t de_index, char *name, size_t name_size);
+
+    /*!
+     * \brief Disable a Data Event (DE) in the source hardware.
+     *
+     * This optional operation allows a source to perform source-specific
+     * hardware deactivation. Generic telemetry owns the enabled DE state.
      *
      * \param[in] de_index Index of the DE to disable.
      *
@@ -185,50 +251,37 @@ struct mod_telemetry_driver_api {
     int (*disable_de)(uint32_t de_index);
 
     /*!
-     * \brief Disable all Data Events (DEs).
+     * \brief Enable a Data Event (DE) in the source hardware.
      *
-     * \retval ::FWK_SUCCESS The operation was successful.
-     * \return One of the standard framework error codes.
-     */
-    int (*disable_de_all)(void);
-
-    /*!
-     * \brief Enable a Data Event (DE) without an individual timestamp.
+     * This optional operation allows a source to perform source-specific
+     * hardware activation. Generic telemetry owns the enabled DE state.
      *
      * \param[in] de_index Index of the DE to enable.
-     * \param[out] shmti_id SHMTI ID contianing the give Data Event.
-     * \param[out] shmti_de_offset Byte offset from the start of the given
      *
      * \retval ::FWK_SUCCESS The operation was successful.
      * \return One of the standard framework error codes.
      */
-    int (*enable_de_non_ts)(
-        uint32_t de_index,
-        uint32_t *shmti_id,
-        uint32_t *shmti_de_offset);
+    int (*enable_de)(uint32_t de_index);
 
     /*!
-     * \brief Enable a Data Event (DE) with an individual timestamp.
+     * \brief Fetch the data from source driver.
      *
-     * \param[in] de_index Index of the DE to enable.
-     * \param[out] shmti_id SHMTI ID contianing the give Data Event.
-     * \param[out] shmti_de_offset Byte offset from the start of the given
+     * This function fetches the requested Data Events from the source driver.
+     * Returned entries must follow the order of de_indices. An unavailable
+     * measurement is returned with data_valid set to false. An error return
+     * indicates that the ordered result array could not be provided.
+     *
+     * \param[in] de_indices Array of source-local DE indexes to fetch.
+     * \param[in] de_count Number of entries in de_indices.
+     * \param[out] data_array Pointer to the ordered DE data array.
      *
      * \retval ::FWK_SUCCESS The operation was successful.
      * \return One of the standard framework error codes.
      */
-    int (*enable_de_ts)(
-        uint32_t de_index,
-        uint32_t *shmti_id,
-        uint32_t *shmti_de_offset);
-
-    /*!
-     * \brief Trigger telemetry data update.
-     *
-     * This function updates the telemetry data by fetching values from
-     * registered telemetry sources.
-     */
-    int (*update)(void);
+    int (*get_data)(
+        const uint32_t *de_indices,
+        uint32_t de_count,
+        struct mod_telemetry_de_data **data_array);
 };
 
 /*!
@@ -239,27 +292,17 @@ struct mod_telemetry_driver_api {
  */
 struct mod_telemetry_protocol_support_api {
     /*!
-     * \brief Get the number of Shared Memory Telemetry Instances (SHMTI).
+     * \brief Initialise the SHMTI(s) .
      *
-     * \param[out] num_shmti Pointer to store the number of SHMTI instances.
-     *
-     * \retval ::FWK_SUCCESS The operation was successful.
-     * \return One of the standard framework error codes.
-     */
-    int (*get_num_shmti)(uint32_t *num_shmti);
-
-    /*!
-     * \brief Get details of a specific SHMTI.
-     *
-     * \param[in] shmti_index Index of the SHMTI.
-     * \param[out] shmti_desc Pointer to store the SHMTI descriptor.
+     * \param[in] config Pointer to telemetry config container.
+     * \param[out] shmti_ctx_list List of initialised SHMTI contexts.
      *
      * \retval ::FWK_SUCCESS The operation was successful.
      * \return One of the standard framework error codes.
      */
-    int (*get_shmti)(
-        uint32_t shmti_index,
-        struct mod_telemetry_shmti_desc *shmti_desc);
+    int (*shmti_init)(
+        const struct mod_telemetry_shmti_info *shmti_info,
+        uint32_t shmti_count);
 
     /*!
      * \brief Get the total number of registered Data Events (DEs).
@@ -272,15 +315,16 @@ struct mod_telemetry_protocol_support_api {
     int (*get_num_de)(uint32_t *num_de);
 
     /*!
-     * \brief Retrieve details of a specific Data Event (DE).
+     * \brief Retrieve description of a specific Data Event (DE).
      *
      * \param[in] de_index Index of the DE.
-     * \param[out] de_desc Pointer to store the DE descriptor.
+     * \param[out] de_desc Pointer to store the Data Event descriptor.
      *
      * \retval ::FWK_SUCCESS The operation was successful.
      * \return One of the standard framework error codes.
      */
-    int (*get_de)(uint32_t de_index, struct mod_telemetry_de_desc *de_desc);
+    int (
+        *get_de_desc)(uint32_t de_index, struct mod_telemetry_de_desc *de_desc);
 
     /*!
      * \brief Retrieve Fast Channel details of a specific Data Event (DE).
@@ -296,15 +340,27 @@ struct mod_telemetry_protocol_support_api {
         struct mod_telemetry_de_fch_attr *de_fch_attr);
 
     /*!
-     * \brief Retrieve name of a specific Data Event (DE).
+     * \brief Get the line timestamp clock rate for a Data Event (DE).
      *
      * \param[in] de_index Index of the DE.
-     * \param[out] name Pointer to store the DE name.
+     * \param[out] line_ts_rate Pointer to store the clock rate in kHz.
      *
      * \retval ::FWK_SUCCESS The operation was successful.
      * \return One of the standard framework error codes.
      */
-    int (*get_de_name)(uint32_t de_index, char *name);
+    int (*get_de_line_ts_rate)(uint32_t de_index, uint32_t *line_ts_rate);
+
+    /*!
+     * \brief Retrieve name of a specific Data Event (DE).
+     *
+     * \param[in] de_index Index of the DE.
+     * \param[out] name Pointer to store the DE name.
+     * \param[in] name_size Size of the name buffer in bytes.
+     *
+     * \retval ::FWK_SUCCESS The operation was successful.
+     * \return One of the standard framework error codes.
+     */
+    int (*get_de_name)(uint32_t de_index, char *name, size_t name_size);
 
     /*!
      * \brief Get information about supported update intervals.
@@ -332,81 +388,98 @@ struct mod_telemetry_protocol_support_api {
         *get_update_interval)(uint32_t interval_index, uint32_t *sampling_rate);
 
     /*!
+     * \brief Get the current telemetry configuration.
+     *
+     * \param[out] enabled Pointer to store whether telemetry is enabled.
+     * \param[out] sampling_rate Pointer to store the sampling rate in ms.
+     *
+     * \retval ::FWK_SUCCESS The operation was successful.
+     * \retval ::FWK_E_PARAM One or more parameters are invalid.
+     */
+    int (*get_config)(bool *enabled, uint32_t *sampling_rate);
+
+    /*!
      * \brief Get the number of currently enabled Data Events (DEs).
      *
-     * \param[out] num_de_enabled Pointer to store the number of enabled DEs.
+     * \param[out] enabled_de_count Pointer to store the number of enabled DEs.
      *
      * \retval ::FWK_SUCCESS The operation was successful.
      * \return One of the standard framework error codes.
      */
-    int (*get_num_de_enabled)(uint32_t *num_de_enabled);
+    int (*get_enabled_de_count)(uint32_t *enabled_de_count);
 
     /*!
-     * \brief Get the status of an enabled Data Event (DE).
+     * \brief Get the status of an enabled Data Event (DE) by its position in
+     * the enabled DE list.
      *
-     * \param[in] de_handle Handle of the enabled DE.
+     * The enabled DE list is ordered by source configuration and then by
+     * activation order within each source.
+     *
+     * \param[in] enabled_de_index Index of the DE in the enabled DE list.
      * \param[out] de_status Pointer to store the DE status.
      *
      * \retval ::FWK_SUCCESS The operation was successful.
      * \return One of the standard framework error codes.
      */
-    int (*get_de_enabled)(
-        telemetry_de_handle_st de_handle,
+    int (*get_enabled_de)(
+        uint32_t enabled_de_index,
         struct mod_telemetry_de_status *de_status);
 
     /*!
-     * \brief Disable all Data Events (DEs).
+     * \brief Get the runtime status of an enabled Data Event (DE).
+     *
+     * \param[in] de_id ID of the DE to query.
+     * \param[out] enabled Pointer to store whether the DE is enabled.
+     * \param[out] de_status Pointer to store the DE status when enabled.
+     *
+     * \retval ::FWK_SUCCESS The DE state was returned.
+     * \retval ::FWK_E_PARAM One or more parameters are invalid.
+     * \return One of the standard framework error codes.
+     */
+    int (*get_de_status)(
+        uint32_t de_id,
+        bool *enabled,
+        struct mod_telemetry_de_status *de_status);
+
+    /*!
+     * \brief Enable a Data Event (DE) by its global identifier.
+     *
+     * \param[in] de_id ID of the DE to enable.
+     * \param[in] shmti_id ID of the SHMTI used to publish the DE.
+     * \param[in] timestamp_enabled Flag indicating whether individual line
+     * timestamps are enabled.
+     * \param[out] shmti_de_offset Pointer to store the DE's SHMTI offset.
+     * \param[out] blk_ts_offset Pointer to store the block timestamp offset.
+     *
+     * \retval ::FWK_SUCCESS The operation was successful.
+     * \retval ::FWK_E_STATE The DE is already enabled.
+     * \return One of the standard framework error codes.
+     */
+    int (*enable_de)(
+        uint32_t de_id,
+        uint32_t shmti_id,
+        bool timestamp_enabled,
+        uint32_t *shmti_de_offset,
+        uint32_t *blk_ts_offset);
+
+    /*!
+     * \brief Disable a Data Event (DE) by its global identifier.
+     *
+     * \param[in] de_id ID of the DE to disable.
+     *
+     * \retval ::FWK_SUCCESS The operation was successful.
+     * \retval ::FWK_E_STATE The DE is not enabled.
+     * \return One of the standard framework error codes.
+     */
+    int (*disable_de)(uint32_t de_id);
+
+    /*!
+     * \brief Disable all currently enabled Data Events (DEs).
      *
      * \retval ::FWK_SUCCESS The operation was successful.
      * \return One of the standard framework error codes.
      */
     int (*disable_all_de)(void);
-
-    /*!
-     * \brief Disable a specific Data Event (DE).
-     *
-     * \param[in] de_handle Handle of the enabled DE to disable.
-     *
-     * \retval ::FWK_SUCCESS The operation was successful.
-     * \return One of the standard framework error codes.
-     */
-    int (*disable_de)(telemetry_de_handle_st de_handle);
-
-    /*!
-     * \brief Enable a Data Event (DE) without an individual timestamp.
-     *
-     * \param[in] de_id ID of the DE to enable.
-     * \param[out] de_handle Pointer to the constructed handle for the
-     * requested DE.
-     * \param[out] shmti_id SHMTI ID contianing the give Data Event.
-     * \param[out] shmti_de_offset Byte offset from the start of the given
-     *
-     * \retval ::FWK_SUCCESS The operation was successful.
-     * \return One of the standard framework error codes.
-     */
-    int (*enable_de_non_ts)(
-        uint32_t de_id,
-        telemetry_de_handle_st *de_handle,
-        uint32_t *shmti_id,
-        uint32_t *shmti_de_offset);
-
-    /*!
-     * \brief Enable a Data Event (DE) with an individual timestamp.
-     *
-     * \param[in] de_id ID of the DE to enable.
-     * \param[out] de_handle Pointer to the constructed handle for the
-     * requested DE.
-     * \param[out] shmti_id SHMTI ID contianing the give Data Event.
-     * \param[out] shmti_de_offset Byte offset from the start of the given
-     *
-     * \retval ::FWK_SUCCESS The operation was successful.
-     * \return One of the standard framework error codes.
-     */
-    int (*enable_de_ts)(
-        uint32_t de_id,
-        telemetry_de_handle_st *de_handle,
-        uint32_t *shmti_id,
-        uint32_t *shmti_de_offset);
 
     /*!
      * \brief Disable telemetry functionality.
@@ -436,6 +509,10 @@ struct mod_telemetry_protocol_support_api {
 
     /*!
      * \brief Resets the telemetry infrastructure.
+     *
+     * \details Stops periodic updates and clears dynamic DE configuration,
+     *          sampling-rate state, and accumulated TDCF data. Static DE and
+     *          SHMTI descriptors remain unchanged.
      *
      * \retval ::FWK_SUCCESS The operation was successful.
      * \return One of the standard framework error codes.
