@@ -747,6 +747,51 @@ static int mhu3_fake_init(void)
     return 0;
 }
 
+void test_mhu3_device_init_one_direction(void)
+{
+    struct mhu3_device_ctx saved = mhu3_ctx.device_ctx_table[0];
+    struct mod_mhu3_device_config config = *saved.config;
+    fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_MHU3, 0);
+
+    /* Receive-only configurations are used by the RD-V3 LCP firmware. */
+    mhu3_ctx.device_ctx_table[0] = (struct mhu3_device_ctx){ 0 };
+    config.out = 0;
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, mhu3_device_init(id, 0, &config));
+    TEST_ASSERT_EQUAL_PTR(saved.in_mbx, mhu3_ctx.device_ctx_table[0].in_mbx);
+    TEST_ASSERT_NULL(mhu3_ctx.device_ctx_table[0].out_pbx);
+
+    mhu3_ctx.device_ctx_table[0] = (struct mhu3_device_ctx){ 0 };
+    config.in = 0;
+    config.out = saved.config->out;
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, mhu3_device_init(id, 0, &config));
+    TEST_ASSERT_NULL(mhu3_ctx.device_ctx_table[0].in_mbx);
+    TEST_ASSERT_EQUAL_PTR(saved.out_pbx, mhu3_ctx.device_ctx_table[0].out_pbx);
+    mhu3_ctx.device_ctx_table[0] = saved;
+}
+
+void test_mhu3_remote_view_is_an_address_only(void)
+{
+    struct mhu3_device_ctx saved = mhu3_ctx.device_ctx_table[0];
+    struct mod_mhu3_device_config config = *saved.config;
+    struct mod_mhu3_channel_config channel =
+        MOD_MHU3_INIT_FCH(0, 0, MOD_MHU3_FCH_DIR_IN);
+    struct mod_transport_fast_channel_addr addr;
+    fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_MHU3, 0);
+    fwk_id_t fch = FWK_ID_SUB_ELEMENT(FWK_MODULE_IDX_MHU3, 0, 0);
+
+    /* These addresses are not mapped in the processor hosting the driver. */
+    config.in_target = UINT32_C(0x40000000);
+    config.out_target = UINT32_C(0x40040000);
+    config.channels = &channel;
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, mhu3_device_init(id, 1, &config));
+    fwk_module_is_valid_sub_element_id_ExpectAnyArgsAndReturn(true);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, mhu3_get_fch_address(fch, &addr));
+    TEST_ASSERT_EQUAL_UINT64(
+        config.out_target + MHU3_PBX_PFCW_PAGE_OFFSET,
+        addr.target_view_address);
+    mhu3_ctx.device_ctx_table[0] = saved;
+}
+
 void test_mhu3_fch_register_offsets(void)
 {
     TEST_ASSERT_EQUAL_UINT32(0x470, offsetof(struct mhu3_mbx_reg, MBX_FCG_INT_ST));
@@ -1031,6 +1076,8 @@ int mhu3_test_main(void)
     RUN_TEST(test_mhu3_fch_register_callback_invalid_sub_element_id);
     RUN_TEST(test_mhu3_fch_register_callback_null_param);
     RUN_TEST(test_mhu3_fch_register_callback_null_callback_addr);
+    RUN_TEST(test_mhu3_device_init_one_direction);
+    RUN_TEST(test_mhu3_remote_view_is_an_address_only);
     RUN_TEST(test_mhu3_resolve_frame_base_invalid_params);
     RUN_TEST(test_mhu3_resolve_frame_base_from_frame_without_tze);
     RUN_TEST(test_mhu3_resolve_frame_base_from_frame_with_tze);

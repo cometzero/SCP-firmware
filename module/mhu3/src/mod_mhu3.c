@@ -65,10 +65,6 @@ struct mhu3_device_ctx {
     struct mhu3_mbx_reg *in_mbx;
     /* Resolved outgoing postbox frame base */
     struct mhu3_pbx_reg *out_pbx;
-    /* Resolved target incoming mailbox frame base */
-    struct mhu3_mbx_reg *in_target_mbx;
-    /* Resolved target outgoing postbox frame base */
-    struct mhu3_pbx_reg *out_target_pbx;
     /* Table of channel contexts */
     struct mhu3_channel_ctx *channel_ctx_table;
     /* Number of channels (represented by sub-elements) */
@@ -299,7 +295,7 @@ static void mhu3_isr(void)
             if (!(unowned & (1UL << bit)) || channel >= device_ctx->fch_count) {
                 continue;
             }
-            uintptr_t address = (uintptr_t)device_ctx->in_mbx +
+            uintptr_t address = (uintptr_t)mbx_reg +
                 MHU3_MBX_MDFCW_PAGE_OFFSET +
                 channel * device_ctx->fch_word_bytes;
             if (device_ctx->fch_word_bytes == sizeof(uint64_t)) {
@@ -421,8 +417,9 @@ static int mhu3_get_fch_address(
     pbx_reg = device_ctx->out_pbx;
     mbx_reg = device_ctx->in_mbx;
 
-    pbx_reg_target = device_ctx->out_target_pbx;
-    mbx_reg_target = device_ctx->in_target_mbx;
+    /* The remote agent may map these frames outside our address space. */
+    pbx_reg_target = (struct mhu3_pbx_reg *)device_ctx->config->out_target;
+    mbx_reg_target = (struct mhu3_mbx_reg *)device_ctx->config->in_target;
 
     channel = &(device_ctx->config->channels[ch_idx]);
 
@@ -599,29 +596,15 @@ static int mhu3_device_init(
     device_ctx->channel_ctx_table = fwk_mm_calloc(
         sub_element_count, sizeof(device_ctx->channel_ctx_table[0]));
 
-    status =
-        mhu3_resolve_mbx_frame(device_ctx->config->in, &device_ctx->in_mbx);
-    if (status != FWK_SUCCESS) {
-        return status;
-    }
-
-    status =
-        mhu3_resolve_pbx_frame(device_ctx->config->out, &device_ctx->out_pbx);
-    if (status != FWK_SUCCESS) {
-        return status;
-    }
-
-    if (device_ctx->config->in_target != 0U) {
-        status = mhu3_resolve_mbx_frame(
-            device_ctx->config->in_target, &device_ctx->in_target_mbx);
+    if (config->in != 0U) {
+        status = mhu3_resolve_mbx_frame(config->in, &device_ctx->in_mbx);
         if (status != FWK_SUCCESS) {
             return status;
         }
     }
 
-    if (device_ctx->config->out_target != 0U) {
-        status = mhu3_resolve_pbx_frame(
-            device_ctx->config->out_target, &device_ctx->out_target_pbx);
+    if (config->out != 0U) {
+        status = mhu3_resolve_pbx_frame(config->out, &device_ctx->out_pbx);
         if (status != FWK_SUCCESS) {
             return status;
         }
