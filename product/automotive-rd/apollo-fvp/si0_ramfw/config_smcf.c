@@ -92,7 +92,8 @@ static const struct fwk_element smcf_element_table[SI0_SMCF_MGI_IDX_COUNT+1] = {
             .irq = CL0_SMCF_SMD_MGI_IRQ_OUT,
             .sample_type = SMCF_SAMPLE_TYPE_PERIODIC,
             .sample_period = MGI_PERIOD_IN_CYCLES,
-            .data_config.header_format = 0,
+            .data_config.header_format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
+                SMCF_SAMPLE_HEADER_FORMAT_END_ID,
             .data_config.data_location = SMCF_DATA_LOCATION_RAM,
             .data_config.write_addr = SMD_SHARED_SRAM_SMD_EXP_MGI_WRITE_ADDR,
             .data_config.read_addr = (uint32_t*)SMD_SHARED_SRAM_SMD_MGI_READ_ADDR,
@@ -106,7 +107,8 @@ static const struct fwk_element smcf_element_table[SI0_SMCF_MGI_IDX_COUNT+1] = {
             .irq = CL0_SMCF_AP_MGI_CLUSTER_0_IRQ_OUT,
             .sample_type = SMCF_SAMPLE_TYPE_PERIODIC,
             .sample_period = MGI_PERIOD_IN_CYCLES,
-            .data_config.header_format = 0,
+            .data_config.header_format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
+                SMCF_SAMPLE_HEADER_FORMAT_END_ID,
             .data_config.data_location = SMCF_DATA_LOCATION_RAM,
             .data_config.write_addr = SMD_SHARED_SRAM_AP_CLUSTER_0_MGI_WRITE_ADDR,
             .data_config.read_addr = (uint32_t*)SMD_SHARED_SRAM_AP_CLUSTER_0_MGI_READ_ADDR,
@@ -120,7 +122,8 @@ static const struct fwk_element smcf_element_table[SI0_SMCF_MGI_IDX_COUNT+1] = {
             .irq = CL0_SMCF_AP_MGI_CLUSTER_1_IRQ_OUT,
             .sample_type = SMCF_SAMPLE_TYPE_PERIODIC,
             .sample_period = MGI_PERIOD_IN_CYCLES,
-            .data_config.header_format = 0,
+            .data_config.header_format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
+                SMCF_SAMPLE_HEADER_FORMAT_END_ID,
             .data_config.data_location = SMCF_DATA_LOCATION_RAM,
             .data_config.write_addr = SMD_SHARED_SRAM_AP_CLUSTER_1_MGI_WRITE_ADDR,
             .data_config.read_addr = (uint32_t*)SMD_SHARED_SRAM_AP_CLUSTER_1_MGI_READ_ADDR,
@@ -134,7 +137,8 @@ static const struct fwk_element smcf_element_table[SI0_SMCF_MGI_IDX_COUNT+1] = {
             .irq = CL0_SMCF_AP_MGI_CLUSTER_2_IRQ_OUT,
             .sample_type = SMCF_SAMPLE_TYPE_PERIODIC,
             .sample_period = MGI_PERIOD_IN_CYCLES,
-            .data_config.header_format = 0,
+            .data_config.header_format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
+                SMCF_SAMPLE_HEADER_FORMAT_END_ID,
             .data_config.data_location = SMCF_DATA_LOCATION_RAM,
             .data_config.write_addr = SMD_SHARED_SRAM_AP_CLUSTER_2_MGI_WRITE_ADDR,
             .data_config.read_addr = (uint32_t*)SMD_SHARED_SRAM_AP_CLUSTER_2_MGI_READ_ADDR,
@@ -148,7 +152,8 @@ static const struct fwk_element smcf_element_table[SI0_SMCF_MGI_IDX_COUNT+1] = {
             .irq = CL0_SMCF_AP_MGI_CLUSTER_3_IRQ_OUT,
             .sample_type = SMCF_SAMPLE_TYPE_PERIODIC,
             .sample_period = MGI_PERIOD_IN_CYCLES,
-            .data_config.header_format = 0,
+            .data_config.header_format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
+                SMCF_SAMPLE_HEADER_FORMAT_END_ID,
             .data_config.data_location = SMCF_DATA_LOCATION_RAM,
             .data_config.write_addr = SMD_SHARED_SRAM_AP_CLUSTER_3_MGI_WRITE_ADDR,
             .data_config.read_addr = (uint32_t*)SMD_SHARED_SRAM_AP_CLUSTER_3_MGI_READ_ADDR,

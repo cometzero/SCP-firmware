@@ -171,7 +171,7 @@ static const struct fwk_element service_table[SI0_CFGD_MOD_SCMI_EIDX_COUNT + 1] 
             .transport_notification_init_id = FWK_ID_NOTIFICATION_INIT(
                 FWK_MODULE_IDX_TRANSPORT,
                 MOD_TRANSPORT_NOTIFICATION_IDX_INITIALIZED),
-            .scmi_agent_id = SI0_SCMI_AGENT_IDX_RSE,
+            .scmi_agent_id = SI0_SCMI_AGENT_IDX_OSPM,
             .scmi_p2a_id = FWK_ID_NONE_INIT,
         }),
     },
@@ -206,7 +206,7 @@ static struct mod_scmi_agent agent_table[SI0_SCMI_AGENT_IDX_COUNT] = {
 const struct fwk_module_config config_scmi = {
     .data =
         &(struct mod_scmi_config){
-            .protocol_count_max = 6,
+            .protocol_count_max = 7,
             .protocol_requester_count_max = 3,
             .agent_count = FWK_ARRAY_SIZE(agent_table) - 1,
             .agent_table = agent_table,
