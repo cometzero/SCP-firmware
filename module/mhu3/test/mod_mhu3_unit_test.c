@@ -586,6 +586,98 @@ void test_mhu3_fch_register_callback_null_callback_addr(void)
     TEST_ASSERT(status == FWK_E_PARAM);
 }
 
+void test_mhu3_resolve_frame_base_invalid_params(void)
+{
+    int status;
+    uintptr_t frame_base = 0;
+    uint32_t fake_blk_id = MHU3_MBX_BLK_ID;
+
+    status = mhu3_resolve_frame_base(
+        0, MHU3_MBX_BLK_ID, MHU3_RSC_BLK_ID, &frame_base);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+
+    status = mhu3_resolve_frame_base(
+        (uintptr_t)&fake_blk_id, MHU3_MBX_BLK_ID, MHU3_RSC_BLK_ID, NULL);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+}
+
+void test_mhu3_resolve_frame_base_from_frame_without_tze(void)
+{
+    int status;
+    uintptr_t frame_base = 0;
+    struct mhu3_mbx_reg *mbx;
+
+    mbx = calloc(1, (2 * MHU3_BLOCK_SIZE));
+    TEST_ASSERT_NOT_NULL(mbx);
+
+    fwk_mmio_write_32((uintptr_t)&mbx->MHU_BLK_ID, MHU3_MBX_BLK_ID);
+    fwk_mmio_write_32((uintptr_t)&mbx->MBX_FEAT_SPT0, 0);
+
+    status = mhu3_resolve_frame_base(
+        (uintptr_t)mbx, MHU3_MBX_BLK_ID, MHU3_RSC_BLK_ID, &frame_base);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_UINT64((uintptr_t)mbx, frame_base);
+
+    free(mbx);
+}
+
+void test_mhu3_resolve_frame_base_from_frame_with_tze(void)
+{
+    int status;
+    uintptr_t frame_base = 0;
+    struct mhu3_mbx_reg *mbx;
+
+    mbx = calloc(1, (2 * MHU3_BLOCK_SIZE));
+    TEST_ASSERT_NOT_NULL(mbx);
+
+    fwk_mmio_write_32((uintptr_t)&mbx->MHU_BLK_ID, MHU3_MBX_BLK_ID);
+    fwk_mmio_write_32(
+        (uintptr_t)&mbx->MBX_FEAT_SPT0, MHU3_FEAT_SPT0_TZE_SPT_MASK);
+
+    status = mhu3_resolve_frame_base(
+        (uintptr_t)mbx, MHU3_MBX_BLK_ID, MHU3_RSC_BLK_ID, &frame_base);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_UINT64((uintptr_t)mbx + MHU3_BLOCK_SIZE, frame_base);
+
+    free(mbx);
+}
+
+void test_mhu3_resolve_frame_base_from_wrapper_block(void)
+{
+    int status;
+    uintptr_t frame_base = 0;
+    uint32_t *wrapper_base;
+
+    wrapper_base = calloc(1, sizeof(uint32_t));
+    TEST_ASSERT_NOT_NULL(wrapper_base);
+    *wrapper_base = MHU3_RSC_BLK_ID;
+
+    status = mhu3_resolve_frame_base(
+        (uintptr_t)wrapper_base, MHU3_MBX_BLK_ID, MHU3_RSC_BLK_ID, &frame_base);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_UINT64(
+        (uintptr_t)wrapper_base + MHU3_BLOCK_SIZE, frame_base);
+
+    free(wrapper_base);
+}
+
+void test_mhu3_resolve_frame_base_invalid_block_id(void)
+{
+    int status;
+    uintptr_t frame_base = 0;
+    uint32_t *invalid_base;
+
+    invalid_base = calloc(1, sizeof(uint32_t));
+    TEST_ASSERT_NOT_NULL(invalid_base);
+    *invalid_base = 0xFU;
+
+    status = mhu3_resolve_frame_base(
+        (uintptr_t)invalid_base, MHU3_MBX_BLK_ID, MHU3_RSC_BLK_ID, &frame_base);
+    TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
+
+    free(invalid_base);
+}
+
 /* Helper function to setup values for unit tests */
 static int mhu3_fake_init(void)
 {
@@ -619,6 +711,12 @@ static int mhu3_fake_init(void)
     fake_device_1_mdbcw = (struct mhu3_mbx_mdbcw_reg
                                *)(tmp_mbx_base + MHU3_MBX_MDBCW_PAGE_OFFSET);
 
+    /* Set BLK_ID so mhu3_resolve_pbx/mbx_frame() identifies the frame type */
+    fwk_mmio_write_32(
+        (uintptr_t)&fake_device_1_pbx_base->MHU_BLK_ID, MHU3_PBX_BLK_ID);
+    fwk_mmio_write_32(
+        (uintptr_t)&fake_device_1_mbx_base->MHU_BLK_ID, MHU3_MBX_BLK_ID);
+
     feat_spt0 = (uint32_t *)(&fake_device_1_mbx_base->MBX_FEAT_SPT0);
     *feat_spt0 = 1U << 8;
     feat_spt0 = (uint32_t *)(&fake_device_1_pbx_base->PBX_FEAT_SPT0);
@@ -646,6 +744,51 @@ static int mhu3_fake_init(void)
     }
 
     return 0;
+}
+
+void test_mhu3_device_init_one_direction(void)
+{
+    struct mhu3_device_ctx saved = mhu3_ctx.device_ctx_table[0];
+    struct mod_mhu3_device_config config = *saved.config;
+    fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_MHU3, 0);
+
+    /* Receive-only configurations are used by the RD-V3 LCP firmware. */
+    mhu3_ctx.device_ctx_table[0] = (struct mhu3_device_ctx){ 0 };
+    config.out = 0;
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, mhu3_device_init(id, 0, &config));
+    TEST_ASSERT_EQUAL_PTR(saved.in_mbx, mhu3_ctx.device_ctx_table[0].in_mbx);
+    TEST_ASSERT_NULL(mhu3_ctx.device_ctx_table[0].out_pbx);
+
+    mhu3_ctx.device_ctx_table[0] = (struct mhu3_device_ctx){ 0 };
+    config.in = 0;
+    config.out = saved.config->out;
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, mhu3_device_init(id, 0, &config));
+    TEST_ASSERT_NULL(mhu3_ctx.device_ctx_table[0].in_mbx);
+    TEST_ASSERT_EQUAL_PTR(saved.out_pbx, mhu3_ctx.device_ctx_table[0].out_pbx);
+    mhu3_ctx.device_ctx_table[0] = saved;
+}
+
+void test_mhu3_remote_view_is_an_address_only(void)
+{
+    struct mhu3_device_ctx saved = mhu3_ctx.device_ctx_table[0];
+    struct mod_mhu3_device_config config = *saved.config;
+    struct mod_mhu3_channel_config channel =
+        MOD_MHU3_INIT_FCH(0, 0, MOD_MHU3_FCH_DIR_IN);
+    struct mod_transport_fast_channel_addr addr;
+    fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_MHU3, 0);
+    fwk_id_t fch = FWK_ID_SUB_ELEMENT(FWK_MODULE_IDX_MHU3, 0, 0);
+
+    /* These addresses are not mapped in the processor hosting the driver. */
+    config.in_target = UINT32_C(0x40000000);
+    config.out_target = UINT32_C(0x40040000);
+    config.channels = &channel;
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, mhu3_device_init(id, 1, &config));
+    fwk_module_is_valid_sub_element_id_ExpectAnyArgsAndReturn(true);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, mhu3_get_fch_address(fch, &addr));
+    TEST_ASSERT_EQUAL_UINT64(
+        config.out_target + MHU3_PBX_PFCW_PAGE_OFFSET,
+        addr.target_view_address);
+    mhu3_ctx.device_ctx_table[0] = saved;
 }
 
 void test_mhu3_fch_register_offsets(void)
@@ -846,6 +989,7 @@ void test_mhu3_fast_channel_ownership_masks_and_drains_unregistered(void)
     };
     config.channels = &channel;
     mhu3_ctx.device_ctx_table[0] = (struct mhu3_device_ctx){
+        .in_mbx = saved.in_mbx, .out_pbx = saved.out_pbx,
         .config = &config, .channel_ctx_table = &callback, .channels_count = 1,
         .fch_group_size = 32, .fch_count = 64, .fch_word_bytes = 4,
     };
@@ -939,6 +1083,14 @@ int mhu3_test_main(void)
     RUN_TEST(test_mhu3_isr_shared_channel_dispatches_only_pending_flag);
     RUN_TEST(test_mhu3_isr_shared_channel_preserves_other_w1c_flags);
     RUN_TEST(test_mhu3_isr_shared_channel_ignores_masked_and_inactive_flags);
+
+    RUN_TEST(test_mhu3_device_init_one_direction);
+    RUN_TEST(test_mhu3_remote_view_is_an_address_only);
+    RUN_TEST(test_mhu3_resolve_frame_base_invalid_params);
+    RUN_TEST(test_mhu3_resolve_frame_base_from_frame_without_tze);
+    RUN_TEST(test_mhu3_resolve_frame_base_from_frame_with_tze);
+    RUN_TEST(test_mhu3_resolve_frame_base_from_wrapper_block);
+    RUN_TEST(test_mhu3_resolve_frame_base_invalid_block_id);
 
     return UNITY_END();
 }
