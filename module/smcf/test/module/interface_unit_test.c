@@ -95,6 +95,23 @@ void utest_smcf_element_init(void)
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
+void utest_smcf_element_init_returns_data_address_error(void)
+{
+    int status;
+
+    fwk_id_get_element_idx_ExpectAndReturn(mgi_0_id, MGI_IDX_0);
+    mgi_get_num_of_monitors_ExpectAnyArgsAndReturn(MGI0_MLI_COUNT);
+    mgi_set_sample_type_ExpectAnyArgsAndReturn(FWK_SUCCESS);
+    mgi_number_of_data_values_per_monitor_ExpectAnyArgsAndReturn(1);
+    mgi_monitor_data_width_ExpectAnyArgsAndReturn(32);
+    mgi_is_data_packed_ExpectAnyArgsAndReturn(false);
+    smcf_data_set_data_address_ExpectAnyArgsAndReturn(FWK_E_ALIGN);
+
+    status = smcf_element_init(mgi_0_id, MGI0_MLI_COUNT, &config);
+
+    TEST_ASSERT_EQUAL(FWK_E_ALIGN, status);
+}
+
 void utest_smcf_init_sample_type_error(void)
 {
     int status;
@@ -231,23 +248,6 @@ void utest_smcf_mli_config_mode(void)
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
 }
 
-void utest_smcf_process_bind_request_api_out_of_range(void)
-{
-    fwk_id_t smcf_api_id_out_of_range =
-        FWK_ID_API_INIT(FWK_MODULE_IDX_SMCF, MOD_SMCF_API_IDX_COUNT);
-    int status;
-
-    fwk_id_get_api_idx_ExpectAnyArgsAndReturn(MOD_SMCF_API_IDX_COUNT);
-
-    status = smcf_process_bind_request(
-        fwk_module_id_sensor,
-        fwk_module_id_smcf,
-        smcf_api_id_out_of_range,
-        NULL);
-
-    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
-}
-
 void utest_smcf_mli_config_mode_returns_invalid_mli_error(void)
 {
     fwk_id_t mli_id = FWK_ID_NONE_INIT;
@@ -289,6 +289,23 @@ void utest_smcf_mli_config_mode_returns_mode_value_error(void)
     status = control_api.config_mode(mli_id, UINT32_MAX, 0);
 
     TEST_ASSERT_EQUAL(FWK_E_DATA, status);
+}
+
+void utest_smcf_process_bind_request_api_out_of_range(void)
+{
+    fwk_id_t smcf_api_id_out_of_range =
+        FWK_ID_API_INIT(FWK_MODULE_IDX_SMCF, MOD_SMCF_API_IDX_COUNT);
+    int status;
+
+    fwk_id_get_api_idx_ExpectAnyArgsAndReturn(MOD_SMCF_API_IDX_COUNT);
+
+    status = smcf_process_bind_request(
+        fwk_module_id_sensor,
+        fwk_module_id_smcf,
+        smcf_api_id_out_of_range,
+        NULL);
+
+    TEST_ASSERT_EQUAL(FWK_E_RANGE, status);
 }
 
 void utest_smcf_process_bind_request(void)
@@ -501,6 +518,7 @@ void utest_smcf_process_bind_request_interrupt_api(void)
     fwk_id_get_api_idx_ExpectAnyArgsAndReturn(MOD_SMCF_API_IDX_INTERRUPT);
     fwk_id_is_type_ExpectAnyArgsAndReturn(true);
     fwk_id_get_element_idx_ExpectAnyArgsAndReturn(0);
+    mgi_interrupt_source_unmask_Ignore();
 
     status = smcf_process_bind_request(
         source_id, target_id, api_id, (const void **)&api);
@@ -518,7 +536,6 @@ void utest_smcf_mli_enable_error_mli_id(void)
     status = smcf_mli_enable(mli_id);
 
     TEST_ASSERT_EQUAL(FWK_E_PARAM, status);
-    mgi_interrupt_source_unmask_Ignore();
 }
 
 void utest_smcf_mli_enable_num_of_monitor_error(void)
@@ -597,6 +614,7 @@ int mod_smcf_test_main(void)
     UNITY_BEGIN();
     RUN_TEST(utest_smcf_init);
     RUN_TEST(utest_smcf_element_init);
+    RUN_TEST(utest_smcf_element_init_returns_data_address_error);
     RUN_TEST(utest_smcf_init_sample_type_error);
     RUN_TEST(utest_smcf_mli_config_mode_error_mli_id);
     RUN_TEST(utest_smcf_mli_config_mode_error_num_mode_registers);
@@ -606,6 +624,9 @@ int mod_smcf_test_main(void)
     RUN_TEST(utest_smcf_mli_config_mode_set_value_error_program);
     RUN_TEST(utest_smcf_mli_config_mode_set_value_error_setting);
     RUN_TEST(utest_smcf_mli_config_mode);
+    RUN_TEST(utest_smcf_mli_config_mode_returns_invalid_mli_error);
+    RUN_TEST(utest_smcf_mli_config_mode_returns_mode_index_error);
+    RUN_TEST(utest_smcf_mli_config_mode_returns_mode_value_error);
     RUN_TEST(utest_smcf_process_bind_request_api_out_of_range);
     RUN_TEST(utest_smcf_process_bind_request);
     RUN_TEST(utest_smcf_mgi_data_sample_bad_id);
@@ -624,9 +645,6 @@ int mod_smcf_test_main(void)
     RUN_TEST(utest_smcf_mli_enable_error_mli_id);
     RUN_TEST(utest_smcf_mli_enable_num_of_monitor_error);
     RUN_TEST(utest_smcf_mli_enable_success);
-    RUN_TEST(utest_smcf_mli_config_mode_returns_invalid_mli_error);
-    RUN_TEST(utest_smcf_mli_config_mode_returns_mode_index_error);
-    RUN_TEST(utest_smcf_mli_config_mode_returns_mode_value_error);
     RUN_TEST(utest_smcf_mli_disable_error_mli_id);
     RUN_TEST(utest_smcf_mli_disable_num_of_monitor_error);
     RUN_TEST(utest_smcf_mli_disable_success);

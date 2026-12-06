@@ -691,7 +691,11 @@ static int smcf_element_init(
         return status;
     }
 
-    smcf_element_init_set_data_attributes(ctx);
+    status = smcf_element_init_set_data_attributes(ctx);
+    if (status != FWK_SUCCESS) {
+        /* Do not activate an MGI without a usable telemetry data path. */
+        return status;
+    }
 
     smcf_element_init_setup_interrupt(ctx);
 

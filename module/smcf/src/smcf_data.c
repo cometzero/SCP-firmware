@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2023, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2023-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -11,6 +11,22 @@
 #include <fwk_assert.h>
 
 #include <stddef.h>
+
+/*
+ * Keep retry policy module-wide for now. Move it into SMCF element
+ * configuration if MGIs need different retry limits.
+ */
+#define SMCF_DATA_SAMPLE_READ_MAX_ATTEMPTS 10
+
+struct smcf_data_header_snapshot {
+    uint32_t format;
+    uint32_t group_id;
+    uint32_t valid_bits;
+    uint32_t start_count_id;
+    uint32_t end_count_id;
+    uint32_t start_tag_length;
+    uint32_t end_tag_length;
+};
 
 static void smcf_memcpy_32bit(
     uint32_t *dest,
@@ -384,6 +400,15 @@ static bool is_sample_id_status_count_id(const uint32_t sample_id_encoded)
             SMCF_MGI_SMPID_STATUS_POS) == SMCF_SAMPLE_ID_VALID_COUNT;
 }
 
+static bool is_count_id_match(
+    const uint32_t count_id,
+    const uint32_t current_count)
+{
+    /* Compare only valid encoded count IDs captured from the same sample. */
+    return is_sample_id_status_count_id(count_id) &&
+        (count_id == current_count);
+}
+
 static bool is_sample_id_status_tag_length(const uint32_t sample_id_encoded)
 {
     return ((sample_id_encoded & SMCF_MGI_SMPID_STATUS) >>
@@ -391,25 +416,62 @@ static bool is_sample_id_status_tag_length(const uint32_t sample_id_encoded)
 }
 
 static bool check_valid_bits(
-    const struct data_header header,
+    const struct smcf_data_header_snapshot *const header,
     const unsigned int mli_index)
 {
-    return (is_header_include_valid_bits(header.format)) ?
-        (((*header.valid_bits_addr) >> mli_index) == 1) :
+    /*
+     * The valid-bits field covers only MLI indexes 0-31. For higher indexes,
+     * skip this check and let the remaining header checks determine validity.
+     */
+    if (mli_index >= 32U) {
+        return true;
+    }
+
+    return (is_header_include_valid_bits(header->format)) ?
+        ((header->valid_bits & (1U << mli_index)) != 0) :
         true;
 }
 
-static bool check_count_id(const struct data_header header)
+static void read_header(
+    const struct data_header header,
+    struct smcf_data_header_snapshot *const header_copy)
 {
-    return (is_header_include_count_id(header.format)) ?
-        is_sample_id_status_count_id(*header.start_count_id_addr) :
+    *header_copy = (struct smcf_data_header_snapshot){ 0 };
+    header_copy->format = header.format;
+
+    if (is_header_include_group_id(header.format)) {
+        header_copy->group_id = *header.group_id_addr;
+    }
+
+    if (is_header_include_valid_bits(header.format)) {
+        header_copy->valid_bits = *header.valid_bits_addr;
+    }
+
+    if (is_header_include_count_id(header.format)) {
+        header_copy->start_count_id = *header.start_count_id_addr;
+    }
+
+    if (is_header_include_tag_id(header.format)) {
+        header_copy->start_tag_length = *header.start_tag_length_addr;
+    }
+
+    if (is_header_include_end_id(header.format)) {
+        header_copy->end_count_id = *header.end_count_id_addr;
+        header_copy->end_tag_length = *header.end_tag_length_addr;
+    }
+}
+
+static bool check_count_id(const struct smcf_data_header_snapshot *const header)
+{
+    return (is_header_include_count_id(header->format)) ?
+        is_sample_id_status_count_id(header->start_count_id) :
         true;
 }
 
-static bool check_tag_id(const struct data_header header)
+static bool check_tag_id(const struct smcf_data_header_snapshot *const header)
 {
-    return (is_header_include_tag_id(header.format)) ?
-        is_sample_id_status_tag_length(*header.start_tag_length_addr) :
+    return (is_header_include_tag_id(header->format)) ?
+        is_sample_id_status_tag_length(header->start_tag_length) :
         true;
 }
 
@@ -420,51 +482,78 @@ static bool is_tag_state_valid(const struct data_header header)
         false;
 }
 
-static bool check_end_id(const struct data_header header)
+static bool check_end_id(const struct smcf_data_header_snapshot *const header)
 {
-    return (is_header_include_end_id(header.format) &&
-            is_header_include_count_id(header.format)) ?
-        (*header.start_count_id_addr == *header.end_count_id_addr) :
+    return (is_header_include_end_id(header->format) &&
+            is_header_include_count_id(header->format)) ?
+        (header->start_count_id == header->end_count_id) :
         true;
 }
 
 static bool smcf_data_is_sample_valid_before_copy(
-    const struct data_header header,
+    const struct smcf_data_header_snapshot *const header,
     const unsigned int mli_index)
 {
     return check_valid_bits(header, mli_index) && check_count_id(header) &&
         check_tag_id(header) && check_end_id(header);
 }
 
-static uint32_t get_start_sample_id_value(const struct data_header header)
-{
-    if (!is_header_include_count_id(header.format)) {
-        return 0;
-    }
-
-    if (!is_sample_id_status_count_id(*header.start_count_id_addr)) {
-        return 0;
-    }
-
-    return *header.start_count_id_addr & SMCF_MGI_SMPID_VALUE;
-}
-
-static bool is_count_id_match(
-    const uint32_t sample_id_encoded,
-    const uint32_t current_count)
-{
-    return (sample_id_encoded & SMCF_MGI_SMPID_VALUE) == current_count;
-}
-
 static bool smcf_data_is_sample_valid_after_copy(
-    const struct data_header header,
+    const struct smcf_data_header_snapshot *const header,
     const uint32_t current_count)
 {
-    return (is_header_include_count_id(header.format)) &&
-            is_header_include_end_id(header.format) ?
-        is_count_id_match(*header.start_count_id_addr, current_count) &&
-            is_count_id_match(*header.end_count_id_addr, current_count) :
+    return (is_header_include_count_id(header->format) &&
+            is_header_include_end_id(header->format)) ?
+        is_count_id_match(header->start_count_id, current_count) &&
+            is_count_id_match(header->end_count_id, current_count) :
         true;
+}
+
+static bool smcf_data_is_same_header(
+    const struct smcf_data_header_snapshot *const header_before_copy,
+    const struct smcf_data_header_snapshot *const header_after_copy)
+{
+    const bool has_start_count_id =
+        is_header_include_count_id(header_before_copy->format);
+    const bool has_start_tag_id =
+        is_header_include_tag_id(header_before_copy->format);
+
+    /*
+     * Without END_ID and at least one sample identifier, there is no
+     * before/after marker to compare for torn-sample detection.
+     */
+    if (!is_header_include_end_id(header_before_copy->format) ||
+        !(has_start_count_id || has_start_tag_id)) {
+        return true;
+    }
+
+    if (is_header_include_group_id(header_before_copy->format) &&
+        (header_before_copy->group_id != header_after_copy->group_id)) {
+        return false;
+    }
+
+    if (is_header_include_valid_bits(header_before_copy->format) &&
+        (header_before_copy->valid_bits != header_after_copy->valid_bits)) {
+        return false;
+    }
+
+    if (has_start_count_id &&
+        ((header_before_copy->start_count_id !=
+          header_after_copy->start_count_id) ||
+         (header_before_copy->end_count_id !=
+          header_after_copy->end_count_id))) {
+        return false;
+    }
+
+    if (has_start_tag_id &&
+        ((header_before_copy->start_tag_length !=
+          header_after_copy->start_tag_length) ||
+         (header_before_copy->end_tag_length !=
+          header_after_copy->end_tag_length))) {
+        return false;
+    }
+
+    return true;
 }
 
 uint32_t smcf_data_get_tag_length(const struct data_header header)
@@ -502,27 +591,39 @@ int smcf_data_get_data(
     uint32_t *const data_dest_addr,
     uint32_t *const tag_dest_addr)
 {
-    uint32_t count_id;
+    unsigned int attempt;
+    struct smcf_data_header_snapshot header_before_copy = { 0 };
+    struct smcf_data_header_snapshot header_after_copy = { 0 };
 
-    if (!smcf_data_is_sample_valid_before_copy(
-            data_attributes.header, mli_index)) {
-        return FWK_E_STATE;
+    /*
+     * Sample the header around the data copy. If the producer advances the
+     * count IDs while the payload is being copied, the snapshots will differ
+     * and the read must be retried to avoid returning torn sample data.
+     */
+    for (attempt = 0; attempt < SMCF_DATA_SAMPLE_READ_MAX_ATTEMPTS; attempt++) {
+        read_header(data_attributes.header, &header_before_copy);
+
+        if (!smcf_data_is_sample_valid_before_copy(
+                &header_before_copy, mli_index)) {
+            continue;
+        }
+
+        if (tag_dest_addr != NULL) {
+            smcf_data_copy_tag(data_attributes.header, tag_dest_addr);
+        }
+
+        smcf_copy_data(data_attributes, mli_index, data_dest_addr);
+
+        read_header(data_attributes.header, &header_after_copy);
+
+        if (smcf_data_is_sample_valid_after_copy(
+                &header_after_copy, header_before_copy.start_count_id) &&
+            smcf_data_is_same_header(&header_before_copy, &header_after_copy)) {
+            return FWK_SUCCESS;
+        }
     }
 
-    count_id = get_start_sample_id_value(data_attributes.header);
-
-    if (tag_dest_addr != NULL) {
-        smcf_data_copy_tag(data_attributes.header, tag_dest_addr);
-    }
-
-    smcf_copy_data(data_attributes, mli_index, data_dest_addr);
-
-    if (!smcf_data_is_sample_valid_after_copy(
-            data_attributes.header, count_id)) {
-        return FWK_E_STATE;
-    }
-
-    return FWK_SUCCESS;
+    return FWK_E_DATA;
 }
 
 uint32_t smcf_data_get_group_id(const struct smcf_data_attr data_attributes)

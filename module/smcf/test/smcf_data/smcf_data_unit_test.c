@@ -1,6 +1,6 @@
 /*
  * Arm SCP/MCP Software
- * Copyright (c) 2023, Arm Limited and Contributors. All rights reserved.
+ * Copyright (c) 2023-2026, Arm Limited and Contributors. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -251,7 +251,7 @@ void utest_smcf_copy_data_mli0_1_24_bit(void)
     unsigned int mli_idx = 1;
     uint32_t output_buffer[num_items];
     uint32_t expected_data[num_items * num_mli];
-    uint32_t hardware_data[num_items];
+    uint32_t hardware_data[num_items * num_mli];
     struct smcf_data_attr data_attr = {
         .data_addr = hardware_data,
         .num_of_data = num_items,
@@ -275,7 +275,7 @@ void utest_smcf_copy_data_mli0_1_16_bit(void)
     unsigned int mli_idx = 1;
     uint32_t output_buffer[num_items];
     uint32_t expected_data[num_items * num_mli];
-    uint32_t hardware_data[num_items];
+    uint32_t hardware_data[num_items * num_mli];
     struct smcf_data_attr data_attr = {
         .data_addr = hardware_data,
         .num_of_data = num_items,
@@ -299,7 +299,7 @@ void utest_smcf_copy_data_mli0_3_16_bit(void)
     unsigned int mli_idx = 1;
     uint32_t out_buffer[num_items];
     uint32_t expected_data[num_items * num_mli];
-    uint32_t hardware_data[num_items];
+    uint32_t hardware_data[num_items * num_mli];
     struct smcf_data_attr data_attr = {
         .data_addr = hardware_data,
         .num_of_data = num_items,
@@ -584,7 +584,7 @@ void utest_smcf_data_copy_tag(void)
 {
     uint32_t const sample_tag_length = 4;
     uint32_t FWK_R hw_tag_length = /* (tag lenght) + tag length value */
-        (9 << 28) + sample_tag_length;
+        (UINT32_C(9) << 28) + sample_tag_length;
     uint32_t sample_tag[sample_tag_length];
     uint32_t expected_sample_tag[sample_tag_length];
     struct data_header data_header;
@@ -1244,12 +1244,16 @@ void utest_smcf_sample_valid_before_copy_no_valid_bits(void)
     bool is_available = true;
     unsigned int mli_index = 0;
     uint32_t FWK_R valid_bits = 0x0;
+    struct smcf_data_header_snapshot header_copy;
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_DATA_VALID_BITS,
         .valid_bits_addr = &valid_bits,
     };
 
-    is_available = smcf_data_is_sample_valid_before_copy(header, mli_index);
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_before_copy(&header_copy, mli_index);
 
     TEST_ASSERT_FALSE(is_available);
 }
@@ -1258,11 +1262,15 @@ void utest_smcf_sample_valid_before_copy_yes_valid_bits_not_supported(void)
 {
     bool is_available = false;
     unsigned int mli_index = 0;
+    struct smcf_data_header_snapshot header_copy;
     struct data_header header = {
         .format = 0,
     };
 
-    is_available = smcf_data_is_sample_valid_before_copy(header, mli_index);
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_before_copy(&header_copy, mli_index);
 
     TEST_ASSERT_TRUE(is_available);
 }
@@ -1272,12 +1280,73 @@ void utest_smcf_sample_valid_before_copy_yes_valid_bits_mli0(void)
     bool is_available = false;
     unsigned int mli_index = 0;
     uint32_t FWK_R valid_bits = 0x1;
+    struct smcf_data_header_snapshot header_copy;
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_DATA_VALID_BITS,
         .valid_bits_addr = &valid_bits,
     };
 
-    is_available = smcf_data_is_sample_valid_before_copy(header, mli_index);
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_before_copy(&header_copy, mli_index);
+
+    TEST_ASSERT_TRUE(is_available);
+}
+
+void utest_smcf_sample_valid_before_copy_yes_multiple_valid_bits(void)
+{
+    bool is_available = false;
+    unsigned int mli_index = 1;
+    uint32_t FWK_R valid_bits = (1U << 0) | (1U << mli_index) | (1U << 2);
+    struct smcf_data_header_snapshot header_copy;
+    struct data_header header = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_DATA_VALID_BITS,
+        .valid_bits_addr = &valid_bits,
+    };
+
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_before_copy(&header_copy, mli_index);
+
+    TEST_ASSERT_TRUE(is_available);
+}
+
+void utest_smcf_sample_valid_before_copy_no_valid_bit_for_selected_mli(void)
+{
+    bool is_available = true;
+    unsigned int mli_index = 1;
+    uint32_t FWK_R valid_bits = (1U << 0) | (1U << 2);
+    struct smcf_data_header_snapshot header_copy;
+    struct data_header header = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_DATA_VALID_BITS,
+        .valid_bits_addr = &valid_bits,
+    };
+
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_before_copy(&header_copy, mli_index);
+
+    TEST_ASSERT_FALSE(is_available);
+}
+
+void utest_smcf_sample_valid_before_copy_yes_valid_bits_mli31(void)
+{
+    bool is_available = false;
+    unsigned int mli_index = 31;
+    uint32_t FWK_R valid_bits = 1U << mli_index;
+    struct smcf_data_header_snapshot header_copy;
+    struct data_header header = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_DATA_VALID_BITS,
+        .valid_bits_addr = &valid_bits,
+    };
+
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_before_copy(&header_copy, mli_index);
 
     TEST_ASSERT_TRUE(is_available);
 }
@@ -1286,13 +1355,17 @@ void utest_smcf_sample_valid_before_copy_yes_valid_bits_mli32(void)
 {
     bool is_available = false;
     unsigned int mli_index = 32;
-    uint32_t FWK_R valid_bits = 0x1 << mli_index;
+    uint32_t FWK_R valid_bits = UINT32_C(1);
+    struct smcf_data_header_snapshot header_copy;
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_DATA_VALID_BITS,
         .valid_bits_addr = &valid_bits,
     };
 
-    is_available = smcf_data_is_sample_valid_before_copy(header, mli_index);
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_before_copy(&header_copy, mli_index);
 
     TEST_ASSERT_TRUE(is_available);
 }
@@ -1301,13 +1374,17 @@ void utest_smcf_sample_valid_before_copy_count_id_no_status_power_off(void)
 {
     bool is_available = true;
     unsigned int mli_index = 0;
-    uint32_t FWK_R start_count = 1 << 28; /* status powered off */
+    uint32_t FWK_R start_count = UINT32_C(1) << 28; /* status powered off */
+    struct smcf_data_header_snapshot header_copy;
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID,
         .start_count_id_addr = &start_count,
     };
 
-    is_available = smcf_data_is_sample_valid_before_copy(header, mli_index);
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_before_copy(&header_copy, mli_index);
 
     TEST_ASSERT_FALSE(is_available);
 }
@@ -1316,31 +1393,62 @@ void utest_smcf_sample_valid_before_copy_tag_no_status_power_off(void)
 {
     bool is_available = true;
     unsigned int mli_index = 0;
-    uint32_t FWK_R tag_length = 1 << 28; /* status powered off */
+    uint32_t FWK_R tag_length = UINT32_C(1) << 28; /* status powered off */
+    struct smcf_data_header_snapshot header_copy;
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_TAG_ID,
         .start_tag_length_addr = &tag_length,
     };
 
-    is_available = smcf_data_is_sample_valid_before_copy(header, mli_index);
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_before_copy(&header_copy, mli_index);
 
     TEST_ASSERT_FALSE(is_available);
+}
+
+void utest_smcf_read_header_end_id_reads_end_count_and_tag_length(void)
+{
+    uint32_t FWK_R end_count =
+        (UINT32_C(0x8) << 28) + 4; /* (count id) + end val */
+    uint32_t FWK_R end_tag_length =
+        (UINT32_C(0x9) << 28) + 2; /* (tag length id) + end val */
+    struct smcf_data_header_snapshot header_copy;
+    struct data_header header = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_END_ID,
+        .end_count_id_addr = &end_count,
+        .end_tag_length_addr = &end_tag_length,
+    };
+
+    read_header(header, &header_copy);
+
+    TEST_ASSERT_EQUAL(end_count, header_copy.end_count_id);
+    TEST_ASSERT_EQUAL(end_tag_length, header_copy.end_tag_length);
 }
 
 void utest_smcf_sample_valid_before_copy_no_start_end_count_mismatch(void)
 {
     bool is_available = true;
     unsigned int mli_index = 0;
-    uint32_t FWK_R start_count = (0x8 << 28) + 4; /* (count id) + start val */
-    uint32_t FWK_R end_count = (0x8 << 28) + 3; /* (count id) + end val */
+    uint32_t FWK_R start_count =
+        (UINT32_C(0x8) << 28) + 4; /* (count id) + start val */
+    uint32_t FWK_R end_count =
+        (UINT32_C(0x8) << 28) + 3; /* (count id) + end val */
+    uint32_t FWK_R end_tag_length = 0;
+    struct smcf_data_header_snapshot header_copy;
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
             SMCF_SAMPLE_HEADER_FORMAT_END_ID,
         .start_count_id_addr = &start_count,
         .end_count_id_addr = &end_count,
+        .end_tag_length_addr = &end_tag_length,
     };
 
-    is_available = smcf_data_is_sample_valid_before_copy(header, mli_index);
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_before_copy(&header_copy, mli_index);
 
     TEST_ASSERT_FALSE(is_available);
 }
@@ -1349,16 +1457,24 @@ void utest_smcf_sample_valid_before_copy_yes_start_end_count_match(void)
 {
     bool is_available = false;
     unsigned int mli_index = 0;
-    uint32_t FWK_R start_count = (0x8 << 28) + 4; /* (count id) + start val */
-    uint32_t FWK_R end_count = (0x8 << 28) + 4; /* (count id) + end val */
+    uint32_t FWK_R start_count =
+        (UINT32_C(0x8) << 28) + 4; /* (count id) + start val */
+    uint32_t FWK_R end_count =
+        (UINT32_C(0x8) << 28) + 4; /* (count id) + end val */
+    uint32_t FWK_R end_tag_length = 0;
+    struct smcf_data_header_snapshot header_copy;
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
             SMCF_SAMPLE_HEADER_FORMAT_END_ID,
         .start_count_id_addr = &start_count,
         .end_count_id_addr = &end_count,
+        .end_tag_length_addr = &end_tag_length,
     };
 
-    is_available = smcf_data_is_sample_valid_before_copy(header, mli_index);
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_before_copy(&header_copy, mli_index);
 
     TEST_ASSERT_TRUE(is_available);
 }
@@ -1366,17 +1482,26 @@ void utest_smcf_sample_valid_before_copy_yes_start_end_count_match(void)
 void utest_smcf_sample_valid_after_copy_no_start_count_mismatch(void)
 {
     bool is_available = true;
-    uint32_t current_count = 4;
-    uint32_t FWK_R start_count = (0x8 << 28) + 5; /* (count id) + end val */
-    uint32_t FWK_R end_count = (0x8 << 28) + 4; /* (count id) + end val */
+    uint32_t FWK_R current_count =
+        (UINT32_C(0x8) << 28) + 4; /* (count id) + current val */
+    uint32_t FWK_R start_count =
+        (UINT32_C(0x8) << 28) + 5; /* (count id) + start val */
+    uint32_t FWK_R end_count =
+        (UINT32_C(0x8) << 28) + 4; /* (count id) + end val */
+    uint32_t FWK_R end_tag_length = 0;
+    struct smcf_data_header_snapshot header_copy;
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
             SMCF_SAMPLE_HEADER_FORMAT_END_ID,
         .start_count_id_addr = &start_count,
         .end_count_id_addr = &end_count,
+        .end_tag_length_addr = &end_tag_length,
     };
 
-    is_available = smcf_data_is_sample_valid_after_copy(header, current_count);
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_after_copy(&header_copy, current_count);
 
     TEST_ASSERT_FALSE(is_available);
 }
@@ -1384,37 +1509,201 @@ void utest_smcf_sample_valid_after_copy_no_start_count_mismatch(void)
 void utest_smcf_sample_valid_after_copy_no_end_count_mismatch(void)
 {
     bool is_available = true;
-    uint32_t current_count = 4;
-    uint32_t FWK_R start_count = (0x8 << 28) + 5; /* (count id) + end val */
-    uint32_t FWK_R end_count = (0x8 << 28) + 5; /* (count id) + end val */
+    uint32_t FWK_R current_count =
+        (UINT32_C(0x8) << 28) + 4; /* (count id) + current val */
+    uint32_t FWK_R start_count =
+        (UINT32_C(0x8) << 28) + 4; /* (count id) + start val */
+    uint32_t FWK_R end_count =
+        (UINT32_C(0x8) << 28) + 5; /* (count id) + end val */
+    uint32_t FWK_R end_tag_length = 0;
+    struct smcf_data_header_snapshot header_copy;
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
             SMCF_SAMPLE_HEADER_FORMAT_END_ID,
         .start_count_id_addr = &start_count,
         .end_count_id_addr = &end_count,
+        .end_tag_length_addr = &end_tag_length,
     };
 
-    is_available = smcf_data_is_sample_valid_after_copy(header, current_count);
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_after_copy(&header_copy, current_count);
 
     TEST_ASSERT_FALSE(is_available);
+}
+
+void utest_smcf_same_header_no_end_count_mismatch(void)
+{
+    bool is_available = true;
+    struct smcf_data_header_snapshot header_before_copy = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
+            SMCF_SAMPLE_HEADER_FORMAT_END_ID,
+        .start_count_id =
+            (UINT32_C(0x8) << 28) + 4, /* (count id) + start val */
+        .end_count_id = (UINT32_C(0x8) << 28) + 4, /* (count id) + end val */
+    };
+    struct smcf_data_header_snapshot header_after_copy = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
+            SMCF_SAMPLE_HEADER_FORMAT_END_ID,
+        .start_count_id =
+            (UINT32_C(0x8) << 28) + 5, /* (count id) + start val */
+        .end_count_id = (UINT32_C(0x8) << 28) + 5, /* (count id) + end val */
+    };
+
+    is_available =
+        smcf_data_is_same_header(&header_before_copy, &header_after_copy);
+
+    TEST_ASSERT_FALSE(is_available);
+}
+
+void utest_smcf_same_header_yes_count_match(void)
+{
+    bool is_available = false;
+    struct smcf_data_header_snapshot header_before_copy = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
+            SMCF_SAMPLE_HEADER_FORMAT_END_ID,
+        .start_count_id =
+            (UINT32_C(0x8) << 28) + 5, /* (count id) + start val */
+        .end_count_id = (UINT32_C(0x8) << 28) + 5, /* (count id) + end val */
+    };
+    struct smcf_data_header_snapshot header_after_copy = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
+            SMCF_SAMPLE_HEADER_FORMAT_END_ID,
+        .start_count_id =
+            (UINT32_C(0x8) << 28) + 5, /* (count id) + start val */
+        .end_count_id = (UINT32_C(0x8) << 28) + 5, /* (count id) + end val */
+    };
+
+    is_available =
+        smcf_data_is_same_header(&header_before_copy, &header_after_copy);
+
+    TEST_ASSERT_TRUE(is_available);
+}
+
+void utest_smcf_same_header_no_group_id_mismatch(void)
+{
+    bool is_available = true;
+    struct smcf_data_header_snapshot header_before_copy = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_GROUP_ID |
+            SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
+            SMCF_SAMPLE_HEADER_FORMAT_END_ID,
+        .group_id = 1,
+        .start_count_id =
+            (UINT32_C(0x8) << 28) + 5, /* (count id) + start val */
+        .end_count_id = (UINT32_C(0x8) << 28) + 5, /* (count id) + end val */
+    };
+    struct smcf_data_header_snapshot header_after_copy = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_GROUP_ID |
+            SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
+            SMCF_SAMPLE_HEADER_FORMAT_END_ID,
+        .group_id = 2,
+        .start_count_id =
+            (UINT32_C(0x8) << 28) + 5, /* (count id) + start val */
+        .end_count_id = (UINT32_C(0x8) << 28) + 5, /* (count id) + end val */
+    };
+
+    is_available =
+        smcf_data_is_same_header(&header_before_copy, &header_after_copy);
+
+    TEST_ASSERT_FALSE(is_available);
+}
+
+void utest_smcf_same_header_no_valid_bits_mismatch(void)
+{
+    bool is_available = true;
+    struct smcf_data_header_snapshot header_before_copy = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_DATA_VALID_BITS |
+            SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
+            SMCF_SAMPLE_HEADER_FORMAT_END_ID,
+        .valid_bits = 1,
+        .start_count_id =
+            (UINT32_C(0x8) << 28) + 5, /* (count id) + start val */
+        .end_count_id = (UINT32_C(0x8) << 28) + 5, /* (count id) + end val */
+    };
+    struct smcf_data_header_snapshot header_after_copy = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_DATA_VALID_BITS |
+            SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
+            SMCF_SAMPLE_HEADER_FORMAT_END_ID,
+        .valid_bits = 0,
+        .start_count_id =
+            (UINT32_C(0x8) << 28) + 5, /* (count id) + start val */
+        .end_count_id = (UINT32_C(0x8) << 28) + 5, /* (count id) + end val */
+    };
+
+    is_available =
+        smcf_data_is_same_header(&header_before_copy, &header_after_copy);
+
+    TEST_ASSERT_FALSE(is_available);
+}
+
+void utest_smcf_same_header_no_tag_length_mismatch(void)
+{
+    bool is_available = true;
+    struct smcf_data_header_snapshot header_before_copy = {
+        .format =
+            SMCF_SAMPLE_HEADER_FORMAT_TAG_ID | SMCF_SAMPLE_HEADER_FORMAT_END_ID,
+        .start_tag_length = (UINT32_C(0x9) << 28) + 4,
+        .end_tag_length = (UINT32_C(0x9) << 28) + 4,
+    };
+    struct smcf_data_header_snapshot header_after_copy = {
+        .format =
+            SMCF_SAMPLE_HEADER_FORMAT_TAG_ID | SMCF_SAMPLE_HEADER_FORMAT_END_ID,
+        .start_tag_length = (UINT32_C(0x9) << 28) + 5,
+        .end_tag_length = (UINT32_C(0x9) << 28) + 5,
+    };
+
+    is_available =
+        smcf_data_is_same_header(&header_before_copy, &header_after_copy);
+
+    TEST_ASSERT_FALSE(is_available);
+}
+
+void utest_smcf_same_header_yes_without_end_id(void)
+{
+    bool is_available = false;
+    struct smcf_data_header_snapshot header_before_copy = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID,
+        .start_count_id =
+            (UINT32_C(0x8) << 28) + 4, /* (count id) + start val */
+    };
+    struct smcf_data_header_snapshot header_after_copy = {
+        .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID,
+        .start_count_id =
+            (UINT32_C(0x8) << 28) + 5, /* (count id) + start val */
+    };
+
+    is_available =
+        smcf_data_is_same_header(&header_before_copy, &header_after_copy);
+
+    TEST_ASSERT_TRUE(is_available);
 }
 
 void utest_smcf_sample_valid_after_copy_yes_start_end_count_match(void)
 {
     bool is_available = true;
-    uint32_t current_count = 5;
-    uint32_t FWK_R start_count = (0x8 << 28) + 5; /* (count id) + end val */
-    uint32_t FWK_R end_count = (0x8 << 28) + 5; /* (count id) + end val */
+    uint32_t FWK_R start_count =
+        (UINT32_C(0x8) << 28) + 5; /* (count id) + start val */
+    uint32_t FWK_R end_count =
+        (UINT32_C(0x8) << 28) + 5; /* (count id) + end val */
+    uint32_t FWK_R end_tag_length = 0;
+    struct smcf_data_header_snapshot header_copy;
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
             SMCF_SAMPLE_HEADER_FORMAT_END_ID,
         .start_count_id_addr = &start_count,
         .end_count_id_addr = &end_count,
+        .end_tag_length_addr = &end_tag_length,
     };
 
-    is_available = smcf_data_is_sample_valid_after_copy(header, current_count);
+    read_header(header, &header_copy);
+
+    is_available =
+        smcf_data_is_sample_valid_after_copy(&header_copy, start_count);
 
     TEST_ASSERT_TRUE(is_available);
+    TEST_ASSERT_EQUAL(start_count, header_copy.start_count_id);
+    TEST_ASSERT_EQUAL(end_count, header_copy.end_count_id);
 }
 
 void utest_smcf_data_get_data_fail_mgi_off(void)
@@ -1423,7 +1712,7 @@ void utest_smcf_data_get_data_fail_mgi_off(void)
     uint32_t mli_index = 0;
     uint32_t buffer;
     uint32_t tag;
-    uint32_t count_id = (0x1 << 28); /* status off */
+    uint32_t count_id = (UINT32_C(0x1) << 28); /* status off */
     struct smcf_data_attr data_attr = {
         .header = {
             .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID,
@@ -1433,7 +1722,89 @@ void utest_smcf_data_get_data_fail_mgi_off(void)
 
     status = smcf_data_get_data(data_attr, mli_index, &buffer, &tag);
 
-    TEST_ASSERT_EQUAL(FWK_E_STATE, status);
+    TEST_ASSERT_EQUAL(FWK_E_DATA, status);
+}
+
+/*
+ * The retry tests use the tag copy destination to update the count ID backing
+ * storage between the first copy and the after-copy header read. This models
+ * the SMCF producer advancing the sample while firmware is reading it.
+ */
+void utest_smcf_data_get_data_retries_after_sample_id_mismatch(void)
+{
+    int status = FWK_E_STATE;
+    uint32_t mli_index = 0;
+    uint32_t data = 0xAA;
+    uint32_t buffer = 0;
+    uint32_t count_ids[2] = {
+        (UINT32_C(0x8) << 28) + 4, /* (count id) + start val */
+        (UINT32_C(0x8) << 28) + 4, /* (count id) + end val */
+    };
+    uint32_t tag_length = (UINT32_C(0x9) << 28) + 2;
+    uint32_t retry_count_ids[2] = {
+        (UINT32_C(0x8) << 28) + 5, /* (count id) + start val */
+        (UINT32_C(0x8) << 28) + 5, /* (count id) + end val */
+    };
+    struct smcf_data_attr data_attr = {
+        .header = {
+            .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
+                      SMCF_SAMPLE_HEADER_FORMAT_END_ID |
+                      SMCF_SAMPLE_HEADER_FORMAT_TAG_ID,
+            .start_count_id_addr = &count_ids[0],
+            .end_count_id_addr = &count_ids[1],
+            .start_tag_length_addr = &tag_length,
+            .end_tag_length_addr = &tag_length,
+            .start_tag_addr = retry_count_ids,
+        },
+        .data_addr = &data,
+        .num_of_data = 1,
+        .data_width = 32,
+    };
+
+    status = smcf_data_get_data(data_attr, mli_index, &buffer, count_ids);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL(data, buffer);
+    TEST_ASSERT_EQUAL(retry_count_ids[0], count_ids[0]);
+    TEST_ASSERT_EQUAL(retry_count_ids[1], count_ids[1]);
+}
+
+void utest_smcf_data_get_data_fails_after_sample_id_mismatch_retries(void)
+{
+    int status = FWK_SUCCESS;
+    uint32_t mli_index = 0;
+    uint32_t data = 0xAA;
+    uint32_t buffer = 0;
+    uint32_t count_ids[2] = {
+        (UINT32_C(0x8) << 28) + 4, /* (count id) + start val */
+        (UINT32_C(0x8) << 28) + 4, /* (count id) + end val */
+    };
+    uint32_t tag_length = (UINT32_C(0x9) << 28) + 2;
+    uint32_t retry_count_ids[2] = {
+        (UINT32_C(0x8) << 28) + 5, /* (count id) + start val */
+        (UINT32_C(0x8) << 28) + 6, /* (count id) + end val */
+    };
+    struct smcf_data_attr data_attr = {
+        .header = {
+            .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
+                      SMCF_SAMPLE_HEADER_FORMAT_END_ID |
+                      SMCF_SAMPLE_HEADER_FORMAT_TAG_ID,
+            .start_count_id_addr = &count_ids[0],
+            .end_count_id_addr = &count_ids[1],
+            .start_tag_length_addr = &tag_length,
+            .end_tag_length_addr = &tag_length,
+            .start_tag_addr = retry_count_ids,
+        },
+        .data_addr = &data,
+        .num_of_data = 1,
+        .data_width = 32,
+    };
+
+    status = smcf_data_get_data(data_attr, mli_index, &buffer, count_ids);
+
+    TEST_ASSERT_EQUAL(FWK_E_DATA, status);
+    TEST_ASSERT_EQUAL(retry_count_ids[0], count_ids[0]);
+    TEST_ASSERT_EQUAL(retry_count_ids[1], count_ids[1]);
 }
 
 void utest_smcf_data_get_data_success_start_count_id(void)
@@ -1442,7 +1813,7 @@ void utest_smcf_data_get_data_success_start_count_id(void)
     uint32_t mli_index = 0;
     uint32_t buffer;
     uint32_t tag;
-    uint32_t count_id = (0x8 << 28) + 5; /* (count id) + count val */
+    uint32_t count_id = (UINT32_C(0x8) << 28) + 5; /* (count id) + count val */
     struct smcf_data_attr data_attr = {
         .header = {
             .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID,
@@ -1475,19 +1846,45 @@ void utest_smcf_data_get_data_success_copy_data(void)
     TEST_ASSERT_NOT_EQUAL(0X55, buffer[1]);
 }
 
+void utest_smcf_data_get_data_accepts_selected_bit_with_multiple_valid_mlis(
+    void)
+{
+    const uint32_t mli_index = 1;
+    uint32_t data[] = { 0x11, 0x22, 0x33 };
+    uint32_t buffer = 0;
+    uint32_t valid_bits = (1U << 0) | (1U << mli_index) | (1U << 2);
+    struct smcf_data_attr data_attr = {
+        .header = {
+            .format = SMCF_SAMPLE_HEADER_FORMAT_DATA_VALID_BITS,
+            .valid_bits_addr = &valid_bits,
+        },
+        .data_addr = data,
+        .num_of_data = 1,
+        .data_width = 32,
+    };
+    int status;
+
+    status = smcf_data_get_data(data_attr, mli_index, &buffer, NULL);
+
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_HEX32(0x22, buffer);
+}
+
 void utest_smcf_data_get_data_success_end_count_id(void)
 {
     int status = FWK_E_STATE;
     uint32_t mli_index = 0;
     uint32_t buffer;
     uint32_t tag;
-    uint32_t count_id = (0x8 << 28) + 5; /* (count id) + count val */
+    uint32_t count_id = (UINT32_C(0x8) << 28) + 5; /* (count id) + count val */
+    uint32_t end_tag_length = 0;
     struct smcf_data_attr data_attr = {
         .header = {
             .format = SMCF_SAMPLE_HEADER_FORMAT_COUNT_ID |
                       SMCF_SAMPLE_HEADER_FORMAT_END_ID,
             .start_count_id_addr = &count_id,
             .end_count_id_addr = &count_id,
+            .end_tag_length_addr = &end_tag_length,
         },
     };
 
@@ -1512,7 +1909,7 @@ void utest_smcf_data_get_tag_length_correct_value(void)
 {
     uint32_t FWK_R hw_tag_length =
         /* (tag lenght) + tag length value */
-        (9 << 28) + 4;
+        (UINT32_C(9) << 28) + 4;
     struct data_header header = {
         .format = SMCF_SAMPLE_HEADER_FORMAT_TAG_ID,
         .start_tag_length_addr = &hw_tag_length,
@@ -1589,17 +1986,31 @@ int smcf_data_test_main(void)
     RUN_TEST(utest_smcf_sample_valid_before_copy_no_valid_bits);
     RUN_TEST(utest_smcf_sample_valid_before_copy_yes_valid_bits_not_supported);
     RUN_TEST(utest_smcf_sample_valid_before_copy_yes_valid_bits_mli0);
+    RUN_TEST(utest_smcf_sample_valid_before_copy_yes_multiple_valid_bits);
+    RUN_TEST(utest_smcf_sample_valid_before_copy_no_valid_bit_for_selected_mli);
+    RUN_TEST(utest_smcf_sample_valid_before_copy_yes_valid_bits_mli31);
     RUN_TEST(utest_smcf_sample_valid_before_copy_yes_valid_bits_mli32);
     RUN_TEST(utest_smcf_sample_valid_before_copy_count_id_no_status_power_off);
     RUN_TEST(utest_smcf_sample_valid_before_copy_tag_no_status_power_off);
+    RUN_TEST(utest_smcf_read_header_end_id_reads_end_count_and_tag_length);
     RUN_TEST(utest_smcf_sample_valid_before_copy_no_start_end_count_mismatch);
     RUN_TEST(utest_smcf_sample_valid_before_copy_yes_start_end_count_match);
     RUN_TEST(utest_smcf_sample_valid_after_copy_no_start_count_mismatch);
     RUN_TEST(utest_smcf_sample_valid_after_copy_no_end_count_mismatch);
+    RUN_TEST(utest_smcf_same_header_no_end_count_mismatch);
+    RUN_TEST(utest_smcf_same_header_yes_count_match);
+    RUN_TEST(utest_smcf_same_header_no_group_id_mismatch);
+    RUN_TEST(utest_smcf_same_header_no_valid_bits_mismatch);
+    RUN_TEST(utest_smcf_same_header_no_tag_length_mismatch);
+    RUN_TEST(utest_smcf_same_header_yes_without_end_id);
     RUN_TEST(utest_smcf_sample_valid_after_copy_yes_start_end_count_match);
     RUN_TEST(utest_smcf_data_get_data_fail_mgi_off);
+    RUN_TEST(utest_smcf_data_get_data_retries_after_sample_id_mismatch);
+    RUN_TEST(utest_smcf_data_get_data_fails_after_sample_id_mismatch_retries);
     RUN_TEST(utest_smcf_data_get_data_success_start_count_id);
     RUN_TEST(utest_smcf_data_get_data_success_copy_data);
+    RUN_TEST(
+        utest_smcf_data_get_data_accepts_selected_bit_with_multiple_valid_mlis);
     RUN_TEST(utest_smcf_data_get_data_success_end_count_id);
     RUN_TEST(utest_smcf_set_data_address_ram);
     RUN_TEST(utest_smcf_data_get_tag_length_not_supported);
