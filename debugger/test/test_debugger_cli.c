@@ -6,10 +6,12 @@
  */
 
 #include <cli.c>
+#include <cli_platform.h>
 
 #include <fwk_assert.h>
 #include <fwk_io.h>
 #include <fwk_test.h>
+#include <fwk_time.h>
 
 #include <string.h>
 
@@ -167,7 +169,35 @@ static void test_cli_backspace_after_queued_echo(void)
     assert(strcmp(echoed_output, "ab\x1B[D \x1B[DC\r\n") == 0);
 }
 
+static fwk_timestamp_t timestamp;
+
+static fwk_timestamp_t read_timestamp(const void *ctx)
+{
+    return timestamp;
+}
+
+struct fwk_time_driver fmw_time_driver(const void **ctx)
+{
+    return (struct fwk_time_driver){ .timestamp = read_timestamp };
+}
+
+static void test_cli_uptime_rolls_over_at_midnight(void)
+{
+    cli_timestamp_t time;
+
+    timestamp = FWK_H(24) - FWK_NS(1);
+    cli_platform_get_time(&time);
+    assert(time.days == 0 && time.hours == 23 && time.minutes == 59);
+    assert(time.seconds == 59 && time.fraction == 99);
+
+    timestamp = FWK_H(24) + FWK_MS(10);
+    cli_platform_get_time(&time);
+    assert(time.days == 1 && time.hours == 0 && time.minutes == 0);
+    assert(time.seconds == 0 && time.fraction == 1);
+}
+
 static const struct fwk_test_case_desc test_case_table[] = {
+    FWK_TEST_CASE(test_cli_uptime_rolls_over_at_midnight),
     FWK_TEST_CASE(test_cli_reads_long_paste_before_echo),
     FWK_TEST_CASE(test_cli_retries_busy_echo_during_pause),
     FWK_TEST_CASE(test_cli_backspace_after_queued_echo),
