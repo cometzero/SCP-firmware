@@ -946,6 +946,7 @@ void test_mhu3_fast_channel_ownership_masks_and_drains_unregistered(void)
     config.channels = &channel;
     mhu3_ctx.device_ctx_table[0] = (struct mhu3_device_ctx){
         .config = &config, .channel_ctx_table = &callback, .channels_count = 1,
+        .in_mbx = saved.in_mbx, .out_pbx = saved.out_pbx,
         .fch_group_size = 32, .fch_count = 64, .fch_word_bytes = 4,
     };
     fake_device_1_mbx_base->MBX_FCG_INT_EN = UINT32_MAX;

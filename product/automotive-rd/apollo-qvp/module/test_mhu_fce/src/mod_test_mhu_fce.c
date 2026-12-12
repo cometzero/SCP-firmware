@@ -99,6 +99,7 @@ static int arm_receive(void)
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
     uint32_t payload = current_case == 0 ? 0x320AE001 : 0x320AE010 + phase;
     fwk_log_printf(
+        FWK_LOG_LEVEL_INFO_STR,
         "MHU_FCE_READY case=%u phase=%u channel=32 payload=0x%08x",
         current_case,
         phase,
@@ -157,6 +158,7 @@ static int run(
     TEST_ASSERT_EQUAL_UINT(
         case_idx == 0 ? 1 : 3, stats.callbacks - initial_stats.callbacks);
     fwk_log_printf(
+        FWK_LOG_LEVEL_INFO_STR,
         "MHU_FCE_PASS case=%u accepted=%u irq_entries=%u callbacks=%u "
         "unregistered=%u",
         case_idx,

@@ -50,7 +50,7 @@ int main(void)
 
     assert(si->gicd_base == SI0_GICD_BASE_VIEW0);
     assert(!si->delayed);
-    assert(si->spi_map_count == 46);
+    assert(si->spi_map_count == 48);
     for (index = 0; index < si->spi_map_count; index++) {
         is_cl1 = false;
         for (other = 0; other < FWK_ARRAY_SIZE(cl1_interrupts); other++)

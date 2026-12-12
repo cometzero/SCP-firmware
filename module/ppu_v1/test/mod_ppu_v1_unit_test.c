@@ -82,15 +82,8 @@ static unsigned int event_index(fwk_id_t id, int call_count)
 
 void setUp(void)
 {
-    Mockfwk_id_Init();
-    Mockfwk_mm_Init();
-    Mockfwk_module_Init();
-    Mockfwk_notification_Init();
-    Mockmod_ppu_v1_extra_Init();
-    Mockfwk_core_internal_Init();
 
     memset(pd_table, 0, sizeof(pd_table));
-    fwk_id_get_event_idx_StubWithCallback(event_index);
     memset(&ppu_v1_ctx, 0, sizeof(ppu_v1_ctx));
     ppu_v1_ctx.pd_ctx_table_size = PD_COUNT;
     ppu_v1_ctx.pd_ctx_table = pd_table;
@@ -110,6 +103,7 @@ void setUp(void)
     Mockfwk_notification_Init();
     Mockmod_ppu_v1_extra_Init();
     Mockfwk_core_internal_Init();
+    fwk_id_get_event_idx_StubWithCallback(event_index);
 }
 
 void tearDown(void)
