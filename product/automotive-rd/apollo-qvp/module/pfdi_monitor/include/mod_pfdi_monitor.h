@@ -119,6 +119,8 @@ struct mod_pfdi_monitor_core_config {
     unsigned int boot_timeout_us;
     /*! The online PFDI alarm interval in microseconds */
     unsigned int onl_pfdi_period_us;
+    /*! Defer the first OoR deadline until the core is powered on. */
+    bool initially_off;
 };
 
 #endif /* MOD_PFDI_MONITOR_H */

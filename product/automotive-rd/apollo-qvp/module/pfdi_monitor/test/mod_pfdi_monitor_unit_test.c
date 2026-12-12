@@ -27,6 +27,8 @@ enum alarm_state {
     ALARM_STARTED,
 };
 
+static uint32_t alarm_interval;
+
 enum alarm_state alarm_state[SI0_MOD_PFDI_MONITOR_EIDX_COUNT] = {
     ALARM_STOPPED,
     ALARM_STOPPED,
@@ -41,6 +43,7 @@ int alarm_start(
 {
     unsigned int element_idx = fwk_id_get_element_idx(alarm_id);
 
+    alarm_interval = microseconds;
     switch (alarm_state[element_idx]) {
     case ALARM_STARTED:
     case ALARM_STOPPED:
@@ -187,6 +190,50 @@ void pfdi_monitor_state_machine(void)
     }
 }
 
+static void test_secondary_waits_for_power_on(void)
+{
+    const fwk_id_t id = FWK_ID_ELEMENT(FWK_MODULE_IDX_PFDI_MONITOR, 0);
+    const struct mod_pfdi_monitor_core_config config = {
+        .initially_off = true,
+        .pd_source_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_POWER_DOMAIN, 1),
+        .oor_pfdi_period_us = 1000,
+        .boot_timeout_us = 20000,
+    };
+    struct pfdi_monitor_core_context core = {
+        .alarm_api = &alarm_api,
+        .core_cfg = &config,
+        .core_state = PFDI_MONITOR_STATE_WAIT_FOR_OOR,
+    };
+    struct fwk_event event = {
+        .id = pd_transition_notification_id,
+        .target_id = id,
+    };
+    struct mod_pd_power_state_transition_notification_params *params =
+        (void *)event.params;
+
+    ctx.core_ctx_table = &core;
+    ctx.core_count = 1;
+    alarm_state[0] = ALARM_STOPPED;
+    fwk_id_is_type_IgnoreAndReturn(false);
+    fwk_id_get_element_idx_IgnoreAndReturn(0);
+    fwk_module_get_element_name_IgnoreAndReturn("secondary");
+    fwk_notification_subscribe_ExpectAndReturn(
+        event.id, config.pd_source_id, id, FWK_E_DEVICE);
+    TEST_ASSERT_EQUAL(FWK_E_DEVICE, pfdi_monitor_start(id));
+    fwk_notification_subscribe_ExpectAndReturn(
+        event.id, config.pd_source_id, id, FWK_SUCCESS);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, pfdi_monitor_start(id));
+    TEST_ASSERT_TRUE(core.powered_off);
+    TEST_ASSERT_EQUAL(ALARM_STOPPED, alarm_state[0]);
+
+    params->state = MOD_PD_STATE_ON;
+    fwk_id_is_equal_ExpectAndReturn(event.id, pd_transition_notification_id, true);
+    TEST_ASSERT_EQUAL(FWK_SUCCESS, pfdi_monitor_process_notificiation(&event, NULL));
+    TEST_ASSERT_FALSE(core.powered_off);
+    TEST_ASSERT_EQUAL(ALARM_STARTED, alarm_state[0]);
+    TEST_ASSERT_EQUAL(config.oor_pfdi_period_us, alarm_interval);
+}
+
 static int restart_stop(fwk_id_t alarm_id) { return FWK_SUCCESS; }
 static int restart_start(fwk_id_t alarm_id, uint32_t us,
     enum mod_timer_alarm_type type, void (*callback)(uintptr_t), uintptr_t param)
@@ -266,6 +313,7 @@ int pfdi_monitor_test_main(void)
     UNITY_BEGIN();
 
     RUN_TEST(pfdi_monitor_state_machine);
+    RUN_TEST(test_secondary_waits_for_power_on);
     RUN_TEST(test_restart_epoch_preserves_other_cores_and_hotplug);
     RUN_TEST(test_restart_api_rejects_non_platform_caller);
 

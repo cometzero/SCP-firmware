@@ -159,6 +159,7 @@ static const struct fwk_element *get_pfdi_monitor_element_table(fwk_id_t unused)
                         ap_core_idx),
                 .pd_source_id = FWK_ID_ELEMENT_INIT(
                     FWK_MODULE_IDX_POWER_DOMAIN, ap_core_idx),
+                .initially_off = ap_core_idx != 0,
                 .oor_pfdi_period_us = OOR_PFDI_PERIOD_US,
                 .onl_pfdi_period_us = PFDI_ONLINE_TIMEOUT_US,
                 .boot_timeout_us = PFDI_BOOT_TIMEOUT_US,

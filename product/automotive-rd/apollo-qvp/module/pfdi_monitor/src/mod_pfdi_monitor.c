@@ -271,10 +271,12 @@ static int pfdi_monitor_start(fwk_id_t id)
         FWK_LOG_ERR(
             MOD_NAME "Failed to subscribe to Power Domain notification for %s",
             fwk_module_get_element_name(id));
-    } else {
-        FWK_LOG_DEBUG(
-            MOD_NAME "Subscribed to Power Domain notifications for %s",
-            fwk_module_get_element_name(id));
+        return status;
+    }
+
+    if (core_cfg->initially_off) {
+        core_ctx->powered_off = true;
+        return FWK_SUCCESS;
     }
 
     status = core_ctx->alarm_api->start(
@@ -629,7 +631,10 @@ static int pfdi_monitor_process_notificiation(
                 return status;
             }
             break;
-        case (unsigned int)MOD_PD_STATE_ON:
+        case (unsigned int)MOD_PD_STATE_ON: {
+            bool waiting_for_oor = core_cfg->initially_off &&
+                core_ctx->core_state == PFDI_MONITOR_STATE_WAIT_FOR_OOR;
+
             core_ctx->powered_off = false;
             core_ctx->online_seen = false;
             FWK_LOG_INFO(
@@ -646,7 +651,8 @@ static int pfdi_monitor_process_notificiation(
 
             status = core_ctx->alarm_api->start(
                 core_cfg->alarm_id,
-                core_cfg->boot_timeout_us,
+                waiting_for_oor ? core_cfg->oor_pfdi_period_us :
+                                  core_cfg->boot_timeout_us,
                 MOD_TIMER_ALARM_TYPE_ONCE,
                 pfdi_monitor_timeout,
                 (uintptr_t)element_idx);
@@ -658,7 +664,13 @@ static int pfdi_monitor_process_notificiation(
 
                 return status;
             }
+            if (waiting_for_oor) {
+                FWK_LOG_INFO(
+                    MOD_NAME "Started PFDI monitoring for %s",
+                    fwk_module_get_element_name(event->target_id));
+            }
             break;
+        }
         default:
             /*! Unsupported Power Domain notification, do nothing */
             break;
