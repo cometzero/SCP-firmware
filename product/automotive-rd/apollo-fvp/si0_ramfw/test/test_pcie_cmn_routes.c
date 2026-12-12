@@ -17,7 +17,7 @@
 #    include <stdbool.h>
 #    include <stdio.h>
 
-#    define EXPECTED_REGION_COUNT 11U
+#    define EXPECTED_REGION_COUNT 12U
 #    define BASELINE_REGION_COUNT 8U
 
 static const struct mod_cmn_cyprus_mem_region_map baseline_mmap[] = {
@@ -35,7 +35,7 @@ static const struct mod_cmn_cyprus_mem_region_map baseline_mmap[] = {
     { .base = UINT64_C(0x0040000000),
       .size = UINT64_C(256) * FWK_MIB,
       .type = MOD_CMN_CYPRUS_MEM_REGION_TYPE_IO,
-      .node_id = NODE_ID_HNI1 },
+      .node_id = NODE_ID_HNI2 },
     { .base = UINT64_C(0x0100000000),
       .size = UINT64_C(1) * FWK_GIB,
       .type = MOD_CMN_CYPRUS_MEM_REGION_TYPE_IO,
@@ -87,6 +87,14 @@ static int require(bool condition, const char *message)
     return 0;
 }
 
+static struct mod_sid_info system_info;
+
+int mod_sid_get_system_info(const struct mod_sid_info **info)
+{
+    *info = &system_info;
+    return FWK_SUCCESS;
+}
+
 int main(void)
 {
     unsigned int non_hashed_count = 0;
@@ -95,9 +103,16 @@ int main(void)
     size_t other;
     int failures = 0;
 
+    system_info.config_number = SID_SYSTEM_CFG_VC_PRESENT_MASK;
+    cmn_cyprus_get_table(FWK_ID_NONE);
     failures += require(
-        FWK_ARRAY_SIZE(mmap) == EXPECTED_REGION_COUNT,
-        "Apollo-FVP CMN route count must be 11");
+        cmn_config_table[0].mmap_count == EXPECTED_REGION_COUNT,
+        "Vision Complex must follow all PCIe4 regions");
+    system_info.config_number = 0;
+    cmn_cyprus_get_table(FWK_ID_NONE);
+    failures += require(
+        cmn_config_table[0].mmap_count == BASELINE_REGION_COUNT + FWK_ARRAY_SIZE(pcie_mmap),
+        "PCIe4 regions must remain present without Vision Complex");
 
     for (idx = 0; idx < BASELINE_REGION_COUNT; ++idx) {
         failures += require(

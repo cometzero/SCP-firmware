@@ -150,6 +150,8 @@ target_include_directories(apollo_fvp_pcie_cmn_routes_test PRIVATE
     ${SCP_ROOT}/framework/include
     ${SCP_ROOT}/framework/test/include
     ${SCP_ROOT}/module/cmn_cyprus/include
+    ${SCP_ROOT}/module/sid/include
+    ${SCP_ROOT}/module/pcid/include
     ${SCP_ROOT}/product/automotive-rd/apollo-fvp/si0_ramfw/include
     ${SCP_ROOT}/product/automotive-rd/apollo-fvp/si0_ramfw/test)
 target_compile_options(apollo_fvp_pcie_cmn_routes_test PRIVATE
