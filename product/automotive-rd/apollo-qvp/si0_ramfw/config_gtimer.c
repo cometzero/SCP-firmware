@@ -23,13 +23,9 @@
 
 #include <inttypes.h>
 
-/*
- * Report the nominal SoC counter frequency: 125 MHz with eight counts per
- * reference clock tick gives 1 GHz. FPGA reference clocks run more slowly,
- * so software time advances more slowly than wall time.
- */
+/* AP and SI share the QBox system counter and report 125 MHz in CNTFRQ. */
 #define CLOCK_RATE_REFCLK (125UL * FWK_MHZ)
-#define SYSCNT_INCR       8
+#define SYSCNT_INCR       1
 
 /*
  * Offsets of the system counter implementation defined registers.
