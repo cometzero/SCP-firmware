@@ -8,6 +8,8 @@
 #include "si0_cfgd_scmi.h"
 #include "unity.h"
 
+#include <internal/Mockfwk_core_internal.h>
+#include <Mockfwk_interrupt.h>
 #include <Mockfwk_id.h>
 #include <Mockfwk_module.h>
 #include <Mockfwk_notification.h>
@@ -103,9 +105,24 @@ static struct mod_pd_restricted_api mock_pd_restricted_api = {
     .get_state = mock_pd_get_state,
 };
 
+struct mod_si0_platform_config system_config = {
+    .primary_cpu_mpid = 0,
+    .rse_response_timeout_alarm_id =
+        FWK_ID_SUB_ELEMENT_INIT(FWK_MODULE_IDX_TIMER, 0, 0),
+};
+
 void setUp(void)
 {
+    Mockfwk_id_Init();
+    Mockfwk_module_Init();
+    Mockfwk_notification_Init();
+    Mockfwk_interrupt_Init();
+    Mockfwk_core_internal_Init();
+    Mocksi0_platform_Init();
     memset(&si0_platform_ctx, 0, sizeof(si0_platform_ctx));
+    si0_platform_ctx.config = &system_config;
+    ap_watchdog_recovery = false;
+    memset(&control, 0, sizeof(control));
 
     mock_sds_struct_write_status = FWK_SUCCESS;
     mock_sds_struct_write_structure_id = 0U;
@@ -131,11 +148,6 @@ void tearDown(void)
     /* Do Nothing */
 }
 
-struct mod_si0_platform_config system_config = {
-    .primary_cpu_mpid = 0,
-    .rse_response_timeout_alarm_id =
-        FWK_ID_SUB_ELEMENT_INIT(FWK_MODULE_IDX_TIMER, 0, 0),
-};
 
 const struct mod_transport_firmware_signal_api
     platform_rse_transport_signal_api = { 0 };
@@ -207,7 +219,9 @@ void test_warm_reset_flow_executes_steps_in_expected_order(void)
     status = si0_platform_process_event(&check_power_domains_event, NULL);
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, status);
-    TEST_ASSERT_EQUAL_UINT(PC_CONFIGURED_CORES_COUNT, mock_pd_get_state_count);
+    TEST_ASSERT_EQUAL_UINT(
+        platform_get_core_count() + platform_get_cluster_count(),
+        mock_pd_get_state_count);
     TEST_ASSERT_EQUAL_UINT(1U, mock_start_rse_wait_count);
     TEST_ASSERT_EQUAL_UINT(0U, mock_cancel_rse_timeout_count);
     TEST_ASSERT_EQUAL_UINT(0U, mock_pd_set_state_count);
@@ -942,7 +956,7 @@ void test_recovery_queues_policy_before_forced_off_report(void)
 {
     recovery_apis();
     TEST_ASSERT_EQUAL(FWK_SUCCESS, power_off_all_cores());
-    TEST_ASSERT_EQUAL(platform_get_core_count(), forced_cores);
+    TEST_ASSERT_EQUAL(platform_get_configured_core_count(), forced_cores);
     TEST_ASSERT_EQUAL(forced_cores, policy_updates);
 }
 
@@ -981,6 +995,15 @@ int si0_platform_test_main(void)
     RUN_TEST(test_update_sds_reset_syndrome_fail_null_sds_desc);
     RUN_TEST(test_update_sds_reset_syndrome_fail_struct_write);
 
+    RUN_TEST(test_watchdog_isr_has_explicit_source_and_enqueues_once);
+    RUN_TEST(test_watchdog_event_requests_existing_warm_reset);
+    RUN_TEST(test_watchdog_rearm_requires_cleared_level_and_is_repeatable);
+    RUN_TEST(test_async_rearm_pending_then_clear_and_stale_callback);
+    RUN_TEST(test_async_rearm_stuck_pending_times_out_without_unmask);
+    RUN_TEST(test_async_rearm_clear_failure_stays_masked);
+    RUN_TEST(test_rearm_readback_error_and_mask_failure_are_reported);
+    RUN_TEST(test_rearm_preserves_immediate_new_irq_and_enable_failure);
+    RUN_TEST(test_context_reset_precedes_boot_and_failure_blocks_boot);
     RUN_TEST(test_recovery_queues_policy_before_forced_off_report);
     RUN_TEST(test_failed_force_off_stops_recovery_after_queued_policy);
 

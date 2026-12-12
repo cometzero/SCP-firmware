@@ -236,7 +236,8 @@ static int request_recovery(void)
     int status;
     if (si0_platform_ctx.config->ap_watchdog_irq == 0)
         return FWK_E_SUPPORT;
-    if (ap_watchdog_recovery || control.active)
+    if (ap_watchdog_recovery || control.active ||
+        si0_platform_ctx.ras_recovery_in_progress)
         return FWK_E_BUSY;
     status = fwk_interrupt_disable(si0_platform_ctx.config->ap_watchdog_irq);
     if (status != FWK_SUCCESS)
@@ -292,8 +293,6 @@ int si0_vmcu_accept_shutdown(void)
     if (status == FWK_SUCCESS)
         status = power_off_all_cores();
     if (status != FWK_SUCCESS) {
-            if (!ap_watchdog_recovery)
-                return status;
         control_fail(status);
         return status;
     }
@@ -1496,6 +1495,8 @@ static int si0_platform_process_event(
             "[SI0 PLATFORM] unrecognized event received, event ignored");
         return FWK_E_PARAM;
     }
+
+    return status;
 }
 
 #ifdef BUILD_HAS_NOTIFICATION

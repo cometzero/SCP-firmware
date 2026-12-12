@@ -33,7 +33,7 @@ static void request(uint8_t *p, uint32_t txid, uint32_t op, uint32_t arg)
     frame(p, 5, 0, txid, op, arg); p[6] = 2;
     write32(p + 24, crc32(p, 24));
 }
-void fwk_log_printf(const char *format, ...) { (void)format; }
+void fwk_log_printf(const char *level, const char *format, ...) { (void)format; }
 static unsigned int fake_power, fake_recovery;
 static int recover(void) { fake_recovery = 1; return 0; }
 static unsigned int recovery_status(void) { return fake_recovery; }

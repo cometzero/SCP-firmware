@@ -227,6 +227,7 @@ static void test_secondary_waits_for_power_on(void)
     TEST_ASSERT_EQUAL(ALARM_STOPPED, alarm_state[0]);
 
     params->state = MOD_PD_STATE_ON;
+    fwk_notification_notify_ExpectAnyArgsAndReturn(FWK_SUCCESS);
     fwk_id_is_equal_ExpectAndReturn(event.id, pd_transition_notification_id, true);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, pfdi_monitor_process_notificiation(&event, NULL));
     TEST_ASSERT_FALSE(core.powered_off);
@@ -272,6 +273,7 @@ void test_restart_epoch_preserves_other_cores_and_hotplug(void)
     TEST_ASSERT_TRUE(cores[0].powered_off);
     TEST_ASSERT_EQUAL(PFDI_MONITOR_STATE_WAIT_FOR_ONL, cores[0].core_state);
     params->state = MOD_PD_STATE_ON;
+    fwk_notification_notify_ExpectAnyArgsAndReturn(FWK_SUCCESS);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, pfdi_monitor_process_notificiation(&event, NULL));
     TEST_ASSERT_EQUAL(PFDI_MONITOR_STATE_WAIT_FOR_ONL, cores[0].core_state);
     TEST_ASSERT_EQUAL(0, cores[0].generation); /* Ordinary hotplug unchanged. */

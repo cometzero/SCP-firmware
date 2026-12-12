@@ -11,7 +11,7 @@ int __fwk_put_event(struct fwk_event *event)
     if (fail_queue) return FWK_E_NOMEM;
     queued = *event; events++; return 0;
 }
-void fwk_log_printf(const char *format, ...) { (void)format; }
+void fwk_log_printf(const char *level, const char *format, ...) { (void)format; }
 static int counter(fwk_id_t id, uint64_t *value)
 { (void)id; *value = ticks; return 0; }
 static int duration(fwk_id_t id, uint32_t us, uint64_t *value)

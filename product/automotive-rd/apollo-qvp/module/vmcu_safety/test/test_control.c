@@ -36,12 +36,13 @@ int fwk_interrupt_is_pending(unsigned int irq, bool *pending)
 int fwk_interrupt_is_enabled(unsigned int irq, bool *enabled)
 { (void)irq; *enabled = true; return 0; }
 const char *fwk_module_get_element_name(fwk_id_t id) { (void)id; return "cpu"; }
-void fwk_log_printf(const char *format, ...) { (void)format; }
+void fwk_log_printf(const char *level, const char *format, ...) { (void)format; }
 int start_rse_recovery(void) { reloads++; return 0; }
 void poll_rse_recovery(unsigned int generation) { (void)generation; }
 int complete_rse_recovery(const struct fwk_event *event)
 { (void)event; completions++; return 0; }
-int notify_rse_and_wait_for_response(bool shutdown) { (void)shutdown; return 0; }
+int start_rse_warm_reset_response_wait(void) { return FWK_SUCCESS; }
+int cancel_rse_warm_reset_on_response_timeout(void) { return FWK_SUCCESS; }
 const void *get_platform_scmi_power_down_api(void) { return NULL; }
 const void *get_platform_system_power_driver_api(void) { return NULL; }
 const void *get_rse_platform_transport_signal_api(void) { return NULL; }
@@ -102,6 +103,9 @@ int main(void)
     const void *api;
     struct mod_si0_platform_config config = { .ap_watchdog_irq = 321 };
     si0_platform_ctx.config = &config;
+    si0_platform_ctx.ras_recovery_in_progress = true;
+    assert(request_recovery() == FWK_E_BUSY);
+    si0_platform_ctx.ras_recovery_in_progress = false;
     si0_platform_ctx.rearm_timer_api = &timer;
     si0_platform_ctx.mod_pd_restricted_api = &pd;
     si0_platform_ctx.ppu_recovery_api = &ppu;
@@ -119,7 +123,7 @@ int main(void)
     assert(request_recovery() == FWK_E_BUSY);
     assert(power_arm(false) == 0 && ap_power_state == SI0_AP_RUN);
     assert(power_arm(true) == 0);
-    assert(si0_vmcu_accept_shutdown() == 0 && requests == platform_get_core_count());
+    assert(si0_vmcu_accept_shutdown() == 0 && requests == platform_get_configured_core_count());
     assert(ap_power_state == SI0_AP_QUIESCING);
     assert(control_poll(control.generation) == 0 && ap_power_state == SI0_AP_QUIESCING);
     cores_off = true;

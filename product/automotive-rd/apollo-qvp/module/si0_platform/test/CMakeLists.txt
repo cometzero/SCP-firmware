@@ -43,7 +43,6 @@ target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC
                            "BUILD_HAS_NOTIFICATION"
                            "BUILD_HAS_SCMI_NOTIFICATIONS"
                            "FWK_MODULE_IDX_RAS_HANDLERS=1"
-                           "FWK_MODULE_IDX_SCMI_SYSTEM_POWER=2"
                            "PC_CONFIGURED_CORES_COUNT=4")
 
 target_sources(${UNIT_TEST_TARGET}
@@ -73,6 +72,8 @@ list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/transport/include)
 
 include(${SCP_ROOT}/unit_test/module_common.cmake)
 
+
+target_compile_definitions(${UNIT_TEST_TARGET} PUBLIC BUILD_HAS_SCMI_NOTIFICATIONS)
 
 # Test platform_power_mgmt.c
 

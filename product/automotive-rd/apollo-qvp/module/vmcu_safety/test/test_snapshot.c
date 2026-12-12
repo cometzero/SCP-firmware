@@ -3,6 +3,12 @@
 #include <stdio.h>
 #include "../../pfdi_monitor/src/mod_pfdi_monitor.c"
 static struct fwk_event queued;
+int fwk_notification_notify(struct fwk_event *event, unsigned int *count)
+{
+    assert(fwk_id_is_equal(event->id, mod_pfdi_monitor_notification_id_power_on));
+    *count = 0;
+    return FWK_SUCCESS;
+}
 int __fwk_put_event(struct fwk_event *event) { queued = *event; return 0; }
 const char *fwk_module_get_element_name(fwk_id_t id) { (void)id; return "test"; }
 static int stop(fwk_id_t id) { (void)id; return 0; }
@@ -10,7 +16,7 @@ static int alarm_start(fwk_id_t id, unsigned int us, enum mod_timer_alarm_type t
     void (*callback)(uintptr_t), uintptr_t arg)
 { (void)id; (void)us; (void)type; (void)callback; (void)arg; return 0; }
 static const struct mod_timer_alarm_api alarms = { .start = alarm_start, .stop = stop };
-void fwk_log_printf(const char *format, ...) { (void)format; }
+void fwk_log_printf(const char *level, const char *format, ...) { (void)format; }
 int main(void)
 {
     struct mod_pfdi_monitor_core_config config = { .pd_source_id = FWK_ID_NONE_INIT };
