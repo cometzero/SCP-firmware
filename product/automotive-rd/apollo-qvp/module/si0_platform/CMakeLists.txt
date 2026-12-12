@@ -30,3 +30,6 @@ target_link_libraries(
 if("pmic" IN_LIST SCP_MODULES)
     target_link_libraries(${SCP_MODULE_TARGET} PRIVATE module-pmic)
 endif()
+
+include(${CMAKE_CURRENT_LIST_DIR}/../../apollo_qvp_variant.cmake)
+apollo_qvp_apply_platform_variant(${SCP_MODULE_TARGET})

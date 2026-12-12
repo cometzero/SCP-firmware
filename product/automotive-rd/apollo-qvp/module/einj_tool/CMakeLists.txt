@@ -24,3 +24,6 @@ if(SCP_ENABLE_DEBUGGER)
                                   module-ssu
                                   debugger)
 endif()
+
+include(${CMAKE_CURRENT_LIST_DIR}/../../apollo_qvp_variant.cmake)
+apollo_qvp_apply_platform_variant(${SCP_MODULE_TARGET})
