@@ -73,10 +73,14 @@ void test_power_state_round_trip(void)
     TEST_ASSERT_EQUAL_INT(
         MOD_GICX00_MULTIVIEW_REDISTRIBUTOR_POWER_STATE_OFF, state);
 
+    fwk_mmio_write_32(
+        (uintptr_t)gicr_registers + GICR_PWRR, GICR_PWRR_RDPD | GICR_PWRR_RDAG);
     expect_config();
     status = set_redistributor_power_state(
         gic_id, 0, MOD_GICX00_MULTIVIEW_REDISTRIBUTOR_POWER_STATE_ON);
     TEST_ASSERT_EQUAL_INT(FWK_SUCCESS, status);
+    TEST_ASSERT_EQUAL_HEX32(
+        0U, fwk_mmio_read_32((uintptr_t)gicr_registers + GICR_PWRR));
 
     expect_config();
     status = read_redistributor_power_state(gic_id, 0, &state);
