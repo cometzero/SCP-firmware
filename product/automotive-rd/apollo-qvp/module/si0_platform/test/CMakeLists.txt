@@ -10,7 +10,7 @@
 set(TEST_SRC mod_si0_platform)
 set(TEST_FILE mod_si0_platform)
 
-set(UNIT_TEST_TARGET mod_si0_platform_unit_test)
+set(UNIT_TEST_TARGET apollo_qvp_mod_si0_platform_unit_test)
 
 set(MODULE_SRC ${PRODUCT_ROOT}/${TEST_MODULE}/src)
 set(MODULE_INC ${PRODUCT_ROOT}/${TEST_MODULE}/include)
@@ -57,7 +57,7 @@ target_sources(${UNIT_TEST_TARGET}
 set(TEST_SRC platform_rse)
 set(TEST_FILE platform_rse)
 
-set(UNIT_TEST_TARGET mod_si0_platform_platform_rse_unit_test)
+set(UNIT_TEST_TARGET apollo_qvp_mod_si0_platform_platform_rse_unit_test)
 
 set(MODULE_SRC ${PRODUCT_ROOT}/${TEST_MODULE}/src)
 set(MODULE_INC ${PRODUCT_ROOT}/${TEST_MODULE}/include)
@@ -79,7 +79,7 @@ include(${SCP_ROOT}/unit_test/module_common.cmake)
 set(TEST_SRC platform_power_mgmt)
 set(TEST_FILE platform_power_mgmt)
 
-set(UNIT_TEST_TARGET mod_si0_platform_platform_power_mgmt_unit_test)
+set(UNIT_TEST_TARGET apollo_qvp_mod_si0_platform_platform_power_mgmt_unit_test)
 
 set(MODULE_SRC ${PRODUCT_ROOT}/${TEST_MODULE}/src)
 set(MODULE_INC ${PRODUCT_ROOT}/${TEST_MODULE}/include)

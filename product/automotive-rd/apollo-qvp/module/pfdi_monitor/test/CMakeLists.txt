@@ -8,7 +8,7 @@
 set(TEST_SRC mod_pfdi_monitor)
 set(TEST_FILE mod_pfdi_monitor)
 
-set(UNIT_TEST_TARGET mod_pfdi_monitor_unit_test)
+set(UNIT_TEST_TARGET apollo_qvp_mod_pfdi_monitor_unit_test)
 
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/timer/include)
 list(APPEND OTHER_MODULE_INC ${MODULE_ROOT}/power_domain/include)
