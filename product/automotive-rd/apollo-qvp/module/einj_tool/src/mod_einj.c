@@ -11,7 +11,6 @@
 #include <mod_einj_cmn.h>
 #include <mod_einj_fmu.h>
 #include <mod_einj_ras_720ae_gic.h>
-#include <mod_einj_ras_r82ae.h>
 
 #include <fwk_id.h>
 #include <fwk_log.h>
@@ -35,13 +34,11 @@ enum einj_ips {
     EINJ_IP_GIC_720AE,
     EINJ_IP_FMU,
     EINJ_IP_CMN,
-    EINJ_IP_R82AE,
     EINJ_IP_MAX,
 };
 
 static const struct einj_ip_ctx *const einj_backends[EINJ_IP_MAX] = {
     [EINJ_IP_GIC_720AE] = &gic_einj_ip_ctx,
-    [EINJ_IP_R82AE] = &ras_einj_r82ae_ip_ctx,
     [EINJ_IP_FMU] = &fmu_einj_ip_ctx,
     [EINJ_IP_CMN] = &cmn_einj_ip_ctx,
 };
