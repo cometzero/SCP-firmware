@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+ # Arm SCP/MCP Software
+ # Copyright (c) 2026, Arm Limited and Contributors. All rights reserved.
+ #
+ # SPDX-License-Identifier: BSD-3-Clause
+-->
+<!DOCTYPE svg PUBLIC
+    "-//W3C//DTD SVG 1.1//EN"
+    "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1040" viewBox="0 0 1500 1040" content='&lt;mxfile host=&quot;app.diagrams.net&quot; version=&quot;28.2.5&quot;&gt;&lt;diagram name=&quot;Page-1&quot;&gt;&lt;mxGraphModel dx=&quot;1700&quot; dy=&quot;1100&quot; grid=&quot;1&quot; gridSize=&quot;10&quot; guides=&quot;1&quot; tooltips=&quot;1&quot; connect=&quot;1&quot; arrows=&quot;1&quot; fold=&quot;1&quot; page=&quot;1&quot; pageScale=&quot;1&quot; pageWidth=&quot;1500&quot; pageHeight=&quot;1040&quot; math=&quot;0&quot; shadow=&quot;0&quot;&gt;&lt;root&gt;&lt;mxCell id=&quot;0&quot;/&gt;&lt;mxCell id=&quot;1&quot; parent=&quot;0&quot;/&gt;&lt;mxCell id=&quot;init_ctx&quot; value=&quot;Module init, bind, and start path&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#e0f2fe;strokeColor=#0284c7;strokeWidth=2;verticalAlign=top;fontStyle=1;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;40&quot; y=&quot;30&quot; width=&quot;1420&quot; height=&quot;230&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;smcf_ctx&quot; value=&quot;SMCF sampling control path&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;verticalAlign=top;fontStyle=1;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;40&quot; y=&quot;290&quot; width=&quot;890&quot; height=&quot;690&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;client_ctx&quot; value=&quot;Control/debug API users and gap&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;strokeWidth=2;verticalAlign=top;fontStyle=1;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;960&quot; y=&quot;290&quot; width=&quot;500&quot; height=&quot;690&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;print_ctx&quot; value=&quot;Print path after sampling data is refreshed&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#f59e0b;strokeWidth=2;dashed=1;verticalAlign=top;fontStyle=1;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;980&quot; y=&quot;650&quot; width=&quot;450&quot; height=&quot;290&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;future_ctx&quot; value=&quot;Future policy/client module&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9ca3af;strokeWidth=2;dashed=1;verticalAlign=top;fontStyle=1;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;990&quot; y=&quot;450&quot; width=&quot;430&quot; height=&quot;150&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;fwk_init&quot; value=&quot;&amp;lt;b&amp;gt;Framework:&amp;lt;/b&amp;gt; Init modules&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;80&quot; y=&quot;95&quot; width=&quot;210&quot; height=&quot;60&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;element_init&quot; value=&quot;&amp;lt;b&amp;gt;smcf_service:&amp;lt;/b&amp;gt; Store MGI config&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;350&quot; y=&quot;95&quot; width=&quot;230&quot; height=&quot;60&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;catalog&quot; value=&quot;&amp;lt;b&amp;gt;smcf_service:&amp;lt;/b&amp;gt; Build source catalog&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;640&quot; y=&quot;95&quot; width=&quot;240&quot; height=&quot;60&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;bind_apis&quot; value=&quot;&amp;lt;b&amp;gt;smcf_service:&amp;lt;/b&amp;gt; Bind provider APIs&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;950&quot; y=&quot;95&quot; width=&quot;240&quot; height=&quot;60&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;subscribe&quot; value=&quot;&amp;lt;b&amp;gt;smcf_service:&amp;lt;/b&amp;gt; Subscribe notifications&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;1250&quot; y=&quot;95&quot; width=&quot;170&quot; height=&quot;60&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;providers&quot; value=&quot;Provider APIs: smcf_platform sampling, amu_smcf_drv data, sensor_smcf_drv samples&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;780&quot; y=&quot;185&quot; width=&quot;470&quot; height=&quot;45&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;pd&quot; value=&quot;&amp;lt;b&amp;gt;Power domain:&amp;lt;/b&amp;gt; ON/OFF notification&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;80&quot; y=&quot;360&quot; width=&quot;250&quot; height=&quot;65&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;pd_handler&quot; value=&quot;&amp;lt;b&amp;gt;smcf_service:&amp;lt;/b&amp;gt; Process PD transition&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;420&quot; y=&quot;360&quot; width=&quot;260&quot; height=&quot;65&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;start_stop&quot; value=&quot;&amp;lt;b&amp;gt;smcf_service:&amp;lt;/b&amp;gt; Start/stop all MGIs&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;420&quot; y=&quot;505&quot; width=&quot;260&quot; height=&quot;65&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;platform&quot; value=&quot;&amp;lt;b&amp;gt;smcf_platform:&amp;lt;/b&amp;gt; start/stop data_sampling&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;420&quot; y=&quot;650&quot; width=&quot;260&quot; height=&quot;65&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;smcf&quot; value=&quot;&amp;lt;b&amp;gt;smcf:&amp;lt;/b&amp;gt; Enable/disable MGI sampling&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;420&quot; y=&quot;795&quot; width=&quot;260&quot; height=&quot;65&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;state&quot; value=&quot;&amp;lt;b&amp;gt;smcf_service:&amp;lt;/b&amp;gt; Update source enabled state&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;90&quot; y=&quot;650&quot; width=&quot;250&quot; height=&quot;65&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;test_smcf&quot; value=&quot;&amp;lt;b&amp;gt;test_smcf:&amp;lt;/b&amp;gt; Integration test user&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;1010&quot; y=&quot;350&quot; width=&quot;190&quot; height=&quot;65&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;control_api&quot; value=&quot;&amp;lt;b&amp;gt;smcf_service:&amp;lt;/b&amp;gt; Control/debug APIs&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;1240&quot; y=&quot;350&quot; width=&quot;180&quot; height=&quot;65&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;future&quot; value=&quot;Set platform sampling policy and call start/stop APIs&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9ca3af;dashed=1;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;1025&quot; y=&quot;505&quot; width=&quot;380&quot; height=&quot;60&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;gap&quot; value=&quot;Gap: no production module currently owns start/stop policy&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#f97316;dashed=1;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;1010&quot; y=&quot;595&quot; width=&quot;400&quot; height=&quot;45&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;print_flag&quot; value=&quot;&amp;lt;b&amp;gt;smcf_service:&amp;lt;/b&amp;gt; Toggle debug print flag&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;1010&quot; y=&quot;720&quot; width=&quot;190&quot; height=&quot;60&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;sample_ready&quot; value=&quot;&amp;lt;b&amp;gt;smcf_service:&amp;lt;/b&amp;gt; Refresh sample on notification&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;1230&quot; y=&quot;720&quot; width=&quot;180&quot; height=&quot;60&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;print&quot; value=&quot;&amp;lt;b&amp;gt;smcf_service:&amp;lt;/b&amp;gt; Print cached source&quot; style=&quot;rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;&quot; parent=&quot;1&quot; vertex=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;1120&quot; y=&quot;840&quot; width=&quot;190&quot; height=&quot;60&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e1&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;fwk_init&quot; target=&quot;element_init&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e2&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;element_init&quot; target=&quot;catalog&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e3&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;catalog&quot; target=&quot;bind_apis&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e4&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;bind_apis&quot; target=&quot;subscribe&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e5&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;pd&quot; target=&quot;pd_handler&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e6&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;pd_handler&quot; target=&quot;start_stop&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e7&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;start_stop&quot; target=&quot;platform&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e8&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;platform&quot; target=&quot;smcf&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e9&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;start_stop&quot; target=&quot;state&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e10&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;test_smcf&quot; target=&quot;control_api&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e11&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;control_api&quot; target=&quot;print_flag&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e12&quot; style=&quot;endArrow=block;html=1;rounded=0;dashed=1;&quot; parent=&quot;1&quot; source=&quot;future&quot; target=&quot;control_api&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e13&quot; style=&quot;endArrow=block;html=1;rounded=0;dashed=1;&quot; parent=&quot;1&quot; source=&quot;future&quot; target=&quot;start_stop&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e14&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;sample_ready&quot; target=&quot;print&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;mxCell id=&quot;e15&quot; style=&quot;endArrow=block;html=1;rounded=0;&quot; parent=&quot;1&quot; source=&quot;print_flag&quot; target=&quot;print&quot; edge=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;&lt;/diagram&gt;&lt;/mxfile&gt;'>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L8,3 z" fill="#333333"/>
+    </marker>
+    <style>
+      .boundary { fill-opacity: 0.5; stroke-width: 2; }
+      .context { fill-opacity: 0.14; stroke-width: 2; stroke-dasharray: 7 4; }
+      .future { fill-opacity: 0.55; stroke-width: 2; stroke-dasharray: 7 4; }
+      .box { fill: #ffffff; stroke: #4b5563; stroke-width: 1.5; rx: 8; }
+      .gap { fill: #fff7ed; stroke: #f97316; stroke-width: 1.8; rx: 8; stroke-dasharray: 7 4; }
+      .label { font-family: Arial, sans-serif; font-size: 14px; fill: #111827; }
+      .title { font-family: Arial, sans-serif; font-size: 18px; font-weight: bold; fill: #111827; }
+      .contextTitle { font-family: Arial, sans-serif; font-size: 13px; font-weight: bold; fill: #374151; }
+      .small { font-family: Arial, sans-serif; font-size: 12px; fill: #374151; }
+      .arrow { stroke: #333333; stroke-width: 1.6; fill: none; marker-end: url(#arrow); }
+      .dashedArrow { stroke: #6b7280; stroke-width: 1.6; fill: none; stroke-dasharray: 7 4; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect x="40" y="30" width="1420" height="230" rx="14" class="boundary" fill="#e0f2fe" stroke="#0284c7"/>
+  <text x="60" y="58" class="title">Module init, bind, and start path</text>
+  <rect x="80" y="95" width="210" height="60" class="box"/>
+  <text x="185" y="119" text-anchor="middle" class="label"><tspan font-weight="bold">Framework:</tspan> Init modules</text>
+  <text x="185" y="139" text-anchor="middle" class="small">module init sequence</text>
+  <rect x="350" y="95" width="230" height="60" class="box"/>
+  <text x="465" y="119" text-anchor="middle" class="label"><tspan font-weight="bold">smcf_service:</tspan> Store config</text>
+  <text x="465" y="139" text-anchor="middle" class="small">MGI/MLI element data</text>
+  <rect x="640" y="95" width="240" height="60" class="box"/>
+  <text x="760" y="119" text-anchor="middle" class="label"><tspan font-weight="bold">smcf_service:</tspan> Build catalog</text>
+  <text x="760" y="139" text-anchor="middle" class="small">flat source view</text>
+  <rect x="950" y="95" width="240" height="60" class="box"/>
+  <text x="1070" y="119" text-anchor="middle" class="label"><tspan font-weight="bold">smcf_service:</tspan> Bind APIs</text>
+  <text x="1070" y="139" text-anchor="middle" class="small">platform, AMU, Sensor</text>
+  <rect x="1250" y="95" width="170" height="60" class="box"/>
+  <text x="1335" y="119" text-anchor="middle" class="label"><tspan font-weight="bold">smcf_service:</tspan> Start</text>
+  <text x="1335" y="139" text-anchor="middle" class="small">subscribe notifications</text>
+  <rect x="780" y="185" width="470" height="45" class="box"/>
+  <text x="1015" y="211" text-anchor="middle" class="small">Provider APIs: smcf_platform sampling, AMU data, Sensor samples</text>
+
+  <rect x="40" y="290" width="890" height="690" rx="14" class="boundary" fill="#d5e8d4" stroke="#82b366"/>
+  <text x="60" y="318" class="title">SMCF sampling control path</text>
+  <rect x="80" y="360" width="250" height="65" class="box"/>
+  <text x="205" y="385" text-anchor="middle" class="label"><tspan font-weight="bold">Power domain:</tspan> ON/OFF</text>
+  <text x="205" y="405" text-anchor="middle" class="small">state transition notification</text>
+  <rect x="420" y="360" width="260" height="65" class="box"/>
+  <text x="550" y="385" text-anchor="middle" class="label"><tspan font-weight="bold">smcf_service:</tspan> Process PD</text>
+  <text x="550" y="405" text-anchor="middle" class="small">choose start or stop</text>
+  <rect x="420" y="505" width="260" height="65" class="box"/>
+  <text x="550" y="530" text-anchor="middle" class="label"><tspan font-weight="bold">smcf_service:</tspan> Start/stop</text>
+  <text x="550" y="550" text-anchor="middle" class="small">all configured MGIs</text>
+  <rect x="90" y="650" width="250" height="65" class="box"/>
+  <text x="215" y="675" text-anchor="middle" class="label"><tspan font-weight="bold">smcf_service:</tspan> Update state</text>
+  <text x="215" y="695" text-anchor="middle" class="small">source enabled/valid flags</text>
+  <rect x="420" y="650" width="260" height="65" class="box"/>
+  <text x="550" y="675" text-anchor="middle" class="label"><tspan font-weight="bold">smcf_platform:</tspan> sampling API</text>
+  <text x="550" y="695" text-anchor="middle" class="small">start/stop data_sampling</text>
+  <rect x="420" y="795" width="260" height="65" class="box"/>
+  <text x="550" y="820" text-anchor="middle" class="label"><tspan font-weight="bold">smcf:</tspan> MGI sampling</text>
+  <text x="550" y="840" text-anchor="middle" class="small">enable or disable hardware path</text>
+
+  <rect x="960" y="290" width="500" height="690" rx="14" class="boundary" fill="#fff2cc" stroke="#d6b656"/>
+  <text x="980" y="318" class="title">Control/debug API users and gap</text>
+  <rect x="1010" y="350" width="190" height="65" class="box"/>
+  <text x="1105" y="375" text-anchor="middle" class="label"><tspan font-weight="bold">test_smcf:</tspan> Test user</text>
+  <text x="1105" y="395" text-anchor="middle" class="small">binds debug API</text>
+  <rect x="1240" y="350" width="180" height="65" class="box"/>
+  <text x="1330" y="375" text-anchor="middle" class="label"><tspan font-weight="bold">smcf_service:</tspan> APIs</text>
+  <text x="1330" y="395" text-anchor="middle" class="small">control and debug</text>
+  <rect x="990" y="450" width="430" height="150" rx="14" class="future" fill="#ffffff" stroke="#9ca3af"/>
+  <text x="1010" y="478" class="contextTitle">Future policy/client module</text>
+  <rect x="1025" y="505" width="380" height="60" class="box"/>
+  <text x="1215" y="530" text-anchor="middle" class="label">Set sampling policy</text>
+  <text x="1215" y="550" text-anchor="middle" class="small">then call service start/stop APIs</text>
+  <rect x="1010" y="595" width="400" height="45" class="gap"/>
+  <text x="1210" y="622" text-anchor="middle" class="small">Gap: no production module currently owns start/stop policy</text>
+
+  <rect x="980" y="650" width="450" height="290" rx="14" class="context" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="1000" y="678" class="contextTitle">Print path after sampling data is refreshed</text>
+  <rect x="1010" y="720" width="190" height="60" class="box"/>
+  <text x="1105" y="744" text-anchor="middle" class="label"><tspan font-weight="bold">smcf_service:</tspan> Toggle</text>
+  <text x="1105" y="764" text-anchor="middle" class="small">debug print flag</text>
+  <rect x="1230" y="720" width="180" height="60" class="box"/>
+  <text x="1320" y="744" text-anchor="middle" class="label"><tspan font-weight="bold">smcf_service:</tspan> Refresh</text>
+  <text x="1320" y="764" text-anchor="middle" class="small">sample notification</text>
+  <rect x="1120" y="840" width="190" height="60" class="box"/>
+  <text x="1215" y="864" text-anchor="middle" class="label"><tspan font-weight="bold">smcf_service:</tspan> Print</text>
+  <text x="1215" y="884" text-anchor="middle" class="small">cached source values</text>
+
+  <line x1="290" y1="125" x2="350" y2="125" class="arrow"/>
+  <text x="320" y="113" text-anchor="middle" class="small">element init</text>
+  <line x1="580" y1="125" x2="640" y2="125" class="arrow"/>
+  <text x="610" y="113" text-anchor="middle" class="small">bind round 0</text>
+  <line x1="880" y1="125" x2="950" y2="125" class="arrow"/>
+  <text x="915" y="113" text-anchor="middle" class="small">provider APIs</text>
+  <line x1="1190" y1="125" x2="1250" y2="125" class="arrow"/>
+  <text x="1220" y="113" text-anchor="middle" class="small">start</text>
+  <path d="M 1070 155 L 1070 185" class="arrow"/>
+
+  <line x1="330" y1="392" x2="420" y2="392" class="arrow"/>
+  <text x="375" y="380" text-anchor="middle" class="small">PD event</text>
+  <line x1="550" y1="425" x2="550" y2="505" class="arrow"/>
+  <text x="575" y="470" class="small">ON/OFF</text>
+  <line x1="550" y1="570" x2="550" y2="650" class="arrow"/>
+  <text x="585" y="615" class="small">sampling API</text>
+  <line x1="550" y1="715" x2="550" y2="795" class="arrow"/>
+  <text x="585" y="760" class="small">SMCF control</text>
+  <path d="M 420 537 L 215 537 L 215 650" class="arrow"/>
+  <text x="300" y="525" text-anchor="middle" class="small">local source state</text>
+
+  <line x1="1200" y1="382" x2="1240" y2="382" class="arrow"/>
+  <text x="1220" y="370" text-anchor="middle" class="small">bind</text>
+  <path d="M 1330 415 L 1330 470 L 1215 470 L 1215 505" class="dashedArrow"/>
+  <text x="1320" y="460" text-anchor="middle" class="small">future start/stop</text>
+  <path d="M 1025 535 L 680 535" class="dashedArrow"/>
+  <text x="835" y="523" text-anchor="middle" class="small">future policy call</text>
+  <path d="M 1240 405 L 1105 405 L 1105 720" class="arrow"/>
+  <text x="1155" y="690" text-anchor="middle" class="small">debug toggle_print()</text>
+  <line x1="1200" y1="750" x2="1230" y2="750" class="arrow"/>
+  <text x="1215" y="738" text-anchor="middle" class="small">flag</text>
+  <path d="M 1320 780 L 1215 840" class="arrow"/>
+  <text x="1290" y="825" text-anchor="middle" class="small">if enabled</text>
+  <path d="M 1105 780 L 1215 840" class="arrow"/>
+  <text x="1135" y="825" text-anchor="middle" class="small">print on</text>
+</svg>
