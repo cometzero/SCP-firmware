@@ -47,7 +47,7 @@ static void check_recovery(bool is_extended)
     const unsigned int error_bank = is_extended ? 1 : 2;
     unsigned int interrupt_bank = is_extended ? 0 : 1;
     unsigned int clean_bank = 0;
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
     interrupt_bank = error_bank;
     clean_bank = error_bank;
 #endif
@@ -136,7 +136,7 @@ void test_spi_id_boundary_preserves_error_bank_workaround(void)
     TEST_ASSERT_EQUAL_UINT32(991, gicd_get_spi_intid(959));
 
     get_gicd_spi_error_location(960, &is_extended, &bank, &bit);
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
     TEST_ASSERT_TRUE(is_extended);
     TEST_ASSERT_EQUAL_UINT32(1, bank);
 #else
@@ -144,7 +144,7 @@ void test_spi_id_boundary_preserves_error_bank_workaround(void)
     TEST_ASSERT_EQUAL_UINT32(32, bank);
 #endif
     TEST_ASSERT_EQUAL_HEX32(1, bit);
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
     TEST_ASSERT_EQUAL_UINT32(4096, gicd_get_spi_intid(960));
     TEST_ASSERT_EQUAL_UINT32(4098, gicd_get_spi_intid(962));
 #else

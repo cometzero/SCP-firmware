@@ -156,7 +156,7 @@ void test_r82ae_start_keeps_variant_interrupt_order(void)
 
     TEST_ASSERT_EQUAL(1, snapshot_call_count);
     TEST_ASSERT_EQUAL(FWK_SUCCESS, snapshot_status);
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
     TEST_ASSERT_FALSE(snapshot_busy);
     TEST_ASSERT_EQUAL(
         R82AE_RAS_STATE_SNAPSHOT_READY, r82ae_context_get_state(ctx));
@@ -181,7 +181,7 @@ void test_r82ae_start_keeps_variant_snapshot_state(void)
 
     TEST_ASSERT_EQUAL(FWK_SUCCESS, r82ae_ras_start(ctx));
 
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
     TEST_ASSERT_EQUAL(
         R82AE_RAS_STATE_SNAPSHOT_READY, r82ae_context_get_state(ctx));
 #else
@@ -229,7 +229,7 @@ void test_r82ae_power_on_keeps_variant_startup_behavior(void)
         FWK_SUCCESS,
         r82ae_notify_handler(ctx, MOD_RAS_EVENT_POWER_ON, &params));
 
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
     TEST_ASSERT_EQUAL(1, snapshot_call_count);
     TEST_ASSERT_TRUE(snapshot_busy);
     TEST_ASSERT_EQUAL(R82AE_RAS_STATE_IDLE, r82ae_context_get_state(ctx));

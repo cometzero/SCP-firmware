@@ -53,7 +53,7 @@ static const struct fwk_element config_integration_test_elements[] = {
             .num_test_cases = 32,
         },
     },
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
     [TEST_SMCF] = {
         .name = "smcf",
         .data = &(struct mod_integration_test_config){

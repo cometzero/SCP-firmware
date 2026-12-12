@@ -48,7 +48,7 @@ static void check_start(
     /* ED, UI, FI and CFI are the existing startup control value. */
     const uint64_t enabled_control = UINT64_C(0x10D);
 
-#if (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP)
+#if (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP)
     expected_status = FWK_SUCCESS;
     expected_record_count = NUM_OF_ERROR_RECORDS_MAX;
 #endif
@@ -125,7 +125,7 @@ void test_spi_clean_state_uses_variant_standard_register_bank(void)
             &test_ctx.clean_config.gicd.normal[bank - 1];
 
         unsigned int source_bank = bank;
-#if (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP)
+#if (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP)
         source_bank--;
 #endif
         TEST_ASSERT_TRUE(saved->valid);
@@ -182,7 +182,7 @@ void test_spi_snapshot_boundary_preserves_error_bank_workaround(void)
     TEST_ASSERT_EQUAL_UINT32(31, bank);
 
     get_gicd_spi_error_location(960, &is_extended, &bank);
-#if (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_RTL)
+#if (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_RTL)
     TEST_ASSERT_TRUE(is_extended);
     TEST_ASSERT_EQUAL_UINT32(1, bank);
 #else
@@ -202,7 +202,7 @@ int main(void)
 {
     UNITY_BEGIN();
 
-#if (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_RTL)
+#if (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_RTL)
     RUN_TEST(test_gict_start_enables_only_nine_implemented_records);
     RUN_TEST(test_gict_start_accepts_sixty_four_records);
     RUN_TEST(test_gict_start_accepts_one_record);

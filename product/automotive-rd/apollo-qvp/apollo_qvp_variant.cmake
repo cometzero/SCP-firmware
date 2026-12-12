@@ -25,19 +25,19 @@ function(apollo_qvp_apply_platform_variant target)
 
     if(SCP_PLATFORM_VARIANT STREQUAL "fvp")
         target_compile_definitions(${target}
-            PUBLIC PLATFORM_VARIANT=APOLLO_QVP_VARIANT_FVP)
+            PUBLIC APOLLO_QVP_PLATFORM_VARIANT=APOLLO_QVP_VARIANT_FVP)
     elseif(SCP_PLATFORM_VARIANT STREQUAL "rtl")
         if(SCP_RTL_VARIANT STREQUAL "fpga")
             target_compile_definitions(${target}
                 PUBLIC
-                    PLATFORM_VARIANT=APOLLO_QVP_VARIANT_RTL
+                    APOLLO_QVP_PLATFORM_VARIANT=APOLLO_QVP_VARIANT_RTL
                     APOLLO_QVP_RTL_VARIANT_FPGA=0
                     APOLLO_QVP_RTL_VARIANT_EMU=1
                     APOLLO_QVP_RTL_VARIANT=APOLLO_QVP_RTL_VARIANT_FPGA)
         elseif(SCP_RTL_VARIANT STREQUAL "emu")
             target_compile_definitions(${target}
                 PUBLIC
-                    PLATFORM_VARIANT=APOLLO_QVP_VARIANT_RTL
+                    APOLLO_QVP_PLATFORM_VARIANT=APOLLO_QVP_VARIANT_RTL
                     APOLLO_QVP_RTL_VARIANT_FPGA=0
                     APOLLO_QVP_RTL_VARIANT_EMU=1
                     APOLLO_QVP_RTL_VARIANT=APOLLO_QVP_RTL_VARIANT_EMU)

@@ -216,7 +216,7 @@ int32_t r82ae_ras_start(const mod_ras_handle handle)
         return FWK_SUCCESS;
     }
 
-#if (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_RTL)
+#if (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_RTL)
     /*
      * Enabling reporting can immediately interrupt us with an existing fault.
      * Make the context ready first, and preserve any snapshot captured before
@@ -232,7 +232,7 @@ int32_t r82ae_ras_start(const mod_ras_handle handle)
         return status;
     }
 
-#if (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP)
+#if (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP)
     r82ae_context_set_state(ctx, R82AE_RAS_STATE_IDLE);
 #endif
     ctx->started = true;
@@ -346,7 +346,7 @@ int32_t r82ae_notify_handler(
         if (params == NULL) {
             return FWK_E_PARAM;
         }
-#if (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP) && (!APOLLO_FVP_VARIANT_CFG1)
+#if (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP) && (!APOLLO_FVP_VARIANT_CFG1)
         const struct mod_pfdi_monitor_power_on_notification_params
             *power_notification_params =
                 (const struct mod_pfdi_monitor_power_on_notification_params *)

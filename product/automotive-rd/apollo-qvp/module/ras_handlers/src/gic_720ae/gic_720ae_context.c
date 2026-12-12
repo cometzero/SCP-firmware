@@ -149,7 +149,7 @@ struct gic_context *gic_720ae_context_init(uintptr_t gic_base)
 
 int32_t gic_720ae_context_start(const struct gic_context *gic_ctx)
 {
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
     uint32_t devid;
 #endif
     uint32_t record_count = NUM_OF_ERROR_RECORDS_MAX;
@@ -159,7 +159,7 @@ int32_t gic_720ae_context_start(const struct gic_context *gic_ctx)
         return FWK_E_PARAM;
     }
 
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
     /* DEVID.NUM is the last implemented record index plus one. */
     devid =
         *(const volatile uint32_t *)(gic_ctx->gict_base + GICT_DEVID_OFFSET);
@@ -413,7 +413,7 @@ static void get_gicd_spi_error_location(
 {
     uint32_t intid;
 
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
     if (spi_id < GICD_NORMAL_SPI_COUNT) {
 #else
     if (spi_id <= GICD_NORMAL_SPI_COUNT) {
@@ -624,7 +624,7 @@ static void save_spi_error_interrupt_state(
         start_id = GICD_SPI_BASE_INTID +
             (err_reg_idx * GICD_INTIDS_PER_ERR_STATUS_REG);
         /* Standard SPI banks follow the SGI/PPI register bank. */
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
         int_reg_idx = start_id / GICD_INTIDS_PER_ERR_STATUS_REG;
 #else
         int_reg_idx = err_reg_idx;

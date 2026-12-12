@@ -28,7 +28,7 @@
 static uint32_t telemetry_sampling_rates[] = { 1000U };
 
 static const struct fwk_element telemetry_element_table[] = {
-#if (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP)
+#if (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP)
     [0] = {
         .name = "TELEMETRY_CLIENT",
         .data = &((struct mod_telemetry_source_config){

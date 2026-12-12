@@ -19,8 +19,8 @@
 #include <stdint.h>
 
 #if ( \
-    (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP) || \
-    (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL))
+    (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP) || \
+    (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL))
 #    include "cper_apollo_qvp.h"
 #else
 #    error "platform not supported"

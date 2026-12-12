@@ -335,7 +335,7 @@ struct fwk_module_config config_fmu = {
             .interrupts = fmu_interrupts,
             .interrupt_count = FWK_ARRAY_SIZE(fmu_interrupts),
             .timer_id = FWK_ID_ELEMENT_INIT(FWK_MODULE_IDX_TIMER, 0),
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
             .prepare_hardware = apollo_qvp_fmu_prepare_rtl,
             .is_fault_masked = apollo_qvp_fmu_is_fault_masked,
 #endif

@@ -24,7 +24,8 @@
 
 #include <arch_reg.h>
 
-#define RSE_RESPONSE_TIMEOUT_US (800 * 1000)
+/* QVP BL2 reload and verification can exceed the reference 800 ms. */
+#define RSE_RESPONSE_TIMEOUT_US (10 * 1000 * 1000)
 
 struct mod_si0_platform_config system_config = {
     .primary_cpu_mpid = 0,
@@ -42,7 +43,7 @@ struct mod_si0_platform_config system_config = {
         FWK_MODULE_IDX_TIMER, SI0_SI0_TIMER_ALARM_ELEMENT_IDX,
         SI0_CFGD_RSE_RECOVERY_ALARM_IDX),
     /* QVP measured BL2 reload/verify: 3.442 s. Simulation budget, not FTTI. */
-    .rse_recovery_timeout_us = 10 * 1000 * 1000,
+    .rse_recovery_timeout_us = RSE_RESPONSE_TIMEOUT_US,
     .watchdog_rearm_alarm_id = FWK_ID_SUB_ELEMENT_INIT(
         FWK_MODULE_IDX_TIMER, SI0_SI0_TIMER_ALARM_ELEMENT_IDX,
         SI0_CFGD_WATCHDOG_REARM_ALARM_IDX),
@@ -91,7 +92,7 @@ typedef struct atu_region_type {
 enum SI_ATU_REGIONS {
     SI_ATU_REGION_IDX_CMN,
     SI_ATU_REGION_IDX_CLUSTER_UTILITY,
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
     SI_ATU_REGION_IDX_SMD_EXPANSION,
 #endif
     SI_ATU_REGION_IDX_SYSTOP_PIK,
@@ -107,7 +108,7 @@ enum SI_ATU_REGIONS {
     SI_ATU_REGION_IDX_AP_GIC,
     SI_ATU_REGION_IDX_SHARED_SRAM,
     SI_ATU_REGION_IDX_SHARED_SRAM_NS,
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
     SI_ATU_REGION_IDX_SMD_SMCF_MGI,
 #endif
     SI_ATU_REGION_IDX_SMD_SRAM,
@@ -126,7 +127,7 @@ static const atu_region_t si_atu_regions[SI_ATU_REGION_COUNT] = {
         .first_access_offset = 0x0UL,
         .last_access_offset = 0x7FFFFCUL,
     },
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
     [SI_ATU_REGION_IDX_SMD_EXPANSION] = {
         .region_base_addr = 0xD0000000UL,
         .first_access_offset = 0x0UL,
@@ -198,7 +199,7 @@ static const atu_region_t si_atu_regions[SI_ATU_REGION_COUNT] = {
         .first_access_offset = 0x0UL,
         .last_access_offset = 0xFFFFCUL,
     },
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
     [SI_ATU_REGION_IDX_SMD_SMCF_MGI] = {
         .region_base_addr = 0xE0230000UL,
         .first_access_offset = 0x0UL,

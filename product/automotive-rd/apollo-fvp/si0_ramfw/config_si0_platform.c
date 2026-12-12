@@ -70,7 +70,7 @@ typedef struct atu_region_type {
 enum SI_ATU_REGIONS {
     SI_ATU_REGION_IDX_CMN,
     SI_ATU_REGION_IDX_CLUSTER_UTILITY,
-#if (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP)
+#if (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP)
     SI_ATU_REGION_IDX_SMD_EXPANSION,
 #endif
     SI_ATU_REGION_IDX_SYSTOP_PIK,
@@ -86,7 +86,7 @@ enum SI_ATU_REGIONS {
     SI_ATU_REGION_IDX_AP_GIC,
     SI_ATU_REGION_IDX_SHARED_SRAM,
     SI_ATU_REGION_IDX_SHARED_SRAM_NS,
-#if (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP)
+#if (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP)
     SI_ATU_REGION_IDX_SMD_SMCF_MGI,
 #endif
     SI_ATU_REGION_IDX_SMD_SRAM,
@@ -105,7 +105,7 @@ static const atu_region_t si_atu_regions[SI_ATU_REGION_COUNT] = {
         .first_access_offset = 0x0UL,
         .last_access_offset = 0x7FFFFCUL,
     },
-#if (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP)
+#if (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP)
     [SI_ATU_REGION_IDX_SMD_EXPANSION] = {
         .region_base_addr = 0xD0000000UL,
         .first_access_offset = 0x0UL,
@@ -177,7 +177,7 @@ static const atu_region_t si_atu_regions[SI_ATU_REGION_COUNT] = {
         .first_access_offset = 0x0UL,
         .last_access_offset = 0xFFFFCUL,
     },
-#if (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP)
+#if (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP)
     [SI_ATU_REGION_IDX_SMD_SMCF_MGI] = {
         .region_base_addr = 0xE0230000UL,
         .first_access_offset = 0x0UL,

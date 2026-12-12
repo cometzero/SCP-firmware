@@ -116,7 +116,7 @@ static int clock_set_div(
         (divider_type != MOD_ROS_CLOCK_CLOCK_DIVIDER_1))
         return FWK_E_PARAM;
 
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
     uint32_t clkdiv = divider - 1;
     uint32_t divider_msk, divider_pos;
 
@@ -143,7 +143,7 @@ static int clock_set_source(struct ros_clock_dev_ctx *ctx, uint8_t source)
     if (source > (CLK_CONTROL_CLKSELECT_MSK >> CLK_CONTROL_CLKSELECT_POS))
         return FWK_E_PARAM;
 
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP)
     /* Set */
     *ctx->config->control_reg =
         (*ctx->config->control_reg & ~CLK_CONTROL_CLKSELECT_MSK) |

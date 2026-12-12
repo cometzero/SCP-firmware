@@ -31,7 +31,7 @@ list(APPEND OTHER_MODULE_INC ${PRODUCT_ROOT}/automotive-rd/apollo-qvp/si0_ramfw/
 # Select RTL (1) or FVP (0) expectations for the variant-specific fixes.
 set(SCP_TEST_PLATFORM_VARIANT 1 CACHE STRING "Platform variant for RAS tests")
 add_compile_definitions(
-    PLATFORM_VARIANT=${SCP_TEST_PLATFORM_VARIANT}
+    APOLLO_QVP_PLATFORM_VARIANT=${SCP_TEST_PLATFORM_VARIANT}
     APOLLO_QVP_VARIANT_FVP=0
     APOLLO_QVP_VARIANT_RTL=1)
 

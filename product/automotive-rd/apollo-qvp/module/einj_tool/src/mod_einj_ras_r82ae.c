@@ -333,7 +333,7 @@ static int32_t validate_cli_params(
         return FWK_E_PARAM;
     }
 
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP) && (APOLLO_QVP_VARIANT_CFG1)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_FVP) && (APOLLO_QVP_VARIANT_CFG1)
     if (parsed_params->cluster == 1U) {
         cli_printf(NONE, "injecting to CL1 while on CFG1 is not allowed\n");
         return FWK_E_PARAM;

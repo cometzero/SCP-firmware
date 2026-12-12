@@ -13,7 +13,7 @@
 
 struct mod_fmu_fault;
 
-#if (PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
+#if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
 /*!
  * \brief Disable and clear FMU records caused by known RTL limitations.
  *

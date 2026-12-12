@@ -19,8 +19,8 @@
 #include <stdint.h>
 
 #if ( \
-    (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP) || \
-    (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_RTL))
+    (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_FVP) || \
+    (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_RTL))
 #    include "cper_apollo_fvp.h"
 #else
 #    error "platform not supported"

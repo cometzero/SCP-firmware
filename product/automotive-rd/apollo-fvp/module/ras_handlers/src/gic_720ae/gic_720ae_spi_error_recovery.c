@@ -123,7 +123,7 @@ int32_t handle_gic_720ae_spi_error_recovery(const struct gic_context *gic_ctx)
      * The error-status bank includes the model workaround below. Keep it
      * separate from the zero-based clean-state index and interrupt bank.
      */
-#if (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_RTL)
+#if (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_RTL)
     clean_reg_index =
         (is_extended ? spi_id - GICD_NORMAL_SPI_COUNT : spi_id) / 32U;
     interrupt_reg_index = clean_reg_index + (is_extended ? 0U : 1U);
@@ -210,7 +210,7 @@ static uint32_t gicd_get_spi_id_width(uintptr_t gicd_base)
 
 static uint32_t gicd_get_spi_intid(uint32_t spi_id)
 {
-#if (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_RTL)
+#if (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_RTL)
     if (spi_id < GICD_NORMAL_SPI_COUNT) {
 #else
     if (spi_id <= GICD_NORMAL_SPI_COUNT) {
@@ -218,7 +218,7 @@ static uint32_t gicd_get_spi_intid(uint32_t spi_id)
         return GICD_SPI_BASE_INTID + spi_id;
     }
 
-#if (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_RTL)
+#if (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_RTL)
     return GICD_ESPI_BASE_INTID + (spi_id - GICD_NORMAL_SPI_COUNT);
 #else
     return GICD_ESPI_BASE_INTID + spi_id;
@@ -233,7 +233,7 @@ static void get_gicd_spi_error_location(
 {
     uint32_t intid;
 
-#if (PLATFORM_VARIANT == APOLLO_FVP_VARIANT_RTL)
+#if (APOLLO_FVP_PLATFORM_VARIANT == APOLLO_FVP_VARIANT_RTL)
     if (spi_id < GICD_NORMAL_SPI_COUNT) {
 #else
     if (spi_id <= GICD_NORMAL_SPI_COUNT) {
