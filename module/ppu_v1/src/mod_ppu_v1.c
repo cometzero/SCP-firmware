@@ -928,10 +928,6 @@ static int cluster_on(struct ppu_v1_pd_ctx *pd_ctx, bool defer_report)
                                       PPU_V1_MODE_ON,
                                       PPU_V1_EDGE_SENSITIVITY_MASKED);
 
-    status = ppu_v1_request_operating_mode(ppu, pd_ctx->config->opmode);
-    if (status != FWK_SUCCESS)
-        return status;
-
     if (ppu_v1_ctx.is_cluster_ppu_dynamic_mode_configured) {
         ppu_v1_lock_off_enable(ppu);
         ppu_v1_dynamic_enable(ppu, PPU_V1_MODE_OFF);

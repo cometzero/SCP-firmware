@@ -753,9 +753,6 @@ static void check_cluster_transition_result(unsigned int state, int result)
     fwk_id_get_element_idx_ExpectAnyArgsAndReturn(0);
     ppu_v1_set_input_edge_sensitivity_Expect(&pd.ppu, PPU_V1_MODE_ON,
         PPU_V1_EDGE_SENSITIVITY_MASKED);
-    if (state == MOD_PD_STATE_ON)
-        ppu_v1_request_operating_mode_ExpectAndReturn(
-            &pd.ppu, config.opmode, FWK_SUCCESS);
     ppu_v1_set_power_mode_ExpectAndReturn(&pd.ppu,
         state == MOD_PD_STATE_ON ? PPU_V1_MODE_ON : PPU_V1_MODE_OFF,
         NULL, result);
@@ -1036,7 +1033,6 @@ void test_cluster_wake_while_edges_masked_restores_on(void)
     ppu_v1_ack_power_active_edge_interrupt_Expect(&pd.ppu, PPU_V1_MODE_ON);
     ppu_v1_set_input_edge_sensitivity_Expect(
         &pd.ppu, PPU_V1_MODE_ON, PPU_V1_EDGE_SENSITIVITY_MASKED);
-    ppu_v1_request_operating_mode_ExpectAndReturn(&pd.ppu, 0, FWK_SUCCESS);
     ppu_v1_set_power_mode_ExpectAndReturn(
         &pd.ppu, PPU_V1_MODE_ON, NULL, FWK_SUCCESS);
     ppu_v1_set_input_edge_sensitivity_Expect(
