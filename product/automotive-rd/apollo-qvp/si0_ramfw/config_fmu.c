@@ -34,6 +34,7 @@ extern struct mod_fmu_impl_api mod_ni710ae_fmu_api;
     &(const struct mod_fmu_hw_config) \
     { \
         .base = (_base), .impl_api = (_api), \
+        .status_w1c = APOLLO_QVP_PLATFORM_VARIANT != APOLLO_QVP_VARIANT_RTL, \
     }
 
 #define FMU_ROUTING(...) \

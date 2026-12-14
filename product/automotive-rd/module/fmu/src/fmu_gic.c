@@ -98,7 +98,9 @@ static int32_t fault_ack(
     errgsr = registers->errgsr;
     record_id = fwk_math_log2(LSB_GET(errgsr));
     status = registers->error_record[record_id].status;
-    status &= ~FMU_ERRSTATUS_V_MASK;
+    if (!config->hardware->status_w1c) {
+        status &= ~FMU_ERRSTATUS_V_MASK;
+    }
     registers->key = GIC_FMU_KEY_UNLOCK;
     registers->error_record[record_id].status = status;
 

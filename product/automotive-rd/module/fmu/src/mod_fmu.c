@@ -295,6 +295,16 @@ static int process_next_fault(
 #else
     (void)report_fault(&report);
 #endif
+    /* A level source can re-latch until its RAS snapshot clears it. */
+    for (size_t i = path.length; i > 0; --i) {
+        const struct fmu_fault_path_entry *entry = &path.entries[i - 1];
+        const struct mod_fmu_hw_config *hw =
+            ctx.device_config[entry->device_idx]->hardware;
+
+        if (hw->status_w1c && (hw->impl_api->clear_status != NULL)) {
+            hw->impl_api->clear_status(hw->base, entry->node_idx);
+        }
+    }
     *fault_processed = true;
 
     return FWK_SUCCESS;

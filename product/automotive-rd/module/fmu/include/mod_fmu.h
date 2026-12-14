@@ -144,6 +144,9 @@ struct mod_fmu_hw_config {
 
     /*! Hardware implementation API */
     const struct mod_fmu_impl_api *impl_api;
+
+    /*! The hardware requires explicit write-one-to-clear status. */
+    bool status_w1c;
 };
 
 /*!
@@ -219,6 +222,9 @@ struct mod_fmu_impl_api {
         const struct mod_fmu_dev_config *config,
         struct mod_fmu_fault *fault,
         unsigned int node_idx);
+
+    /*! Release latched summaries after the producer has been serviced. */
+    void (*clear_status)(uintptr_t base, unsigned int node_idx);
 };
 
 /*!

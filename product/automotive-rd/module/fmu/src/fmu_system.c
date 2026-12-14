@@ -100,7 +100,20 @@ static int32_t fault_ack(
     return FWK_SUCCESS;
 }
 
+static void clear_status(uintptr_t base, unsigned int node_idx)
+{
+    volatile struct system_fmu_reg *registers =
+        (volatile struct system_fmu_reg *)base;
+    uint32_t status = registers->error_record[node_idx].status;
+
+    if (status & FWK_BIT(30)) {
+        registers->impdef.key = SYSTEM_FMU_KEY_UNLOCK;
+        registers->error_record[node_idx].status = status;
+    }
+}
+
 struct mod_fmu_impl_api mod_fmu_system_api = {
+    .clear_status = clear_status,
     .fault_peek = fault_peek,
     .fault_ack = fault_ack,
 };
