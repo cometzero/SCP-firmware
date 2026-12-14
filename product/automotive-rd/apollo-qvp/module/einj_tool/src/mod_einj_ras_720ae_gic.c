@@ -107,10 +107,10 @@ enum einj_gic_subcomponent {
 /*
  * Injection payload fields:
  * CE sets Valid and ERRINS1VALID with ERRINS1LOC = 0.
- * UE sets Valid and ERRINS2VALID with ERRINS2LOC = 2.
+ * UE also sets ERRINS2VALID with ERRINS2LOC = 2 to flip both bits.
  */
 #define GIC_CE_INJECT_VALUE 0x8000000000008000ULL
-#define GIC_UE_INJECT_VALUE 0x8000000080020000ULL
+#define GIC_UE_INJECT_VALUE 0x8000000080028000ULL
 
 #define EINJ_DELAY_LOOP_COUNT  12000000U
 #define GIC_PAGE_GICT_OFFSET   0x20000U
