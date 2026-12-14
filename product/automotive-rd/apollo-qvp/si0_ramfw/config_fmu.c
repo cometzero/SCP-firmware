@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "fmu_rtl_policy.h"
+#include "internal/fmu_gic.h"
 #include "si0_fmu_idx.h"
 #include "si0_irq.h"
 #include "si0_mmap.h"
@@ -13,6 +14,7 @@
 
 #include <fwk_macros.h>
 #include <fwk_module.h>
+#include <fwk_status.h>
 
 extern struct mod_fmu_impl_api mod_fmu_system_api;
 extern struct mod_fmu_impl_api mod_fmu_gic_api;
@@ -330,6 +332,25 @@ static const struct mod_fmu_interrupt_config fmu_interrupts[] = {
     },
 };
 
+#if (APOLLO_QVP_PLATFORM_VARIANT != APOLLO_QVP_VARIANT_RTL)
+static int32_t prepare_gic_fmu(void)
+{
+    volatile struct gic_fmu_reg *gic =
+        (volatile struct gic_fmu_reg *)SI0_ATW11_NI710AE_FMU_GIC_BASE;
+
+    /* Even records signal CRI, odd records signal ERI. */
+    for (unsigned int i = 0; i < GIC_FMU_ERROR_RECORD_COUNT; ++i) {
+        volatile uint32_t *ctlr = &gic->error_record[i].control;
+        uint32_t value = *ctlr | ((i & 1) ? FWK_BIT(2) : FWK_BIT(13));
+
+        gic->key = GIC_FMU_KEY_UNLOCK;
+        *ctlr = value;
+    }
+
+    return FWK_SUCCESS;
+}
+#endif
+
 struct fwk_module_config config_fmu = {
     .data =
         &(struct mod_fmu_config){
@@ -339,6 +360,8 @@ struct fwk_module_config config_fmu = {
 #if (APOLLO_QVP_PLATFORM_VARIANT == APOLLO_QVP_VARIANT_RTL)
             .prepare_hardware = apollo_qvp_fmu_prepare_rtl,
             .is_fault_masked = apollo_qvp_fmu_is_fault_masked,
+#else
+            .prepare_hardware = prepare_gic_fmu,
 #endif
         },
     .elements = FWK_MODULE_STATIC_ELEMENTS_PTR(fmu_devices),

@@ -17,13 +17,15 @@
 #define GIC_FMU_KEY_UNLOCK         0xBE
 
 struct gic_fmu_error_record {
+    uint64_t feature;
+    uint32_t control;
+    uint32_t reserved_00c;
     uint64_t status;
-    uint8_t reserved_018[0x38];
+    uint8_t reserved_018[0x28];
 };
 struct gic_fmu_reg {
-    uint8_t reserved_000[0x10];
     struct gic_fmu_error_record error_record[GIC_FMU_ERROR_RECORD_COUNT];
-    uint8_t reserved_310[0xAF0];
+    uint8_t reserved_300[0xB00];
     uint64_t errgsr;
     uint8_t reserved_e08[0xF8];
     uint32_t smen;

@@ -103,6 +103,7 @@ enum SI_ATU_REGIONS {
     SI_ATU_REGION_IDX_NI710AE_CLUSTER2_FMU,
     SI_ATU_REGION_IDX_NI710AE_CLUSTER3_FMU,
     SI_ATU_REGION_IDX_NI710AE_SYS_CTRL,
+    SI_ATU_REGION_IDX_NI710AE_AP_GIC_FMU,
     SI_ATU_REGION_IDX_NI710AE_SMD,
     SI_ATU_REGION_IDX_AP_GIC,
     SI_ATU_REGION_IDX_SHARED_SRAM,
@@ -173,7 +174,11 @@ static const atu_region_t si_atu_regions[SI_ATU_REGION_COUNT] = {
         .first_access_offset = 0x0UL,
         .last_access_offset = 0xFFFCUL,
     },
-    /* QVP has no SI mapping for the AP GIC NI-710AE FMU at 0xD0570000. */
+    [SI_ATU_REGION_IDX_NI710AE_AP_GIC_FMU] = {
+        .region_base_addr = SI0_ATW11_NI710AE_FMU_GIC_BASE,
+        .first_access_offset = 0x0UL,
+        .last_access_offset = 0xFFFCUL,
+    },
     [SI_ATU_REGION_IDX_NI710AE_SMD] = {
         .region_base_addr = 0xD0670000UL,
         .first_access_offset = 0x0UL,
